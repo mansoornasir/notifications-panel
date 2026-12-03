@@ -1,6 +1,6 @@
 # Campus Notice Board
 
-A Raspberry Pi display for students, with a control panel for staff. It shows text notices, posters, PDFs (one slide per page), short videos, upcoming events, the academic calendar, a scrolling ticker and a full-screen emergency alert. Text can be in English and Urdu/Arabic.
+A Raspberry Pi display for students, with a control panel for staff. It shows text notices, posters, PDFs (one slide per page), short videos, countdowns, upcoming events, the academic calendar, prayer times, a scrolling ticker and a full-screen emergency alert. Text can be in English and Urdu/Arabic, and the screen's own labels can be English, Urdu or both.
 
 It is built to survive power cuts: nothing is written in place, the database commits with full sync, half-finished uploads are removed on start, a damaged database is restored from the daily snapshot automatically, and the screen keeps showing the last content it has while the server is down.
 
@@ -17,27 +17,43 @@ PORT=8090 python server.py            # if 8080 is taken
 python -m unittest discover -s tests  # self-check
 ```
 
-On first visit to `/admin` you choose the admin password. Data lives in `./data/`, or in the folder set by `DATA_DIR`.
+On first visit to `/admin` you create the first admin account (user name and password). Data lives in `./data/`, or in the folder set by `DATA_DIR`.
 
 ## Using the control panel
 
 | Section | What it does |
 |---|---|
-| Notices & media | Rotating main area. You can add a text notice (with an optional image), a poster, a PDF or a video. Use ↑/↓ to set the order. "Urgent" items go first and are marked red. |
-| Events | Shown in "Upcoming events" until their date passes. |
-| Academic calendar | Exams, holidays and registration windows. Single dates or date ranges. |
+| Notices & media | Rotating main area. You can add a text notice (with an optional image), a poster, a PDF, a video or a countdown ("12 days to go"). Use ↑/↓ to set the order. "Urgent" items go first and are marked red. |
+| Events | Shown in "Upcoming events" until their date passes. Can be imported from Excel or CSV. |
+| Academic calendar | Exams, holidays and registration windows. Single dates or date ranges. Can be imported from Excel or CSV. |
 | Ticker | Short one-line messages that scroll along the bottom. |
-| Emergency alert | Turns the whole screen red with your message until you clear it. |
-| Settings | Name, subtitle, logo, seconds per slide, accent colour, night sleep hours, password, backup download and restore, free storage, and when each screen last checked in. |
+| Emergency alert | Turns the whole screen red with your message until you clear it. Admins only. |
+| Settings | Name, subtitle, logo, seconds per slide, accent colour, screen language, night sleep hours, prayer times, screen names, approval, your password, backup download and restore, free storage, and when each screen last checked in. Editors see only their own password here. |
+| Users | Admins add, remove and change accounts. |
+| Activity | Who changed what and when (the last 2000 actions). |
 
 Any item can have a **Show from / Show until** time, so content appears and expires on its own. The display checks for changes every 30 seconds.
 
 **Night sleep:** set *Screen off at* and *Screen on at* in Settings (for example 22:00 and 07:00). In those hours the display goes black and, on a Pi, the HDMI signal is switched off so most TVs go to standby. The screen stays on during an emergency alert, and also while the Pi's clock looks wrong.
 
+**Preview.** In the editor, *Preview* shows the real display page beside the form. It updates as you type, and nothing is saved until you press Save.
+
+**QR codes.** Give a notice or poster a link (up to 100 characters) and a QR code appears in its corner for students to scan with their phones. Short links scan best.
+
+**Formatting.** In a text notice, `**words**` show in bold, and a line starting with `-` becomes a bullet point. Long notices shrink to fit the slide.
+
+**Import from Excel or CSV.** Under Events and Academic calendar, *Import from Excel / CSV* reads an `.xlsx` or `.csv` file. Download the template from that dialog to see the columns. Dates are read day first (15/12/2026) or as 2026-12-15. You see every row before anything is saved. If any row has a problem, the dialog lists it by row number and nothing is imported until the file is fixed.
+
+**Accounts and approval.** Admins can do everything. Editors can add and change notices, events, the calendar and the ticker, but not settings, users, the emergency alert or backups. With *Settings → Approval* turned on, an editor's new or changed item waits (hidden from the screen) until an admin presses *Approve*. A note in the side menu shows how many are waiting.
+
+**Prayer times.** Choose a city in *Settings → Prayer times* (or type latitude and longitude). The times are calculated on the board itself (University of Islamic Sciences, Karachi method; Hanafi or standard Asr), so no internet is needed. You can set a fixed jamaat time for any prayer; it is shown instead of the calculated time. On Fridays Zuhr is shown as Jumu'ah. The next prayer is highlighted.
+
+**More than one screen.** In *Settings → Screens*, name your screens (for example `library, cs-block`). Each item then has a *Show on* choice: all screens, or only some. A screen with a name opens `/display?screen=<name>`; a screen without one shows only items meant for all screens.
+
 Content guidelines:
 - **Video:** MP4 encoded as H.264, 1080p or lower, up to 200 MB. Videos play muted and then move to the next slide. Video is not converted on the Pi, so export it in this format from your phone or editor.
 - **PDF:** up to 20 MB. The first 10 pages become slides.
-- **Images:** JPG, PNG, WEBP or GIF, up to 20 MB. Landscape 16:9 fits best.
+- **Images:** JPG, PNG, WEBP or GIF, up to 20 MB. Landscape 16:9 fits best. Large photos are shrunk to 1920 pixels in the browser before upload, which saves space and loads faster on the Pi (GIFs are left as they are).
 
 ## Raspberry Pi setup
 
@@ -65,7 +81,9 @@ bash /data/notice-board/app/deploy/setup-pi.sh --screen-only http://<main-pi-add
 
 Give the main Pi a fixed address (a DHCP reservation in the router), or the extra screens lose it. If the main board is off when an extra screen starts, that screen waits for it before opening the browser.
 
-**Portrait TV.** Add `--rotate 90` (or `270`, depending on which way the TV is turned) to the setup command. The display switches to a tall layout by itself, with events and calendar below the main area. Both options are saved in `/data/notice-board/screen.conf`.
+**Portrait TV.** Add `--rotate 90` (or `270`, depending on which way the TV is turned) to the setup command. The display switches to a tall layout by itself, with events and calendar below the main area.
+
+**Screen name.** Add `--screen-name library` (a name from *Settings → Screens*) so that Pi shows only items meant for it plus those for all screens. All three options are saved in `/data/notice-board/screen.conf`; edit that file and reboot to change them later.
 
 To update the app later, run `bash deploy/push.sh <user>@<pi-address>` again. The upload goes into a new folder that then replaces the old one, so a power cut during the copy cannot leave a half-updated app.
 
@@ -77,7 +95,7 @@ Already in the app:
 - At startup, leftover tmp files and media files that no item uses are deleted, and the database is checked.
 - The display keeps the last good content in memory and in `localStorage`. While the server is unreachable it shows a small grey dot.
 - The display reloads itself nightly at 03:00, and only when the server is answering.
-- About once a day the database is copied to `backups/` (the newest 7 copies are kept). If the database is damaged or missing at start, it is set aside as `app.db.damaged-<time>` and the newest good copy is restored. The control panel then shows a notice saying which backup was used. Uploaded files are kept, even ones no item uses any more, until someone clicks "OK, I've checked" on that notice. A restored backup also brings back the admin password from that time.
+- About once a day the database is copied to `backups/` (the newest 7 copies are kept). If the database is damaged or missing at start, it is set aside as `app.db.damaged-<time>` and the newest good copy is restored. The control panel then shows a notice saying which backup was used. Uploaded files are kept, even ones no item uses any more, until someone clicks "OK, I've checked" on that notice. A restored backup also brings back the user accounts and passwords from that time.
 - If the Pi's clock is clearly wrong (no network after an outage), the display shows all content instead of hiding it, and hides the clock.
 
 Recommended on the Pi, in order of value:
@@ -90,7 +108,7 @@ Recommended on the Pi, in order of value:
 
 The daily copies in `backups/` protect against a damaged database, not against a dead SD card. For that, use **Settings → Download backup** after big changes and keep the zip on another computer. It holds the database (`app.db`) and every uploaded file (`media/`).
 
-To restore, use **Settings → Restore from backup…** and choose the zip. It replaces all content. The admin password becomes the one in use when the backup was made. The zip is checked first (only a notice board database and media files are accepted, and each file must be what its name says), so a wrong or damaged file changes nothing.
+To restore, use **Settings → Restore from backup…** and choose the zip. It replaces all content. The user accounts and passwords become the ones in use when the backup was made, and everyone is logged out. A backup from an older version of the app is upgraded automatically; its single admin password becomes the account `admin`. The zip is checked first (only a notice board database and media files are accepted, and each file must be what its name says), so a wrong or damaged file changes nothing.
 
 If the control panel can't be reached, restore by hand on the Pi:
 
@@ -102,15 +120,17 @@ unzip -o ~/notice-board-backup-YYYY-MM-DD.zip
 sudo systemctl start notice-board
 ```
 
-If the database is damaged and no good daily copy exists, the board starts empty and the control panel asks for a new admin password on the next visit. Set it straight away, because until then anyone on the network could set it.
+If the database is damaged and no good daily copy exists, the board starts empty and the control panel asks for a new admin account on the next visit. Set it straight away, because until then anyone on the network could set it.
 
 ## Files
 
 ```
 server.py   HTTP server, API, uploads, auth
-db.py       SQLite schema and queries, startup cleanup
+db.py       SQLite schema and queries, startup cleanup, upgrades older databases
+qr.py       QR code maker (SVG)
+importer.py reads Excel (.xlsx) and CSV files for import
 config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM)
-static/display/   TV page
+static/display/   TV page (prayer.js: prayer time calculation)
 static/admin/     control panel
 static/fonts/     Inter + Noto Nastaliq Urdu (SIL OFL, bundled for offline use)
 deploy/     systemd unit, kiosk launcher, Pi setup, push script
@@ -120,5 +140,5 @@ tests/      self-check (python -m unittest discover -s tests)
 ## Security notes
 
 - The control panel is meant for the campus network only. Do not port-forward it to the internet.
-- The admin password is stored as a scrypt hash. Sessions use HttpOnly SameSite=Strict cookies and last 7 days. Each failed login waits 1 second.
+- Passwords are stored as scrypt hashes. Sessions use HttpOnly SameSite=Strict cookies and last 7 days. Each failed login waits 1 second.
 - Uploads are checked by extension and file signature and get random server-made names. A size cap and a free-space check (500 MB must remain) stop the SD card from filling.

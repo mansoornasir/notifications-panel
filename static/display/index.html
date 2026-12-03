@@ -28,29 +28,34 @@
   </main>
 
   <aside>
+    <section id="prayers-box" class="prayers" hidden>
+      <h2 id="h-prayers" dir="auto"></h2>
+      <div id="prayers"></div>
+    </section>
     <section>
-      <h2>Upcoming events</h2>
+      <h2 id="h-events" dir="auto"></h2>
       <ul id="events"></ul>
     </section>
     <section>
-      <h2>Academic calendar</h2>
+      <h2 id="h-calendar" dir="auto"></h2>
       <ul id="calendar"></ul>
     </section>
   </aside>
 
   <footer id="ticker" hidden>
-    <div class="ticker-label">Updates</div>
+    <div class="ticker-label" id="h-updates" dir="auto"></div>
     <div class="ticker-window"><div id="ticker-track" dir="auto"></div></div>
   </footer>
 </div>
 
 <div id="emergency" hidden>
-  <div class="em-label">Important alert</div>
+  <div class="em-label" id="em-label" dir="auto"></div>
   <p id="em-text" dir="auto"></p>
 </div>
 
 <div id="sleep" hidden></div>
 
+<script src="/display/prayer.js"></script>
 <script src="/display/display.js"></script>
 </body>
 </html>

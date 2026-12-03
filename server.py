@@ -22,6 +22,8 @@ import urllib.request
 
 import config
 import db
+import importer
+import qr
 
 TYPES = {
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -33,10 +35,14 @@ TYPES = {
 UPLOAD_KIND = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", ".gif": "image",
                ".pdf": "pdf", ".mp4": "video", ".webm": "video"}
 MEDIA_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp|gif|mp4|webm)$")
-KINDS = {"notice", "media", "event", "calendar", "ticker"}
+KINDS = {"notice", "media", "countdown", "event", "calendar", "ticker"}
 CATEGORIES = {"", "exam", "holiday", "registration", "event", "other"}
 STATIC_ROOTS = {"display", "admin", "fonts"}
-SEEN = {}  # screen IP -> last time it fetched /api/display (memory only)
+SEEN = {}  # (screen IP, screen name) -> last time it fetched /api/display (memory only)
+SCREEN_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,29}$")
+USERNAME = re.compile(r"^[A-Za-z0-9._-]{2,30}$")
+HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+ROLES = ("admin", "editor")
 
 
 class ApiError(Exception):
@@ -144,7 +150,20 @@ def validate_item(data):
         "starts_at": clean_date(data.get("starts_at"), "show from"),
         "ends_at": clean_date(data.get("ends_at"), "show until"),
         "priority": data.get("priority") or "normal",
+        "link": clean_text(data.get("link"), "Link", 300),
     }
+    if out["link"]:
+        if not re.fullmatch(r"https?://\S+", out["link"]):
+            raise ApiError(400, "The link must start with http:// or https:// and have no spaces")
+        try:
+            qr.encode(out["link"])
+        except ValueError as e:
+            raise ApiError(400, str(e))
+    screens = data.get("screens") or []
+    if not isinstance(screens, list) or len(screens) > 20 or not all(
+            isinstance(n, str) and SCREEN_NAME.match(n) for n in screens):
+        raise ApiError(400, "Bad screen list")
+    out["screens"] = sorted(set(screens))
     if out["category"] not in CATEGORIES:
         raise ApiError(400, "Unknown category")
     if out["priority"] not in ("normal", "urgent"):
@@ -169,9 +188,9 @@ def validate_item(data):
         if not (config.MEDIA_DIR / name).is_file():
             raise ApiError(400, "An uploaded file is missing (server restarted?). Please upload it again.")
     out["media"] = media
-    if kind in ("event", "calendar", "ticker") and not out["title"]:
+    if kind in ("event", "calendar", "ticker", "countdown") and not out["title"]:
         raise ApiError(400, "Title is required")
-    if kind in ("event", "calendar") and not out["event_date"]:
+    if kind in ("event", "calendar", "countdown") and not out["event_date"]:
         raise ApiError(400, "Date is required")
     if kind == "notice" and not (out["title"] or out["body"]):
         raise ApiError(400, "Write a title or some text")
@@ -182,6 +201,43 @@ def validate_item(data):
     if out["ends_at"] and out["starts_at"] and out["ends_at"] < out["starts_at"]:
         raise ApiError(400, "'Show until' is before 'Show from'")
     return out
+
+
+def clean_settings(data):
+    """Validated subset of data that an admin may change in Settings."""
+    new = {}
+    for k in list(db.PUBLIC_SETTINGS) + list(db.PRIVATE_SETTINGS):
+        if k in data:
+            new[k] = clean_text(data[k], k, 1000)
+    if "slide_seconds" in new and not (new["slide_seconds"].isdigit() and 3 <= int(new["slide_seconds"]) <= 600):
+        raise ApiError(400, "Slide seconds must be between 3 and 600")
+    for k in ("sleep_from", "sleep_until", "jamaat_fajr", "jamaat_zuhr", "jamaat_asr", "jamaat_maghrib", "jamaat_isha"):
+        if new.get(k) and not HHMM.match(new[k]):
+            raise ApiError(400, "Times must look like 22:00")
+    if new.get("accent") and not re.fullmatch(r"#[0-9a-fA-F]{6}", new["accent"]):
+        raise ApiError(400, "Accent must be a colour like #1f6feb")
+    if new.get("logo") and not (MEDIA_NAME.match(new["logo"]) and (config.MEDIA_DIR / new["logo"]).is_file()):
+        raise ApiError(400, "Logo file missing. Upload it again.")
+    if "language" in new and new["language"] not in ("en", "ur", "both"):
+        raise ApiError(400, "Unknown language")
+    if "prayer_asr" in new and new["prayer_asr"] not in ("hanafi", "standard"):
+        raise ApiError(400, "Unknown Asr method")
+    for k, lim in (("prayer_lat", 90), ("prayer_lon", 180)):
+        if new.get(k):
+            try:
+                ok = -lim <= float(new[k]) <= lim
+            except ValueError:
+                ok = False
+            if not ok:
+                raise ApiError(400, "Latitude must be -90 to 90 and longitude -180 to 180")
+    if "require_approval" in new and new["require_approval"] not in ("0", "1"):
+        raise ApiError(400, "Bad approval setting")
+    if "screen_names" in new:
+        names = [n.strip().lower() for n in new["screen_names"].split(",") if n.strip()]
+        if len(names) > 20 or not all(SCREEN_NAME.match(n) for n in names):
+            raise ApiError(400, "Screen names: up to 20, lower-case letters, digits and dashes, e.g. library")
+        new["screen_names"] = ",".join(dict.fromkeys(names))
+    return new
 
 
 def receive(rfile, length, path):
@@ -283,6 +339,14 @@ def screen_awake(con):
     now = time.strftime("%H:%M")
     asleep = start <= now < end if start < end else (now >= start or now < end)
     return not asleep
+
+
+def describe(item):
+    """Short label of an item for the activity log."""
+    label = {"notice": "notice", "media": "poster/PDF/video", "countdown": "countdown", "event": "event",
+             "calendar": "calendar entry", "ticker": "ticker message"}.get(item["kind"], item["kind"])
+    title = item.get("title") or (item.get("body") or "")[:60]
+    return f"{label}: {title}" if title else label
 
 
 def remove_unreferenced(con, names):
@@ -462,24 +526,36 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return c["sid"].value if "sid" in c else None
 
-    def authed(self):
+    def current_user(self):
+        """The logged-in user (dict) or None."""
         tok = self.session_token()
         if not tok:
-            return False
-        row = self.db.execute("SELECT expires_at FROM sessions WHERE token_hash = ?",
-                              (token_hash(tok),)).fetchone()
-        return bool(row and row[0] > time.time())
+            return None
+        row = self.db.execute("SELECT u.id, u.username, u.role FROM sessions s JOIN users u ON u.id = s.user_id "
+                              "WHERE s.token_hash = ? AND s.expires_at > ?", (token_hash(tok), time.time())).fetchone()
+        return dict(row) if row else None
 
     def require_auth(self):
-        if not self.authed():
+        self.user = self.current_user()
+        if not self.user:
             raise ApiError(401, "Please log in")
 
-    def new_session_cookie(self):
+    def require_admin(self):
+        if self.user["role"] != "admin":
+            raise ApiError(403, "Only an admin can do this")
+
+    def log(self, action, detail=""):
+        db.log(self.db, self.user["username"], action, detail)
+
+    def new_session_cookie(self, user_id):
         tok = secrets.token_urlsafe(32)
-        self.db.execute("INSERT INTO sessions(token_hash, expires_at) VALUES (?, ?)",
-                        (token_hash(tok), time.time() + config.SESSION_DAYS * 86400))
+        self.db.execute("INSERT INTO sessions(token_hash, expires_at, user_id) VALUES (?, ?, ?)",
+                        (token_hash(tok), time.time() + config.SESSION_DAYS * 86400, user_id))
         return ("Set-Cookie", f"sid={tok}; HttpOnly; SameSite=Strict; Path=/; "
                               f"Max-Age={config.SESSION_DAYS * 86400}")
+
+    def needs_approval(self):
+        return self.user["role"] != "admin" and db.get_settings(self.db).get("require_approval") == "1"
 
     def read_json(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -514,18 +590,38 @@ class Handler(BaseHTTPRequestHandler):
         route = (method if method != "HEAD" else "GET", api)
 
         if route == ("GET", "display"):
-            SEEN[self.client_address[0]] = time.time()
+            screen = (self.query.get("screen") or [""])[0]
+            if screen and not SCREEN_NAME.match(screen):
+                raise ApiError(400, "Bad screen name")
+            if not self.query.get("preview"):  # the control panel's preview is not a screen
+                SEEN[(self.client_address[0], screen)] = time.time()
             s = db.get_settings(self.db)
             s = {k: s.get(k, "") for k in db.PUBLIC_SETTINGS}
             have = {p.name for p in config.MEDIA_DIR.iterdir()}
             if s["logo"] not in have:
                 s["logo"] = ""
             items = []
-            for it in db.list_items(self.db):  # a restored backup may point at files deleted since
-                it["media"] = [m for m in it["media"] if m in have]
+            for it in db.list_items(self.db):
+                if it["status"] != "published" or (it["screens"] and screen not in it["screens"]):
+                    continue
+                it["media"] = [m for m in it["media"] if m in have]  # a restored backup may miss files
                 if it["kind"] != "media" or it["media"]:
                     items.append(it)
             return self.send_json({"settings": s, "items": items})
+
+        if route == ("GET", "qr"):
+            try:
+                body = qr.svg((self.query.get("text") or [""])[0]).encode()
+            except ValueError as e:
+                raise ApiError(400, str(e))
+            self.send_response(200)
+            self.send_header("Content-Type", "image/svg+xml")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")  # same text, same image
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
 
         if route == ("GET", "health"):
             self.db.execute("SELECT 1").fetchone()
@@ -535,29 +631,37 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"on": screen_awake(self.db)})
 
         if route == ("GET", "me"):
-            has_pw = bool(db.get_settings(self.db).get("password_hash"))
-            return self.send_json({"authed": self.authed(), "needs_setup": not has_pw})
+            user = self.current_user()
+            needs_setup = not self.db.execute("SELECT 1 FROM users LIMIT 1").fetchone()
+            return self.send_json({"authed": bool(user), "needs_setup": needs_setup, "user": user})
 
         if route == ("POST", "setup"):
             data = self.read_json()
+            username = (data.get("username") or "admin").strip()
             pw = data.get("password") or ""
+            if not USERNAME.match(username):
+                raise ApiError(400, "User name: 2-30 letters, digits, dots, dashes or underscores")
             if len(pw) < 8:
                 raise ApiError(400, "Password must be at least 8 characters")
             self.db.execute("BEGIN IMMEDIATE")
-            if db.get_settings(self.db).get("password_hash"):
+            if self.db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
                 self.db.execute("ROLLBACK")
-                raise ApiError(403, "Password already set")
-            self.db.execute("INSERT INTO settings(key, value) VALUES ('password_hash', ?)", (hash_password(pw),))
+                raise ApiError(403, "Setup is already done")
+            uid = self.db.execute("INSERT INTO users(username, password_hash, role) VALUES (?, ?, 'admin')",
+                                  (username, hash_password(pw))).lastrowid
+            db.log(self.db, username, "set up the board")
             self.db.execute("COMMIT")
-            return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie()])
+            return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie(uid)])
 
         if route == ("POST", "login"):
             data = self.read_json()
-            stored = db.get_settings(self.db).get("password_hash")
-            if not stored or not check_password(data.get("password") or "", stored):
+            username = (data.get("username") or "admin").strip()
+            user = db.get_user(self.db, username=username)
+            if not user or not check_password(data.get("password") or "", user["password_hash"]):
                 time.sleep(1)  # slow down guessing
-                raise ApiError(401, "Wrong password")
-            return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie()])
+                raise ApiError(401, "Wrong user name or password")
+            db.log(self.db, user["username"], "logged in", self.client_address[0])
+            return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie(user["id"])])
 
         if route == ("POST", "logout"):
             tok = self.session_token()
@@ -565,43 +669,83 @@ class Handler(BaseHTTPRequestHandler):
                 self.db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(tok),))
             return self.send_json({"ok": True}, extra_headers=[("Set-Cookie", "sid=; Path=/; Max-Age=0")])
 
-        # Everything below needs a logged-in admin.
+        # Everything below needs a logged-in user; admin-only routes call require_admin().
         self.require_auth()
+        me = self.user
 
         if route == ("POST", "password"):
             data = self.read_json()
-            if not check_password(data.get("current") or "", db.get_settings(self.db).get("password_hash")):
+            full = db.get_user(self.db, user_id=me["id"])
+            if not check_password(data.get("current") or "", full["password_hash"]):
                 raise ApiError(400, "Current password is wrong")
             if len(data.get("new") or "") < 8:
                 raise ApiError(400, "New password must be at least 8 characters")
-            db.set_settings(self.db, {"password_hash": hash_password(data["new"])})
-            self.db.execute("DELETE FROM sessions")
-            return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie()])
+            self.db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(data["new"]), me["id"]))
+            self.db.execute("DELETE FROM sessions WHERE user_id = ?", (me["id"],))
+            self.log("changed own password")
+            return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie(me["id"])])
 
         if route == ("GET", "items"):
             return self.send_json({"items": db.list_items(self.db)})
 
         if route == ("POST", "items"):
             item = validate_item(self.read_json())
-            return self.send_json({"id": db.create_item(self.db, item)})
+            status = "pending" if self.needs_approval() else "published"
+            item_id = db.create_item(self.db, item, status, me["username"])
+            self.log("added" + (" (waiting for approval)" if status == "pending" else ""), describe(item))
+            return self.send_json({"id": item_id, "status": status})
 
-        m = re.fullmatch(r"items/(\d+)(/move)?", api)
+        if route == ("POST", "import"):
+            kind = (self.query.get("kind") or [""])[0]
+            if kind not in ("calendar", "event"):
+                raise ApiError(400, "Import works for the calendar and events")
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= 5 * 1024 * 1024:
+                raise ApiError(413, "File too large (max 5 MB)")
+            name = (self.query.get("name") or [""])[0]
+            try:
+                rows, errors = importer.to_items(importer.read_table(self.rfile.read(length), name), kind)
+            except ValueError as e:
+                raise ApiError(400, str(e))
+            items = []
+            for n, row in enumerate(rows):
+                try:
+                    items.append(validate_item(row))
+                except ApiError as e:
+                    errors.append(f"{row['title']}: {e.message}")
+            if self.query.get("commit"):
+                if errors:
+                    raise ApiError(400, "Fix the errors first")
+                status = "pending" if self.needs_approval() else "published"
+                db.create_items(self.db, items, status, me["username"])
+                self.log(f"imported {len(items)} {kind} entries", name)
+            return self.send_json({"items": items, "errors": errors})
+
+        m = re.fullmatch(r"items/(\d+)(/move|/approve)?", api)
         if m:
             item_id = int(m[1])
             old = db.get_item(self.db, item_id)
             if not old:
                 raise ApiError(404, "Item not found")
-            if method == "POST" and m[2]:
+            if method == "POST" and m[2] == "/move":
                 db.move_item(self.db, item_id, -1 if self.read_json().get("dir") == "up" else 1)
+                return self.send_json({"ok": True})
+            if method == "POST" and m[2] == "/approve":
+                self.require_admin()
+                db.set_status(self.db, item_id, "published")
+                self.log("approved", describe(old) + (f" by {old['created_by']}" if old["created_by"] else ""))
                 return self.send_json({"ok": True})
             if method == "PUT" and not m[2]:
                 item = validate_item(self.read_json())
-                db.update_item(self.db, item_id, item)
+                status = "pending" if self.needs_approval() else "published"
+                db.update_item(self.db, item_id, item, status)
                 remove_unreferenced(self.db, set(old["media"]) - set(item["media"]))
-                return self.send_json({"ok": True})
+                self.log("edited" + (" (waiting for approval)" if status == "pending" else ""), describe(item))
+                return self.send_json({"ok": True, "status": status})
             if method == "DELETE" and not m[2]:
                 db.delete_item(self.db, item_id)
                 remove_unreferenced(self.db, old["media"])
+                self.log("deleted", describe(old))
                 return self.send_json({"ok": True})
 
         if route == ("POST", "upload"):
@@ -615,13 +759,31 @@ class Handler(BaseHTTPRequestHandler):
             s = db.get_settings(self.db)
             du = shutil.disk_usage(config.DATA_DIR)
             now = time.time()
-            screens = [{"ip": ip, "ago_s": int(now - t)} for ip, t in sorted(SEEN.copy().items(), key=lambda x: -x[1])]
-            return self.send_json({"settings": {k: s.get(k, "") for k in db.PUBLIC_SETTINGS},
+            screens = [{"ip": ip, "screen": name, "ago_s": int(now - t)}
+                       for (ip, name), t in sorted(SEEN.copy().items(), key=lambda x: -x[1])]
+            keys = list(db.PUBLIC_SETTINGS) + list(db.PRIVATE_SETTINGS)
+            return self.send_json({"settings": {k: s.get(k, "") for k in keys},
                                    "disk_free": du.free, "disk_total": du.total, "screens": screens,
-                                   "recovery_note": s.get("recovery_note", "")})
+                                   "recovery_note": s.get("recovery_note", "") if me["role"] == "admin" else ""})
+
+        if route == ("GET", "import-template"):
+            kind = (self.query.get("kind") or ["calendar"])[0]
+            body = importer.TEMPLATES.get(kind, importer.TEMPLATES["calendar"]).encode("utf-8-sig")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{kind}-template.csv"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
+
+        # Admin only from here on: settings, emergency alert, accounts, activity, backups.
+        self.require_admin()
 
         if route == ("DELETE", "recovery-note"):
             db.set_settings(self.db, {"recovery_note": ""})
+            self.log("acknowledged the database recovery notice")
             return self.send_json({"ok": True})
 
         if route == ("GET", "backup"):
@@ -632,29 +794,76 @@ class Handler(BaseHTTPRequestHandler):
             if length is None:
                 raise ApiError(411, "Length required")
             restore_backup(self.rfile, int(length))
-            return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie()])
+            # Sessions and accounts now come from the backup: everyone logs in again.
+            db.log(self.db, me["username"], "restored a backup")
+            return self.send_json({"ok": True}, extra_headers=[("Set-Cookie", "sid=; Path=/; Max-Age=0")])
 
         if route == ("PUT", "settings"):
-            data = self.read_json()
             old = db.get_settings(self.db)
-            new = {}
-            for k in db.PUBLIC_SETTINGS:
-                if k in data:
-                    new[k] = clean_text(data[k], k, 1000)
-            if "slide_seconds" in new and not (new["slide_seconds"].isdigit()
-                                                and 3 <= int(new["slide_seconds"]) <= 600):
-                raise ApiError(400, "Slide seconds must be between 3 and 600")
-            for k in ("sleep_from", "sleep_until"):
-                if new.get(k) and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", new[k]):
-                    raise ApiError(400, "Sleep times must look like 22:00")
-            if new.get("accent") and not re.fullmatch(r"#[0-9a-fA-F]{6}", new["accent"]):
-                raise ApiError(400, "Accent must be a colour like #1f6feb")
-            if new.get("logo") and not (MEDIA_NAME.match(new["logo"]) and (config.MEDIA_DIR / new["logo"]).is_file()):
-                raise ApiError(400, "Logo file missing. Upload it again.")
+            new = clean_settings(self.read_json())
             db.set_settings(self.db, new)
             if "logo" in new and old.get("logo") and old["logo"] != new["logo"]:
                 remove_unreferenced(self.db, [old["logo"]])
+            if "emergency" in new and new["emergency"] != old.get("emergency", ""):
+                self.log("showed emergency alert" if new["emergency"] else "cleared emergency alert", new["emergency"])
+            changed = [k for k in new if k != "emergency" and new[k] != old.get(k, "")]
+            if changed:
+                self.log("changed settings", ", ".join(changed))
             return self.send_json({"ok": True})
+
+        if route == ("GET", "activity"):
+            return self.send_json({"activity": db.list_activity(self.db)})
+
+        if route == ("GET", "users"):
+            return self.send_json({"users": db.list_users(self.db)})
+
+        if route == ("POST", "users"):
+            data = self.read_json()
+            username, pw, role = (data.get("username") or "").strip(), data.get("password") or "", data.get("role")
+            if not USERNAME.match(username):
+                raise ApiError(400, "User name: 2-30 letters, digits, dots, dashes or underscores")
+            if len(pw) < 8:
+                raise ApiError(400, "Password must be at least 8 characters")
+            if role not in ROLES:
+                raise ApiError(400, "Role must be admin or editor")
+            if db.get_user(self.db, username=username):
+                raise ApiError(400, "That user name is taken")
+            self.db.execute("INSERT INTO users(username, password_hash, role) VALUES (?, ?, ?)",
+                            (username, hash_password(pw), role))
+            self.log("added user", f"{username} ({role})")
+            return self.send_json({"ok": True})
+
+        m = re.fullmatch(r"users/(\d+)", api)
+        if m:
+            target = db.get_user(self.db, user_id=int(m[1]))
+            if not target:
+                raise ApiError(404, "User not found")
+            last_admin = target["role"] == "admin" and db.count_admins(self.db) == 1
+            if method == "PUT":
+                data = self.read_json()
+                role, pw = data.get("role", target["role"]), data.get("password") or ""
+                if role not in ROLES:
+                    raise ApiError(400, "Role must be admin or editor")
+                if last_admin and role != "admin":
+                    raise ApiError(400, "There must be at least one admin")
+                if pw and len(pw) < 8:
+                    raise ApiError(400, "Password must be at least 8 characters")
+                self.db.execute("UPDATE users SET role = ? WHERE id = ?", (role, target["id"]))
+                if pw:
+                    self.db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(pw), target["id"]))
+                if pw or role != target["role"]:
+                    self.db.execute("DELETE FROM sessions WHERE user_id = ?", (target["id"],))
+                self.log("changed user", target["username"] + (f": role {role}" if role != target["role"] else "")
+                         + (": new password" if pw else ""))
+                headers = [self.new_session_cookie(me["id"])] if target["id"] == me["id"] and role == "admin" else []
+                return self.send_json({"ok": True}, extra_headers=headers)
+            if method == "DELETE":
+                if last_admin:
+                    raise ApiError(400, "There must be at least one admin")
+                self.db.execute("DELETE FROM sessions WHERE user_id = ?", (target["id"],))
+                self.db.execute("DELETE FROM users WHERE id = ?", (target["id"],))
+                self.log("removed user", target["username"])
+                return self.send_json({"ok": True})
 
         raise ApiError(404, "Not found")
 

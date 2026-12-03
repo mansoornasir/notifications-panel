@@ -3,10 +3,12 @@
 # Optional settings in /data/notice-board/screen.conf (written by setup-pi.sh):
 #   NB_SERVER=http://192.168.1.50:8080   screen-only Pi: address of the main board
 #   ROTATE=90                             portrait TV: 90 or 270
+#   SCREEN=library                        this screen's name (Settings > Screens in the control panel)
 CONF=/data/notice-board/screen.conf
 [ -f "$CONF" ] && . "$CONF"
 SERVER="${NB_SERVER:-http://localhost:8080}"
 URL="$SERVER/display"
+[ -n "${SCREEN:-}" ] && URL="$URL?screen=$SCREEN"
 BROWSER="$(command -v chromium || command -v chromium-browser)"
 PREF="$HOME/.config/chromium/Default/Preferences"
 

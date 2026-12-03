@@ -12,11 +12,11 @@ import config
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
   id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL,              -- notice | media | event | calendar | ticker
+  kind TEXT NOT NULL,              -- notice | media | countdown | event | calendar | ticker
   title TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
   media TEXT NOT NULL DEFAULT '[]',-- JSON list of file names in MEDIA_DIR
-  event_date TEXT,                 -- event / calendar start (YYYY-MM-DD or YYYY-MM-DDTHH:MM)
+  event_date TEXT,                 -- event / calendar start, countdown target (YYYY-MM-DD[THH:MM])
   end_date TEXT,                   -- calendar end
   location TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT '',
@@ -29,10 +29,37 @@ CREATE TABLE IF NOT EXISTS items (
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'editor',  -- admin | editor
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS activity (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  username TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT ''
+);
 """
 
+# Columns added after the first release. prepare() adds them to older databases and backups.
+ADDED_COLUMNS = {
+    "items": {
+        "link": "TEXT NOT NULL DEFAULT ''",             # URL shown as a QR code
+        "screens": "TEXT NOT NULL DEFAULT '[]'",        # JSON list of screen names ([] = all screens)
+        "status": "TEXT NOT NULL DEFAULT 'published'",  # published | pending (waiting for an admin)
+        "created_by": "TEXT NOT NULL DEFAULT ''",
+    },
+    "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
+}
+
 FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",
-          "category", "starts_at", "ends_at", "priority", "duration_s"]
+          "category", "starts_at", "ends_at", "priority", "duration_s", "link", "screens"]
+JSON_FIELDS = ("media", "screens")
+ACTIVITY_KEEP = 2000
 
 DEFAULT_SETTINGS = {
     "name": "University Notice Board",
@@ -43,13 +70,23 @@ DEFAULT_SETTINGS = {
     "emergency": "",
     "sleep_from": "",   # HH:MM screen goes dark each night ("" = never)
     "sleep_until": "",  # HH:MM it wakes again
+    "language": "en",   # display labels: en | ur | both
+    "prayer_lat": "",   # prayer times panel is shown when a location is set
+    "prayer_lon": "",
+    "prayer_asr": "hanafi",  # hanafi | standard
+    "jamaat_fajr": "", "jamaat_zuhr": "", "jamaat_asr": "", "jamaat_maghrib": "", "jamaat_isha": "",
 }
 PUBLIC_SETTINGS = list(DEFAULT_SETTINGS)
+PRIVATE_SETTINGS = {
+    "require_approval": "0",  # "1": editors' changes wait for an admin before they show
+    "screen_names": "",       # comma-separated names, for /display?screen=<name>
+}
+ROTATION = ("notice", "media", "countdown")
 
 
 def group(kind):
-    """Kinds that share one ordering (notices and media rotate together)."""
-    return ("notice", "media") if kind in ("notice", "media") else (kind,)
+    """Kinds that share one ordering (everything in the main rotation sorts together)."""
+    return ROTATION if kind in ROTATION else (kind,)
 
 
 def connect():
@@ -181,10 +218,29 @@ def init():
 
 
 def prepare(con):
-    """Create missing tables and settings (also for databases from older backups)."""
+    """Create missing tables, columns and settings, also for databases from older backups.
+    Safe to run any number of times."""
     con.executescript(SCHEMA)
-    for k, v in DEFAULT_SETTINGS.items():
-        con.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for table, cols in ADDED_COLUMNS.items():
+            have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+            for name, decl in cols.items():
+                if name not in have:
+                    con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+        for k, v in {**DEFAULT_SETTINGS, **PRIVATE_SETTINGS}.items():
+            con.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+        # Before accounts there was one admin password: it becomes the user "admin".
+        old = con.execute("SELECT value FROM settings WHERE key = 'password_hash'").fetchone()
+        if old:
+            if not con.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+                con.execute("INSERT INTO users(username, password_hash, role) VALUES ('admin', ?, 'admin')", (old[0],))
+            con.execute("DELETE FROM settings WHERE key = 'password_hash'")
+        con.execute("DELETE FROM sessions WHERE user_id = 0")
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
 
 
 def restore_from(path):
@@ -235,8 +291,13 @@ def sweep():
 
 def row_to_item(r):
     d = dict(r)
-    d["media"] = json.loads(d["media"])
+    for f in JSON_FIELDS:
+        d[f] = json.loads(d[f])
     return d
+
+
+def encode(data):
+    return [json.dumps(data[f]) if f in JSON_FIELDS else data[f] for f in FIELDS]
 
 
 def list_items(con):
@@ -249,28 +310,38 @@ def get_item(con, item_id):
     return row_to_item(r) if r else None
 
 
-def create_item(con, data):
+def create_items(con, datas, status="published", user=""):
+    """Insert items in one transaction (all or none). Returns their ids."""
+    ids = []
     con.execute("BEGIN IMMEDIATE")
     try:
-        g = group(data["kind"])
-        sort = con.execute(f"SELECT COALESCE(MAX(sort), 0) + 1 FROM items WHERE kind IN ({', '.join('?' * len(g))})",
-                           g).fetchone()[0]
-        vals = [json.dumps(data[f]) if f == "media" else data[f] for f in FIELDS]
-        cur = con.execute(
-            f"INSERT INTO items ({', '.join(FIELDS)}, sort, created_at) "
-            f"VALUES ({', '.join('?' * len(FIELDS))}, ?, datetime('now'))",
-            vals + [sort])
+        for data in datas:
+            g = group(data["kind"])
+            sort = con.execute(f"SELECT COALESCE(MAX(sort), 0) + 1 FROM items WHERE kind IN ({', '.join('?' * len(g))})",
+                               g).fetchone()[0]
+            cur = con.execute(
+                f"INSERT INTO items ({', '.join(FIELDS)}, sort, status, created_by, created_at) "
+                f"VALUES ({', '.join('?' * len(FIELDS))}, ?, ?, ?, datetime('now'))",
+                encode(data) + [sort, status, user])
+            ids.append(cur.lastrowid)
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
         raise
-    return cur.lastrowid
+    return ids
 
 
-def update_item(con, item_id, data):
+def create_item(con, data, status="published", user=""):
+    return create_items(con, [data], status, user)[0]
+
+
+def update_item(con, item_id, data, status="published"):
     sets = ", ".join(f"{f} = ?" for f in FIELDS)
-    vals = [json.dumps(data[f]) if f == "media" else data[f] for f in FIELDS]
-    con.execute(f"UPDATE items SET {sets} WHERE id = ?", vals + [item_id])
+    con.execute(f"UPDATE items SET {sets}, status = ? WHERE id = ?", encode(data) + [status, item_id])
+
+
+def set_status(con, item_id, status):
+    con.execute("UPDATE items SET status = ? WHERE id = ?", (status, item_id))
 
 
 def delete_item(con, item_id):
@@ -296,6 +367,33 @@ def move_item(con, item_id, direction):
     except BaseException:
         con.execute("ROLLBACK")
         raise
+
+
+# ---------- users and activity ----------
+
+def get_user(con, user_id=None, username=None):
+    if user_id is not None:
+        r = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    else:
+        r = con.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+    return dict(r) if r else None
+
+
+def list_users(con):
+    return [dict(r) for r in con.execute("SELECT id, username, role, created_at FROM users ORDER BY username")]
+
+
+def count_admins(con):
+    return con.execute("SELECT COUNT(*) FROM users WHERE role = 'admin'").fetchone()[0]
+
+
+def log(con, username, action, detail=""):
+    con.execute("INSERT INTO activity(username, action, detail) VALUES (?, ?, ?)", (username, action, detail[:300]))
+    con.execute("DELETE FROM activity WHERE id <= (SELECT MAX(id) FROM activity) - ?", (ACTIVITY_KEEP,))
+
+
+def list_activity(con, limit=300):
+    return [dict(r) for r in con.execute("SELECT * FROM activity ORDER BY id DESC LIMIT ?", (limit,))]
 
 
 def get_settings(con):

@@ -33,12 +33,33 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
 
 .notice { display: flex; gap: 3rem; padding: 3.5rem 4rem; border-inline-start: 0.8rem solid var(--accent); }
 .notice.urgent { border-color: var(--urgent); }
-.notice .text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: safe center; overflow: hidden; }
-.notice .badge { align-self: flex-start; background: var(--urgent); color: #fff; font-weight: 700; font-size: 1.2rem;
-  padding: 0.3rem 1rem; border-radius: 0.4rem; margin-bottom: 1.25rem; text-transform: uppercase; letter-spacing: 0.08em; }
-.notice h2 { font-size: 3.4rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 1.5rem; }
-.notice p { font-size: 2rem; line-height: 1.5; color: #2b323c; white-space: pre-line; }
-.notice img { width: 42%; height: 100%; object-fit: contain; border-radius: 0.75rem; }
+/* Inside .text every size is in em, so fit() can shrink a long notice by changing one font-size. */
+.notice .text { flex: 1; min-width: 0; font-size: 1rem; display: flex; flex-direction: column; justify-content: safe center; overflow: hidden; }
+.notice.has-qr .text { padding-inline-end: 15rem; }
+.notice .badge { align-self: flex-start; background: var(--urgent); color: #fff; font-weight: 700; font-size: 1.2em;
+  padding: 0.3em 1em; border-radius: 0.4em; margin-bottom: 1.25em; text-transform: uppercase; letter-spacing: 0.08em; }
+.notice h2 { font-size: 3.4em; line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 0.45em; }
+.notice .body { font-size: 2em; line-height: 1.5; color: #2b323c; }
+.notice .body p.gap { height: 0.6em; }
+.notice .body ul { padding-inline-start: 1.3em; margin: 0.2em 0; }
+.notice .body li { margin: 0.15em 0; }
+.notice .body li::marker { color: var(--accent); }
+.notice .body strong { color: var(--ink); }
+.notice img.side { width: 42%; height: 100%; object-fit: contain; border-radius: 0.75rem; }
+
+/* QR code for a notice's link: big enough to scan from a corridor */
+.slide .qr { position: absolute; inset-inline-end: 2rem; bottom: 2rem; background: #fff; padding: 0.9rem 0.9rem 0.6rem;
+  border-radius: 0.9rem; box-shadow: 0 0.2rem 1.2rem rgba(0, 0, 0, 0.18); text-align: center; z-index: 2; }
+.slide .qr img { display: block; width: 12rem; height: 12rem; }
+.slide .qr span { display: block; font-size: 1.05rem; font-weight: 600; color: #2b323c; margin-top: 0.4rem; max-width: 12rem; }
+
+/* Countdown */
+.countdown { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  padding: 3rem; background: linear-gradient(160deg, var(--card), color-mix(in srgb, var(--accent) 10%, var(--card))); }
+.cd-num { font-size: 13rem; font-weight: 800; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: -0.04em; }
+.cd-unit { font-size: 2.6rem; font-weight: 700; color: var(--muted); margin-top: 0.5rem; }
+.cd-title { font-size: 3.6rem; font-weight: 700; margin-top: 2.5rem; line-height: 1.2; }
+.cd-date { font-size: 1.8rem; color: var(--muted); margin-top: 1rem; }
 
 .media { background: #0f1216; display: flex; align-items: center; justify-content: center; }
 .media img, .media video { width: 100%; height: 100%; object-fit: contain; }
@@ -55,6 +76,17 @@ aside { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; }
 aside section { flex: 1; min-height: 0; background: var(--card); border-radius: 1.25rem; padding: 1.5rem 1.75rem;
   box-shadow: 0 0.2rem 1rem rgba(20, 24, 31, 0.06); overflow: hidden; }
 aside h2 { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 1rem; }
+aside li.preview { outline: 0.2rem dashed var(--accent); outline-offset: 0.3rem; border-radius: 0.4rem; }
+
+/* Prayer times strip */
+aside section.prayers { flex: none; padding: 1.1rem 1.25rem; }
+aside section.prayers h2 { margin-bottom: 0.7rem; }
+#prayers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.4rem; text-align: center; }
+#prayers .p { border-radius: 0.6rem; padding: 0.45rem 0.1rem; background: var(--bg); }
+#prayers .n { font-size: 0.95rem; font-weight: 600; color: var(--muted); }
+#prayers .tm { font-size: 1.45rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+#prayers .p.next { background: var(--accent); }
+#prayers .p.next .n, #prayers .p.next .tm { color: #fff; }
 aside ul { list-style: none; display: flex; flex-direction: column; gap: 1rem; }
 aside li { display: flex; gap: 1rem; align-items: flex-start; }
 .when { flex: none; width: 4.6rem; text-align: center; border-radius: 0.6rem; background: var(--bg); padding: 0.4rem 0; }
@@ -95,9 +127,17 @@ footer { grid-column: 1 / -1; display: flex; height: 3.6rem; border-radius: 0.9r
 /* Portrait TV (1080x1920): events and calendar move below the main area */
 @media (orientation: portrait) {
   html { font-size: min(calc(100vw / 67.5), calc(100vh / 120)); }
-  #app { grid-template-columns: 1fr; grid-template-rows: 6rem 1fr 30rem auto; }
-  aside { flex-direction: row; }
+  #app { grid-template-columns: 1fr; grid-template-rows: 6rem 1fr auto auto; }
+  aside { display: grid; grid-template-columns: 1fr 1fr; height: 30rem; }
+  aside section.prayers { grid-column: 1 / -1; }
+  aside:has(section.prayers:not([hidden])) { height: 39rem; }
   .notice { flex-direction: column; padding: 3rem; }
-  .notice img { width: 100%; height: 40%; }
+  .notice img.side { width: 100%; height: 40%; }
+  .cd-num { font-size: 10rem; }
   #em-text { font-size: 3.6rem; }
 }
+
+/* Urdu letters join up: no extra letter spacing, and a little room for Nastaliq's tall, wide shapes. */
+html[lang=ur] .tag, html[lang=ur] .notice .badge, html[lang=ur] .ticker-label, html[lang=ur] .em-label, html[lang=ur] aside h2 {
+  letter-spacing: 0; }
+html[lang=ur] .tag { padding-inline: 0.6rem 1rem; line-height: 1.9; margin-inline: 0.2rem 0.4rem; margin-right: 0.4rem; } /* Nastaliq word endings overhang to the left */

@@ -1,17 +1,64 @@
 "use strict";
 // TV display. Keeps showing the last good content if the server cannot be reached.
+// URL options: ?screen=<name> shows content for that screen; ?preview=1 is the control panel's live preview.
 
 const POLL_MS = 30000;
-const CACHE_KEY = "nb-display-cache";
 const MAX_VIDEO_MS = 10 * 60 * 1000;
 const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const SCREEN = /^[a-z0-9][a-z0-9-]{0,29}$/.test(params.get("screen") || "") ? params.get("screen") : "";
+const PREVIEW = params.has("preview");
+const CACHE_KEY = "nb-display-cache" + (SCREEN ? ":" + SCREEN : "");
+const ROTATION = ["notice", "media", "countdown"];
 
 let data = { settings: {}, items: [] };
+let serverData = data;
+let previewItem = null; // preview mode: the item being edited, shown on its own
 let slideIdx = -1;
 let slideTimer = null;
 let currentKey = null;
 let tickerText = null;
 const startedAt = Date.now();
+
+// ---------- labels (English / Urdu) ----------
+const LABELS = {
+  en: {
+    events: "Upcoming events", calendar: "Academic calendar", updates: "Updates", prayers: "Prayer times",
+    alert: "Important alert", scan: "Scan for details", noEvents: "No upcoming events", noCal: "Nothing scheduled",
+    noNotices: "No new notices", urgent: "Urgent", now: "Now", today: "Today", tomorrow: "Tomorrow",
+    days: "days to go", hours: "hours to go", hour: "hour to go",
+    exam: "Exam", holiday: "Holiday", registration: "Registration", event: "Event",
+    fajr: "Fajr", zuhr: "Zuhr", jumuah: "Jumu'ah", asr: "Asr", maghrib: "Maghrib", isha: "Isha",
+  },
+  ur: {
+    events: "آنے والی تقریبات", calendar: "تعلیمی کیلنڈر", updates: "تازہ ترین", prayers: "اوقاتِ نماز",
+    alert: "اہم اطلاع", scan: "تفصیلات کے لیے اسکین کریں", noEvents: "کوئی آنے والی تقریب نہیں", noCal: "کچھ شیڈول نہیں",
+    noNotices: "کوئی نیا نوٹس نہیں", urgent: "فوری", now: "جاری", today: "آج", tomorrow: "کل",
+    days: "دن باقی", hours: "گھنٹے باقی", hour: "گھنٹہ باقی",
+    exam: "امتحان", holiday: "چھٹی", registration: "رجسٹریشن", event: "تقریب",
+    fajr: "فجر", zuhr: "ظہر", jumuah: "جمعہ", asr: "عصر", maghrib: "مغرب", isha: "عشاء",
+  },
+};
+const HEADINGS = new Set(["events", "calendar", "updates", "prayers", "alert", "scan"]);
+const lang = () => (["en", "ur", "both"].includes(data.settings.language) ? data.settings.language : "en");
+function t(key) {
+  const l = lang();
+  if (l === "both") return HEADINGS.has(key) ? LABELS.en[key] + " · " + LABELS.ur[key] : LABELS.en[key];
+  return LABELS[l][key];
+}
+
+const fmtCache = {};
+function fmt(opts) {
+  const locale = lang() === "ur" ? "ur-PK" : opts.hour ? "en-US" : "en-GB";
+  const k = locale + JSON.stringify(opts);
+  return (fmtCache[k] = fmtCache[k] || new Intl.DateTimeFormat(locale, opts));
+}
+const fDay = (d) => fmt({ day: "numeric" }).format(d);
+const fMon = (d) => fmt({ month: "short" }).format(d);
+const fDayMon = (d) => fmt({ day: "numeric", month: "short" }).format(d);
+const fTime = (d) => fmt({ hour: "numeric", minute: "2-digit" }).format(d);
+const fWeekday = (d) => fmt({ weekday: "short" }).format(d);
+const fLong = (d) => fmt({ weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
 
 // ---------- dates ----------
 // Pi has no battery clock: after a power cut without network the time can be far in the past,
@@ -21,8 +68,8 @@ function clockOk() {
   if (new Date(now).getFullYear() < 2025) return false;
   let newest = 0;
   for (const i of data.items) {
-    const t = Date.parse((i.created_at || "").replace(" ", "T") + "Z"); // SQLite UTC "YYYY-MM-DD HH:MM:SS"
-    if (t > newest) newest = t;
+    const ts = Date.parse((i.created_at || "").replace(" ", "T") + "Z"); // SQLite UTC "YYYY-MM-DD HH:MM:SS"
+    if (ts > newest) newest = ts;
   }
   return now >= newest - 5 * 60 * 1000;
 }
@@ -35,6 +82,7 @@ function parseDate(s, endOfDay) {
 }
 
 function isLive(item) {
+  if (PREVIEW && item === previewItem) return true; // the preview shows the draft whatever its schedule
   if (!clockOk()) return true; // wrong clock: better to show everything than nothing
   const now = new Date();
   const from = parseDate(item.starts_at, false);
@@ -48,13 +96,6 @@ function startOfToday() {
   return d;
 }
 
-const fmt = (opts) => new Intl.DateTimeFormat("en-GB", opts);
-const fDay = fmt({ day: "numeric" });
-const fMon = fmt({ month: "short" });
-const fDayMon = fmt({ day: "numeric", month: "short" });
-const fTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
-const fWeekday = fmt({ weekday: "short" });
-
 // ---------- helpers ----------
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -66,84 +107,135 @@ function el(tag, cls, text) {
 const isVideo = (name) => /\.(mp4|webm)$/i.test(name);
 const mediaUrl = (name) => "/media/" + name;
 
-// Shrink text until it fits its box.
+// Shrink text until it fits its box. Sizes inside .text are in em, so its font-size scales them all.
 function fit(box) {
   let scale = 1;
   box.style.fontSize = "";
   while (box.scrollHeight > box.clientHeight + 2 && scale > 0.45) {
     scale *= 0.9;
-    box.style.fontSize = scale + "em";
+    box.style.fontSize = scale + "rem";
   }
 }
 
+// Notice text: **bold**, and lines starting with "- " or "• " become a bullet list. Built from text nodes, never HTML.
+function richText(text) {
+  const box = el("div", "body");
+  let list = null;
+  for (const line of text.split("\n")) {
+    const m = line.match(/^\s*[-•*]\s+(.*)$/);
+    if (m) {
+      if (!list) box.append((list = el("ul")));
+      list.append(inline(el("li"), m[1]));
+    } else {
+      list = null;
+      box.append(line.trim() ? inline(el("p"), line) : el("p", "gap"));
+    }
+  }
+  return box;
+}
+
+function inline(node, s) {
+  node.dir = "auto";
+  s.split(/\*\*(.+?)\*\*/).forEach((part, i) => part && node.append(i % 2 ? el("strong", null, part) : part));
+  return node;
+}
+
+function qrBox(link) {
+  const box = el("div", "qr");
+  const img = el("img");
+  img.alt = "";
+  img.src = "/api/qr?text=" + encodeURIComponent(link);
+  img.addEventListener("error", () => box.remove()); // server down and not cached: no broken image
+  box.append(img, el("span", null, t("scan")));
+  return box;
+}
+
 // ---------- slides ----------
+function countdownLive(item) {
+  const target = parseDate(item.event_date, false);
+  if (!target || !clockOk()) return false;
+  return item.event_date.length > 10 ? target > new Date() : target >= startOfToday();
+}
+
 function buildSlides() {
-  const items = data.items
-    .filter((i) => (i.kind === "notice" || i.kind === "media") && isLive(i))
-    .sort((a, b) => (a.priority === "urgent" ? 0 : 1) - (b.priority === "urgent" ? 0 : 1) || a.sort - b.sort || a.id - b.id);
+  let items = data.items.filter((i) => ROTATION.includes(i.kind) && isLive(i) && (i.kind !== "countdown" || countdownLive(i)));
+  if (PREVIEW && previewItem && ROTATION.includes(previewItem.kind)) items = [previewItem];
+  items.sort((a, b) => (a.priority === "urgent" ? 0 : 1) - (b.priority === "urgent" ? 0 : 1) || a.sort - b.sort || a.id - b.id);
   const slides = [];
   for (const item of items) {
     if (item.kind === "media") {
       item.media.forEach((file, page) => slides.push({ item, file, key: item.id + ":" + file + ":" + page }));
     } else {
-      slides.push({ item, file: null, key: item.id + ":notice:" + (item.media[0] || "") });
+      slides.push({ item, file: null, key: item.id + ":" + item.kind + ":" + (item.media[0] || "") });
     }
   }
   return slides;
 }
 
-function renderSlide(s) {
-  const { item, file } = s;
-  if (item.kind === "notice") {
-    const box = el("div", "slide notice" + (item.priority === "urgent" ? " urgent" : ""));
-    const text = el("div", "text");
-    if (item.priority === "urgent") text.append(el("span", "badge", "Urgent"));
-    if (item.title) text.append(el("h2", null, item.title));
-    if (item.body) text.append(el("p", null, item.body));
-    box.append(text);
-    if (item.media[0]) {
-      const img = el("img");
-      img.src = mediaUrl(item.media[0]);
-      box.append(img);
-    }
-    return box;
+function renderCountdown(item) {
+  const box = el("div", "slide countdown");
+  const target = parseDate(item.event_date, false);
+  const now = new Date();
+  const timed = item.event_date.length > 10;
+  const day0 = new Date(target);
+  day0.setHours(0, 0, 0, 0);
+  const days = Math.round((day0 - startOfToday()) / 86400000); // calendar days, safe across DST
+  let big, unit = "";
+  if (timed && target > now && target - now < 86400000) {
+    const h = Math.max(1, Math.ceil((target - now) / 3600000));
+    big = String(h);
+    unit = h === 1 ? t("hour") : t("hours");
+  } else if (days > 1) { big = String(days); unit = t("days"); }
+  else if (days === 1) big = t("tomorrow");
+  else big = t("today");
+  box.append(el("div", "cd-num", big));
+  if (unit) box.append(el("div", "cd-unit", unit));
+  box.append(el("div", "cd-title", item.title));
+  if (target) {
+    const when = el("div", "cd-date");
+    when.append(el("bdi", null, fLong(target)), ...(timed ? [" · ", el("bdi", null, fTime(target))] : []));
+    box.append(when);
   }
-  const box = el("div", "slide media");
-  let m;
-  if (isVideo(file)) {
-    m = el("video");
-    m.muted = true;
-    m.autoplay = true;
-    m.playsInline = true;
-    m.preload = "auto";
-    m.src = mediaUrl(file);
-  } else {
-    m = el("img");
-    m.src = mediaUrl(file);
-  }
-  box.append(m);
-  if (item.priority === "urgent") box.append(el("span", "badge", "Urgent"));
-  if (item.title) box.append(el("div", "caption", item.title));
   return box;
 }
 
-// Nightly sleep hours from Settings. Never with an emergency alert or a doubtful clock.
-function asleep() {
-  const s = data.settings;
-  const from = s.sleep_from, until = s.sleep_until;
-  if (!from || !until || from === until || (s.emergency || "").trim() || !clockOk()) return false;
-  const d = new Date();
-  const now = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-  return from < until ? from <= now && now < until : now >= from || now < until;
-}
-
-function renderSleep() {
-  const box = $("sleep");
-  const sleeping = asleep();
-  if (box.hidden !== sleeping) return;
-  box.hidden = !sleeping;
-  if (sleeping) $("stage").querySelectorAll("video").forEach((v) => v.pause());
-  else nextSlide();
+function renderSlide(s) {
+  const { item, file } = s;
+  let box;
+  if (item.kind === "countdown") {
+    box = renderCountdown(item);
+  } else if (item.kind === "notice") {
+    box = el("div", "slide notice" + (item.priority === "urgent" ? " urgent" : "") + (item.link && !item.media[0] ? " has-qr" : ""));
+    const text = el("div", "text");
+    if (item.priority === "urgent") text.append(el("span", "badge", t("urgent")));
+    if (item.title) text.append(el("h2", null, item.title));
+    if (item.body) text.append(richText(item.body));
+    box.append(text);
+    if (item.media[0]) {
+      const img = el("img", "side");
+      img.src = mediaUrl(item.media[0]);
+      box.append(img);
+    }
+  } else {
+    box = el("div", "slide media");
+    let m;
+    if (isVideo(file)) {
+      m = el("video");
+      m.muted = true;
+      m.autoplay = true;
+      m.playsInline = true;
+      m.preload = "auto";
+      m.src = mediaUrl(file);
+    } else {
+      m = el("img");
+      m.src = mediaUrl(file);
+    }
+    box.append(m);
+    if (item.priority === "urgent") box.append(el("span", "badge", t("urgent")));
+    if (item.title) box.append(el("div", "caption", item.title));
+  }
+  if (item.link) box.append(qrBox(item.link));
+  return box;
 }
 
 function nextSlide() {
@@ -157,11 +249,9 @@ function nextSlide() {
 
   if (!slides.length) {
     if (currentKey !== "empty") {
-      swapIn(stage, (() => {
-        const e = el("div", "slide empty");
-        e.append(el("div", null, "No new notices"));
-        return e;
-      })());
+      const e = el("div", "slide empty");
+      e.append(el("div", null, t("noNotices")));
+      swapIn(stage, e);
       currentKey = "empty";
     }
     renderDots(0, -1);
@@ -174,7 +264,7 @@ function nextSlide() {
   renderDots(slides.length, slideIdx);
   const seconds = s.item.duration_s || parseInt(data.settings.slide_seconds, 10) || 10;
 
-  if (s.key === currentKey && slides.length === 1 && !isVideo(s.file || "")) {
+  if (s.key === currentKey && slides.length === 1 && !isVideo(s.file || "") && s.item.kind !== "countdown") {
     slideTimer = setTimeout(nextSlide, seconds * 1000); // single static slide: no need to re-render
     return;
   }
@@ -220,61 +310,95 @@ function renderDots(n, on) {
 // ---------- sidebar ----------
 function dateChip(d) {
   const w = el("div", "when");
-  w.append(el("div", "d", fDay.format(d)), el("div", "m", fMon.format(d)));
+  w.append(el("div", "d", fDay(d)), el("div", "m", fMon(d)));
   return w;
 }
 
 function renderEvents() {
+  $("h-events").textContent = t("events");
   const today = startOfToday();
   const list = data.items
     .filter((i) => i.kind === "event" && isLive(i))
     .map((i) => ({ i, d: parseDate(i.event_date, false) }))
-    .filter((x) => x.d && (!clockOk() || x.d >= today))
+    .filter((x) => x.d && (!clockOk() || x.d >= today || x.i === previewItem))
     .sort((a, b) => a.d - b.d)
     .slice(0, 6);
   const ul = $("events");
-  if (!list.length) return ul.replaceChildren(el("li", "none", "No upcoming events"));
+  if (!list.length) return ul.replaceChildren(el("li", "none", t("noEvents")));
   ul.replaceChildren(...list.map(({ i, d }) => {
-    const li = el("li");
+    const li = el("li", i === previewItem ? "preview" : null);
     const what = el("div", "what");
     what.append(el("div", "t", i.title));
-    const sub = [fWeekday.format(d)];
-    if (i.event_date.length > 10) sub.push(fTime.format(d));
+    const sub = [fWeekday(d)];
+    if (i.event_date.length > 10) sub.push(fTime(d));
     if (i.location) sub.push(i.location);
-    what.append(el("div", "s", sub.join(" · ")));
-    li.append(dateChip(d), what);
-    return li;
-  }));
-}
-
-function renderCalendar() {
-  const today = startOfToday();
-  const now = new Date();
-  const list = data.items
-    .filter((i) => i.kind === "calendar" && isLive(i))
-    .map((i) => ({ i, d: parseDate(i.event_date, false), e: parseDate(i.end_date || i.event_date, true) }))
-    .filter((x) => x.d && (!clockOk() || x.e >= today))
-    .sort((a, b) => a.d - b.d)
-    .slice(0, 6);
-  const ul = $("calendar");
-  if (!list.length) return ul.replaceChildren(el("li", "none", "Nothing scheduled"));
-  ul.replaceChildren(...list.map(({ i, d, e }) => {
-    const li = el("li");
-    const what = el("div", "what");
-    what.append(el("div", "t", i.title));
+    // Each part in its own <bdi>, so an Urdu weekday doesn't reorder "10:00 AM" and the location around it.
     const s = el("div", "s");
-    if (clockOk() && d <= now && e >= now) s.append(el("span", "tag now", "Now"));
-    if (i.category && i.category !== "other") s.append(el("span", "tag " + i.category, i.category));
-    const multi = i.end_date && i.end_date.slice(0, 10) !== i.event_date.slice(0, 10);
-    s.append(document.createTextNode(multi ? fDayMon.format(d) + " – " + fDayMon.format(e) : fDayMon.format(d)));
+    sub.forEach((p, n) => s.append(...(n ? [" · "] : []), el("bdi", null, p)));
     what.append(s);
     li.append(dateChip(d), what);
     return li;
   }));
 }
 
-// ---------- ticker / header / emergency ----------
+function renderCalendar() {
+  $("h-calendar").textContent = t("calendar");
+  const today = startOfToday();
+  const now = new Date();
+  const list = data.items
+    .filter((i) => i.kind === "calendar" && isLive(i))
+    .map((i) => ({ i, d: parseDate(i.event_date, false), e: parseDate(i.end_date || i.event_date, true) }))
+    .filter((x) => x.d && (!clockOk() || x.e >= today || x.i === previewItem))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 6);
+  const ul = $("calendar");
+  if (!list.length) return ul.replaceChildren(el("li", "none", t("noCal")));
+  ul.replaceChildren(...list.map(({ i, d, e }) => {
+    const li = el("li", i === previewItem ? "preview" : null);
+    const what = el("div", "what");
+    what.append(el("div", "t", i.title));
+    const s = el("div", "s");
+    if (clockOk() && d <= now && e >= now) s.append(el("span", "tag now", t("now")));
+    if (i.category && i.category !== "other") s.append(el("span", "tag " + i.category, t(i.category)));
+    const multi = i.end_date && i.end_date.slice(0, 10) !== i.event_date.slice(0, 10);
+    s.append(el("bdi", null, multi ? fDayMon(d) + " – " + fDayMon(e) : fDayMon(d)));
+    what.append(s);
+    li.append(dateChip(d), what);
+    return li;
+  }));
+}
+
+// Prayer times for the configured location; a fixed jamaat time replaces the calculated start time.
+function renderPrayers() {
+  const s = data.settings;
+  const lat = parseFloat(s.prayer_lat), lon = parseFloat(s.prayer_lon);
+  const box = $("prayers-box");
+  box.hidden = !(isFinite(lat) && isFinite(lon) && clockOk());
+  if (box.hidden) return;
+  $("h-prayers").textContent = t("prayers");
+  const now = new Date();
+  const calc = prayerTimes(now, lat, lon, s.prayer_asr);
+  const rows = ["fajr", "zuhr", "asr", "maghrib", "isha"].map((k) => {
+    let when = calc[k];
+    const fixed = s["jamaat_" + k];
+    if (/^\d\d:\d\d$/.test(fixed || "")) {
+      when = new Date(now);
+      when.setHours(+fixed.slice(0, 2), +fixed.slice(3), 0, 0);
+    }
+    return { k, when };
+  });
+  const next = rows.find((r) => r.when && r.when > now) || rows[0];
+  const hm = (d) => (d ? ((d.getHours() % 12) || 12) + ":" + String(d.getMinutes()).padStart(2, "0") : "–");
+  $("prayers").replaceChildren(...rows.map((r) => {
+    const cell = el("div", "p" + (r === next ? " next" : ""));
+    cell.append(el("div", "n", t(r.k === "zuhr" && now.getDay() === 5 ? "jumuah" : r.k)), el("div", "tm", hm(r.when)));
+    return cell;
+  }));
+}
+
+// ---------- ticker / header / emergency / sleep ----------
 function renderTicker() {
+  $("h-updates").textContent = t("updates");
   const items = data.items.filter((i) => i.kind === "ticker" && isLive(i)).sort((a, b) => a.sort - b.sort);
   const text = items.map((i) => i.title).join("\u0000");
   if (text === tickerText) return; // unchanged: don't restart the scroll
@@ -310,10 +434,30 @@ function renderEmergency() {
   const msg = (data.settings.emergency || "").trim();
   const box = $("emergency");
   const wasHidden = box.hidden;
+  $("em-label").textContent = t("alert");
   $("em-text").textContent = msg;
   box.hidden = !msg;
   $("stage").querySelectorAll("video").forEach((v) => (msg ? v.pause() : v.play().catch(() => {})));
   if (wasHidden !== box.hidden && !msg) nextSlide();
+}
+
+// Nightly sleep hours from Settings. Never with an emergency alert, a doubtful clock, or in the preview.
+function asleep() {
+  const s = data.settings;
+  const from = s.sleep_from, until = s.sleep_until;
+  if (PREVIEW || !from || !until || from === until || (s.emergency || "").trim() || !clockOk()) return false;
+  const d = new Date();
+  const now = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  return from < until ? from <= now && now < until : now >= from || now < until;
+}
+
+function renderSleep() {
+  const box = $("sleep");
+  const sleeping = asleep();
+  if (box.hidden !== sleeping) return;
+  box.hidden = !sleeping;
+  if (sleeping) $("stage").querySelectorAll("video").forEach((v) => v.pause());
+  else nextSlide();
 }
 
 function tickClock() {
@@ -322,30 +466,45 @@ function tickClock() {
   $("clock").hidden = !ok;
   if (ok) {
     const now = new Date();
-    $("time").textContent = fTime.format(now);
-    $("date").textContent = fmt({ weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+    $("time").textContent = fTime(now);
+    $("date").textContent = fLong(now);
   }
 }
 
 function renderAll() {
+  document.documentElement.lang = lang() === "ur" ? "ur" : "en";
   renderHeader();
   renderEvents();
   renderCalendar();
+  renderPrayers();
   renderTicker();
   renderEmergency();
 }
 
 // ---------- data ----------
+function merge() {
+  if (!previewItem) {
+    data = serverData;
+    return;
+  }
+  data = { ...serverData, items: [...serverData.items.filter((i) => i.id !== previewItem.id), previewItem] };
+}
+
 async function poll() {
   try {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 10000);
-    const r = await fetch("/api/display", { cache: "no-store", signal: ctrl.signal });
-    clearTimeout(t);
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    const q = new URLSearchParams();
+    if (SCREEN) q.set("screen", SCREEN);
+    if (PREVIEW) q.set("preview", "1");
+    const r = await fetch("/api/display?" + q, { cache: "no-store", signal: ctrl.signal });
+    clearTimeout(timer);
     if (!r.ok) throw new Error("HTTP " + r.status);
-    const fresh = await r.json();
-    data = fresh;
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify(fresh)); } catch (e) { /* storage full: not fatal */ }
+    serverData = await r.json();
+    merge();
+    if (!PREVIEW) {
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(serverData)); } catch (e) { /* storage full: not fatal */ }
+    }
     $("offline").hidden = true;
   } catch (e) {
     $("offline").hidden = false; // keep showing what we have
@@ -357,7 +516,7 @@ async function poll() {
 // Reload once a night (clears browser memory growth), but only if the server answers.
 async function maybeReload() {
   const now = new Date();
-  if (clockOk() && now.getHours() === 3 && Date.now() - startedAt > 3600 * 1000) {
+  if (!PREVIEW && clockOk() && now.getHours() === 3 && Date.now() - startedAt > 3600 * 1000) {
     try {
       const r = await fetch("/display", { method: "HEAD", cache: "no-store" });
       if (r.ok) location.reload();
@@ -367,7 +526,7 @@ async function maybeReload() {
 
 let reloadScheduled = false;
 window.addEventListener("error", () => {
-  if (reloadScheduled) return;
+  if (reloadScheduled || PREVIEW) return;
   reloadScheduled = true;
   setTimeout(async () => {
     try { if ((await fetch("/display", { method: "HEAD", cache: "no-store" })).ok) location.reload(); } catch (e) {}
@@ -375,7 +534,24 @@ window.addEventListener("error", () => {
   }, 60000);
 });
 
-try { data = JSON.parse(localStorage.getItem(CACHE_KEY)) || data; } catch (e) {}
+// Preview: the control panel posts the draft item; show it straight away.
+if (PREVIEW) {
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data || !("item" in e.data)) return;
+    const d = e.data.item;
+    previewItem = d ? { sort: -1, priority: "normal", media: [], screens: [], ...d, id: d.id || -1 } : null;
+    merge();
+    tickerText = null;
+    renderAll();
+    currentKey = null;
+    slideIdx = -1;
+    nextSlide();
+  });
+}
+
+if (!PREVIEW) {
+  try { serverData = data = JSON.parse(localStorage.getItem(CACHE_KEY)) || data; } catch (e) {}
+}
 renderAll();
 tickClock();
 nextSlide();
@@ -383,4 +559,4 @@ poll();
 setInterval(poll, POLL_MS);
 setInterval(tickClock, 1000);
 setInterval(maybeReload, 60000);
-setInterval(() => { renderEvents(); renderCalendar(); }, 60000); // roll dates over at midnight
+setInterval(() => { renderEvents(); renderCalendar(); renderPrayers(); }, 60000); // roll dates over at midnight

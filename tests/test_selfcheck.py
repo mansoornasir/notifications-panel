@@ -4,12 +4,14 @@ import io
 import json
 import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import threading
 import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -21,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import config  # noqa: E402
 import db  # noqa: E402
 import server  # noqa: E402
+import qr  # noqa: E402
 
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
                     "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
@@ -60,7 +63,7 @@ class SelfCheck(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.read(), e.headers
 
-    def test_1_pure_helpers(self):
+    def test_01_pure_helpers(self):
         self.assertIsNone(server.parse_range(None, 100))
         self.assertEqual(server.parse_range("bytes=0-9", 100), (0, 9))
         self.assertEqual(server.parse_range("bytes=90-", 100), (90, 99))
@@ -80,7 +83,7 @@ class SelfCheck(unittest.TestCase):
         with self.assertRaises(server.ApiError):
             server.validate_item({"kind": "media", "media": ["../../etc/passwd"]})
 
-    def test_2_full_flow(self):
+    def test_02_full_flow(self):
         anon = urllib.request.build_opener()
         st, body, _ = self.req("GET", "/api/me")
         self.assertTrue(json.loads(body)["needs_setup"])
@@ -141,7 +144,7 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertFalse((config.MEDIA_DIR / png_name).exists())
 
-    def test_3_pdf_pages(self):
+    def test_03_pdf_pages(self):
         if not shutil.which(config.PDFTOPPM) and not os.path.isfile(config.PDFTOPPM):
             self.skipTest("pdftoppm not installed")
         self.req("POST", "/api/setup", {"password": "s3cret-pass"})
@@ -150,7 +153,7 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(st, 200, body)
         self.assertEqual(len(json.loads(body)["files"]), 2)
 
-    def test_4_sweep_after_crash(self):
+    def test_04_sweep_after_crash(self):
         (config.TMP_DIR / "half-written").write_bytes(b"x" * 10)
         orphan = config.MEDIA_DIR / ("0" * 32 + ".png")
         orphan.write_bytes(PNG)
@@ -162,7 +165,7 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0], "wal")
         con.close()
 
-    def test_5_display_skips_missing_files_and_backup_zip(self):
+    def test_05_display_skips_missing_files_and_backup_zip(self):
         self.req("POST", "/api/login", {"password": "s3cret-pass"})
         names = [json.loads(self.req("POST", "/api/upload?name=p.png", raw=PNG)[1])["files"][0] for _ in range(2)]
         for n in names:
@@ -184,7 +187,7 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(db.check_file(out), "ok")
         self.assertEqual(list(config.TMP_DIR.iterdir()), [])
 
-    def test_6_recovery_keeps_content_and_media(self):
+    def test_06_recovery_keeps_content_and_media(self):
         con = db.connect()
         n_items = len(db.list_items(con))
         con.close()
@@ -254,7 +257,7 @@ class SelfCheck(unittest.TestCase):
         db.sweep()
         self.assertEqual(list(config.MEDIA_DIR.iterdir()), [])
 
-    def test_7_health_and_sleep_hours(self):
+    def test_07_health_and_sleep_hours(self):
         self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # test 6 left a fresh database
         self.assertEqual(self.req("POST", "/api/login", {"password": "s3cret-pass"})[0], 200)
         self.assertEqual(self.req("GET", "/api/health")[0], 200)
@@ -274,7 +277,7 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(json.loads(self.req("GET", "/api/display")[1])["settings"]["sleep_from"], past)
         self.req("PUT", "/api/settings", {"sleep_from": "", "sleep_until": ""})
 
-    def test_8_restore_from_backup(self):
+    def test_08_restore_from_backup(self):
         self.req("POST", "/api/login", {"password": "s3cret-pass"})
         png = json.loads(self.req("POST", "/api/upload?name=p.png", raw=PNG)[1])["files"][0]
         self.req("POST", "/api/items", {"kind": "media", "media": [png], "title": "Kept"})
@@ -304,12 +307,173 @@ class SelfCheck(unittest.TestCase):
 
         st, body, _ = self.req("POST", "/api/restore", raw=zip_bytes)
         self.assertEqual(st, 200, body)
-        st, body, _ = self.req("GET", "/api/items")  # still logged in with the new session cookie
+        self.assertEqual(self.req("GET", "/api/items")[0], 401)  # accounts come from the backup: log in again
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        st, body, _ = self.req("GET", "/api/items")
         self.assertEqual(st, 200)
         self.assertEqual(sorted(i["title"] for i in json.loads(body)["items"]), before)
         self.assertTrue((config.MEDIA_DIR / png).is_file())
         self.assertEqual(list(config.TMP_DIR.iterdir()), [])
         self.assertEqual(db.check_file(config.DB_PATH), "ok")
+
+    def test_09_qr_codes(self):
+        # Reed-Solomon and format bits against the published worked example / tables (thonky.com, 1-M).
+        data = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17]
+        self.assertEqual(qr.rs_remainder(data, 10), [196, 35, 39, 119, 235, 215, 231, 226, 93, 23])
+        m_formats = ["101010000010010", "101000100100101", "101111001111100", "101101101001011",
+                     "100010111111001", "100000011001110", "100111110010111", "100101010100000"]
+        self.assertEqual([format(qr.format_bits(k), "015b") for k in range(8)], m_formats)
+        self.assertEqual([qr._data_capacity(v) for v in range(1, 7)], [16, 28, 44, 64, 86, 108])
+        for n, size in ((10, 21), (20, 25), (60, 33), (84, 37), (100, 41)):
+            m = qr.encode("x" * n)
+            self.assertEqual(len(m), size)
+            for cx, cy in ((3, 3), (size - 4, 3), (3, size - 4)):  # finder centres are dark, rings light/dark
+                self.assertTrue(m[cy][cx])
+                self.assertFalse(m[cy][cx + 2])
+                self.assertTrue(m[cy][cx + 3])
+            self.assertTrue(m[size - 8][8])  # the always-dark module
+        self.assertRaises(ValueError, qr.encode, "x" * 101)
+
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        st, body, hdr = self.req("GET", "/api/qr?text=" + urllib.parse.quote("https://example.edu/form?a=1"))
+        self.assertEqual((st, hdr["Content-Type"]), (200, "image/svg+xml"))
+        self.assertTrue(body.startswith(b"<svg"))
+        self.assertEqual(self.req("POST", "/api/items", {"kind": "notice", "title": "x", "link": "ftp://x"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/items", {"kind": "notice", "title": "x",
+                                                          "link": "https://e.edu/" + "a" * 120})[0], 400)
+        st, body, _ = self.req("POST", "/api/items", {"kind": "notice", "title": "Form", "link": "https://e.edu/f"})
+        self.assertEqual(st, 200, body)
+
+    def test_10_import_calendar_and_events(self):
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        csv_text = ("Title,Start date,End date,Type\nFinal examinations,15/12/2026,24/12/2026,Exam\n"
+                    "امتحانات,2027-01-05,,\nBad row,31/31/2026,,\n")
+        st, body, _ = self.req("POST", "/api/import?kind=calendar&name=c.csv", raw=csv_text.encode("utf-8-sig"))
+        res = json.loads(body)
+        self.assertEqual(st, 200, body)
+        self.assertEqual(len(res["items"]), 2)
+        self.assertEqual(res["items"][0]["event_date"], "2026-12-15")
+        self.assertEqual(res["items"][0]["category"], "exam")
+        self.assertEqual(len(res["errors"]), 1)
+        self.assertIn("Row 4", res["errors"][0])
+        n_before = len(json.loads(self.req("GET", "/api/items")[1])["items"])
+        self.assertEqual(self.req("POST", "/api/import?kind=calendar&name=c.csv&commit=1",
+                                  raw=csv_text.encode("utf-8-sig"))[0], 400)  # errors: nothing saved
+        self.assertEqual(len(json.loads(self.req("GET", "/api/items")[1])["items"]), n_before)
+        self.assertEqual(self.req("POST", "/api/import?kind=calendar&name=c.csv", raw=b"\xff\xfe\x00bad")[0], 400)
+
+        try:
+            import openpyxl
+        except ImportError:
+            self.skipTest("openpyxl not installed (only needed to build the test spreadsheet)")
+        from datetime import datetime as dt, time as tm
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(["Event", "Date", "Time", "Venue"])
+        ws.append(["Career fair", dt(2026, 12, 5), tm(10, 0), "Main auditorium"])
+        ws.append(["Guest lecture", "09/12/2026", "2:30 PM", "CS-201"])
+        ws.append(["سیمینار", dt(2026, 12, 20, 14, 30), None, ""])
+        buf = io.BytesIO()
+        wb.save(buf)
+        st, body, _ = self.req("POST", "/api/import?kind=event&name=e.xlsx&commit=1", raw=buf.getvalue())
+        self.assertEqual(st, 200, body)
+        got = {i["title"]: i for i in json.loads(self.req("GET", "/api/items")[1])["items"] if i["kind"] == "event"}
+        self.assertEqual(got["Career fair"]["event_date"], "2026-12-05T10:00")
+        self.assertEqual(got["Guest lecture"]["event_date"], "2026-12-09T14:30")
+        self.assertEqual(got["Career fair"]["location"], "Main auditorium")
+        self.assertEqual(got["سیمینار"]["event_date"], "2026-12-20T14:30")
+
+    def test_11_accounts_roles_approval_activity(self):
+        admin = self.opener
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        ed = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.assertEqual(self.req("POST", "/api/users", {"username": "sara", "password": "editor-pass", "role": "editor"})[0], 200)
+        self.assertEqual(self.req("POST", "/api/users", {"username": "SARA", "password": "editor-pass", "role": "editor"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/login", {"username": "sara", "password": "wrong-pass"}, opener=ed)[0], 401)
+        self.assertEqual(self.req("POST", "/api/login", {"username": "sara", "password": "editor-pass"}, opener=ed)[0], 200)
+        me = json.loads(self.req("GET", "/api/me", opener=ed)[1])["user"]
+        self.assertEqual((me["username"], me["role"]), ("sara", "editor"))
+
+        # Editors manage content, not settings, accounts, alerts or backups.
+        for method, path, body in (("PUT", "/api/settings", {"emergency": "x"}), ("GET", "/api/users", None),
+                                   ("GET", "/api/backup", None), ("GET", "/api/activity", None)):
+            self.assertEqual(self.req(method, path, body, opener=ed)[0], 403, path)
+
+        # With approval on, an editor's notice waits and is not on the public display.
+        self.req("PUT", "/api/settings", {"require_approval": "1"}, opener=admin)
+        st, body, _ = self.req("POST", "/api/items", {"kind": "notice", "title": "Editor notice"}, opener=ed)
+        item_id = json.loads(body)["id"]
+        self.assertEqual(json.loads(body)["status"], "pending")
+        shown = lambda: [i["title"] for i in json.loads(self.req("GET", "/api/display")[1])["items"]]  # noqa: E731
+        self.assertNotIn("Editor notice", shown())
+        self.assertEqual(self.req("POST", f"/api/items/{item_id}/approve", opener=ed)[0], 403)
+        self.assertEqual(self.req("POST", f"/api/items/{item_id}/approve", opener=admin)[0], 200)
+        self.assertIn("Editor notice", shown())
+        self.req("PUT", "/api/settings", {"require_approval": "0"}, opener=admin)
+
+        acts = json.loads(self.req("GET", "/api/activity", opener=admin)[1])["activity"]
+        self.assertTrue(any(a["username"] == "sara" and a["action"].startswith("added") for a in acts))
+        self.assertTrue(any(a["action"] == "approved" for a in acts))
+
+        # The last admin can't be removed or demoted; a removed user's session ends at once.
+        users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users", opener=admin)[1])["users"]}
+        self.assertEqual(self.req("DELETE", f"/api/users/{users['admin']['id']}", opener=admin)[0], 400)
+        self.assertEqual(self.req("PUT", f"/api/users/{users['admin']['id']}", {"role": "editor"}, opener=admin)[0], 400)
+        self.assertEqual(self.req("DELETE", f"/api/users/{users['sara']['id']}", opener=admin)[0], 200)
+        self.assertEqual(self.req("GET", "/api/items", opener=ed)[0], 401)
+
+    def test_12_screens_countdown_settings_migration(self):
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        self.assertEqual(self.req("PUT", "/api/settings", {"screen_names": "Library, cs-block"})[0], 200)
+        self.assertEqual(json.loads(self.req("GET", "/api/settings")[1])["settings"]["screen_names"], "library,cs-block")
+        self.assertEqual(self.req("PUT", "/api/settings", {"screen_names": "bad name!"})[0], 400)
+        self.req("POST", "/api/items", {"kind": "ticker", "title": "Library only", "screens": ["library"]})
+        self.req("POST", "/api/items", {"kind": "countdown", "title": "Finals", "event_date": "2027-01-10"})
+        self.assertEqual(self.req("POST", "/api/items", {"kind": "countdown", "title": "No date"})[0], 400)
+        titles = lambda q: [i["title"] for i in json.loads(self.req("GET", "/api/display" + q)[1])["items"]]  # noqa: E731
+        self.assertIn("Library only", titles("?screen=library"))
+        self.assertNotIn("Library only", titles("?screen=cs-block"))
+        self.assertNotIn("Library only", titles(""))
+        self.assertIn("Finals", titles("?screen=cs-block"))
+        self.assertEqual(self.req("GET", "/api/display?screen=Bad!")[0], 400)
+        names = {s["screen"] for s in json.loads(self.req("GET", "/api/settings")[1])["screens"]}
+        self.assertTrue({"library", "cs-block", ""} <= names)
+        self.req("GET", "/api/display?screen=preview-only&preview=1")
+        names = {s["screen"] for s in json.loads(self.req("GET", "/api/settings")[1])["screens"]}
+        self.assertNotIn("preview-only", names)
+
+        for bad in ({"language": "fr"}, {"prayer_lat": "95"}, {"prayer_lon": "abc"}, {"jamaat_fajr": "5am"},
+                    {"prayer_asr": "x"}, {"require_approval": "yes"}):
+            self.assertEqual(self.req("PUT", "/api/settings", bad)[0], 400, bad)
+        self.assertEqual(self.req("PUT", "/api/settings", {"language": "both", "prayer_lat": "31.52",
+                                                           "prayer_lon": "74.36", "jamaat_zuhr": "13:30"})[0], 200)
+        self.assertEqual(json.loads(self.req("GET", "/api/display")[1])["settings"]["jamaat_zuhr"], "13:30")
+
+        # A database from the first release (one admin password, fewer columns) migrates in place.
+        old = Path(TMP) / "old.db"
+        con = sqlite3.connect(old, isolation_level=None)
+        con.executescript("""
+            CREATE TABLE items (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+              body TEXT NOT NULL DEFAULT '', media TEXT NOT NULL DEFAULT '[]', event_date TEXT, end_date TEXT,
+              location TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT '', starts_at TEXT, ends_at TEXT,
+              priority TEXT NOT NULL DEFAULT 'normal', duration_s INTEGER, sort INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL);
+            CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL);
+            INSERT INTO items(kind, title, created_at) VALUES ('notice', 'Old notice', datetime('now'));
+            INSERT INTO sessions VALUES ('abc', 9999999999);""")
+        con.execute("INSERT INTO settings VALUES ('password_hash', ?)", (server.hash_password("old-password"),))
+        con.row_factory = sqlite3.Row
+        db.prepare(con)
+        db.prepare(con)  # twice: nothing breaks
+        item = db.list_items(con)[0]
+        self.assertEqual((item["title"], item["status"], item["screens"], item["link"]), ("Old notice", "published", [], ""))
+        admin = db.get_user(con, username="admin")
+        self.assertTrue(server.check_password("old-password", admin["password_hash"]))
+        self.assertEqual(admin["role"], "admin")
+        self.assertNotIn("password_hash", db.get_settings(con))
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 0)
+        con.close()
 
 
 if __name__ == "__main__":

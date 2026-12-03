@@ -4,15 +4,18 @@
 #   bash /data/notice-board/app/deploy/setup-pi.sh --screen-only http://192.168.1.50:8080
 #                                                                        extra screen showing the main board
 #   add  --rotate 90  (or 270) for a TV mounted in portrait
+#   add  --screen-name library  to show only that screen's items (names are set in Settings > Screens)
 set -euo pipefail
 [ "$(id -u)" -ne 0 ] || { echo "Run as the normal desktop user, not root."; exit 1; }
 
 SERVER=""
 ROTATE=""
+SCREEN=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --screen-only) SERVER="${2:?--screen-only needs an address}"; shift 2 ;;
     --rotate) ROTATE="${2:?--rotate needs 90, 180 or 270}"; shift 2 ;;
+    --screen-name) SCREEN="${2:?--screen-name needs a name}"; shift 2 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -21,6 +24,9 @@ if [ -n "$SERVER" ] && ! [[ "$SERVER" =~ ^https?://[A-Za-z0-9.:-]+$ ]]; then
 fi
 if [ -n "$ROTATE" ] && ! [[ "$ROTATE" =~ ^(90|180|270)$ ]]; then
   echo "--rotate must be 90, 180 or 270"; exit 1
+fi
+if [ -n "$SCREEN" ] && ! [[ "$SCREEN" =~ ^[a-z0-9][a-z0-9-]{0,29}$ ]]; then
+  echo "--screen-name: lower-case letters, digits and -, like cs-block"; exit 1
 fi
 
 APP=/data/notice-board/app
@@ -40,6 +46,7 @@ sudo chown -R "$ME": /data/notice-board
   echo "# Read by deploy/kiosk.sh at login. Change with setup-pi.sh, or edit and reboot."
   if [ -n "$SERVER" ]; then echo "NB_SERVER=$SERVER"; fi
   if [ -n "$ROTATE" ]; then echo "ROTATE=$ROTATE"; fi
+  if [ -n "$SCREEN" ]; then echo "SCREEN=$SCREEN"; fi
 } > /data/notice-board/screen.conf
 
 if [ -z "$SERVER" ]; then
