@@ -66,9 +66,11 @@ Content guidelines:
 Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. Use the current release (Trixie); Bookworm also works. Flash it with Raspberry Pi Imager and turn on SSH in Imager's settings.
 
 1. From this PC, copy the app over: `bash deploy/push.sh <user>@<pi-address>`
-2. On the Pi, run once: `bash /data/notice-board/app/deploy/setup-pi.sh`, then `sudo reboot`. Note the setup code it prints at the end: the control panel asks for it when you create the first admin account.
-3. Check the time zone with `timedatectl` (set it with `sudo timedatectl set-timezone Asia/Karachi` or your zone). Sleep hours, the clock and expiry times all use it.
-4. After the reboot, run `bash /data/notice-board/app/deploy/check-pi.sh` (add `--hdmi-test` and watch the TV). It changes nothing and lists each check as OK, WARN or FAIL:
+2. With a USB SSD for the data (recommended, see "Power-cut hardening", step 3): on the Pi, run `bash /data/notice-board/app/deploy/setup-ssd.sh /dev/sda` first.
+3. On the Pi, run once: `bash /data/notice-board/app/deploy/setup-pi.sh`, then `sudo reboot`. Note the setup code it prints at the end: the control panel asks for it when you create the first admin account. (If you add the SSD later, run `setup-pi.sh` again afterwards with the same options; `setup-ssd.sh` prints the command.)
+   On a Pi 4, plug the TV into the HDMI port next to the power socket (HDMI 0).
+4. Check the time zone with `timedatectl` (set it with `sudo timedatectl set-timezone Asia/Karachi` or your zone). Sleep hours, the clock and expiry times all use it.
+5. After the reboot, run `bash /data/notice-board/app/deploy/check-pi.sh` (add `--hdmi-test` and watch the TV). It changes nothing and lists each check as OK, WARN or FAIL:
    - OS, packages and power supply;
    - the `/data` partition, read-only root, `fsck.repair` and watchdog;
    - time zone, network time, hardware clock and fake-hwclock;
@@ -89,6 +91,7 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
 - Turns on the hardware watchdog, so a frozen Pi reboots.
 - Installs `/usr/local/sbin/notice-board-set-clock` (owned by root) and a sudo rule that lets the board run only that, for the control panel's clock button.
 - Makes sure `fsck.repair=yes` is set.
+- When `/data` is its own drive (`setup-ssd.sh`), keeps `fake-hwclock`'s saved time in `/data/fake-hwclock.data` and loads it after `/data` is mounted.
 
 `kiosk.sh` waits until the server answers before opening Chromium. It also clears Chromium's "Restore pages?" crash bubble left by a power cut, restarts the browser if it ever exits, and switches the HDMI output off and on for the night sleep hours.
 
@@ -133,8 +136,27 @@ Already in the app:
 Recommended on the Pi, in order of value:
 1. **A small DC mini-UPS** (the kind sold for Wi-Fi routers) between the adapter and the Pi. This is the cheapest and biggest reliability gain.
 2. **A good SD card** (A1/A2 rated, a known brand), or boot from a USB SSD.
-3. **A read-only root filesystem with a separate writable `/data` partition.** Create a second ext4 partition for `/data` (e.g. shrink the root partition from another machine, or use a USB drive) and add it to `/etc/fstab`. Then enable the overlay with `sudo raspi-config` → Performance → Overlay File System. The system itself can then never be corrupted by a power cut. Only `/data` (app, database, media) is written, and it is protected by the measures above. **Do not enable the overlay while `/data` is still on the root partition, or every upload is lost on reboot.**
-4. **Clock:** a Pi 5 has a real-time clock; fit the RTC battery. On other models `fake-hwclock` and NTP keep the time roughly right. With the read-only overlay on, `fake-hwclock`'s saved time must be stored on `/data`, or every boot restores the same old date. The display also treats the clock as wrong if it is earlier than the newest content's creation time.
+3. **`/data` on a USB SSD, then a read-only root filesystem.**
+   - **Move `/data` to the SSD.** Plug the SSD into a blue USB 3 port, find its name with `lsblk -o NAME,SIZE,MODEL,TRAN` (e.g. `sda`), then run `bash /data/notice-board/app/deploy/setup-ssd.sh /dev/sda`.
+     - It shows the disk and asks you to type its name, then erases it.
+     - It refuses the disk the system runs from, and a disk that is in use other than under `/media`.
+     - It makes one ext4 partition labelled `nb-data` and copies `/data` onto it.
+     - It adds `/data` to `/etc/fstab` by that label; the previous fstab is kept as `/etc/fstab.before-ssd`.
+     - The SD-card copy stays as `/data-before-ssd`. Delete it once the board looks right after a reboot.
+     - If anything fails, `/data` and `/etc/fstab` stay as they were.
+     - If the SSD is missing at boot, the Pi still starts (SSH works) but the server doesn't, rather than running on an empty folder.
+   - **Then turn on the overlay:** `sudo raspi-config` → Performance → Overlay File System. The system itself can then never be corrupted by a power cut. Only `/data` (app, database, media) is written, and it is protected by the measures above.
+   - **Do not enable the overlay while `/data` is still on the SD card, or every upload is lost on reboot.** `check-pi.sh` reports both.
+   - **The SSD:**
+     - A Pi 4 gives its USB ports 1.2 A in total. Most small SSDs are fine, but `check-pi.sh` warns about a weak power supply.
+     - A known-brand USB SSD avoids the cheap USB-SATA adapters that misbehave on the Pi.
+     - The UPS (step 1) also protects the SSD, which can lose its last writes in a power cut.
+4. **Clock:**
+   - **Pi 4 (no battery clock).** After a power cut, the time is either network time, if the campus network has a time server, or `fake-hwclock`'s last hourly save. The save can be up to an hour old plus however long the power was off.
+   - **With `/data` on its own drive,** `setup-pi.sh` keeps that save on `/data` and loads it once `/data` is mounted. The read-only root would otherwise forget it, and every boot would restore the same old date.
+   - **A clock that is still behind** shows in the control panel, where an admin fixes it with one button.
+   - **A Pi 5** has a real-time clock: fit its battery.
+   - The display also treats the clock as wrong if it is earlier than the newest content's creation time.
 
 ## Backup and restore
 
@@ -178,12 +200,18 @@ Docker is not used: the app needs nothing but Python, and most of what makes a P
 
 Only zips made by this version or later contain the app. After updating the app, leave the stick in for an hour (or one night) before relying on it.
 
+**With `/data` on a USB SSD** (`setup-ssd.sh`), the content survives a dead SD card, and it is newer than any zip.
+- Do the same rebuild with the SSD plugged in. `recover.sh` finds the SSD by its label, mounts it at `/data` again, and runs `setup-pi.sh` with the saved options.
+- No zip is used. Content, logins and the HTTPS certificate stay as they were.
+- Naming a zip (`bash recover.sh /path/to/the.zip`) restores that zip instead.
+- Without the backup stick, `recover.sh` is also on the SSD: `bash /media/$USER/nb-data/notice-board/app/deploy/recover.sh`.
+
 **Extra screens** have no backup of their own. Use the main board's stick or zip and give the screen's options: `bash recover.sh --screen-only http://<main-pi-address>:8080` (plus `--rotate` / `--screen-name` as before). Only the app is installed.
 
 **After a rebuild:**
 - With `--https`, the certificate is new, so each browser shows the warning once more, and the laptop backup stops with "the board's certificate changed" in its log: click **Set up laptop backup…** again and run the new script on the laptop.
 - A copy from the laptop rebuilds the board too: copy the zip to the Pi and run `bash recover.sh /path/to/the.zip` (recover.sh is inside the zip's `app/deploy/`, or on the stick).
-- The read-only overlay and a separate `/data` partition (see "Power-cut hardening") are not restored. Redo them by hand if you used them.
+- The read-only overlay (see "Power-cut hardening") is not restored: turn it on again. After a rebuild from a zip, `/data` is on the SD card again: run `setup-ssd.sh` to move it to an SSD.
 - A new Pi (not just a new card) has a new network address, unless the DHCP reservation is moved to it. Extra screens look for the old address.
 
 **Faster still: a spare card.** Keep a second card that is already a working board, labelled and stored near the Pi. Make it once with the rebuild steps above (on the same Pi, or any Pi), and test it. When the card in use dies, swap in the spare, then run step 3 again to load the newest content. This also proves the stick works before you need it.
@@ -202,7 +230,7 @@ static/fonts/     Inter + Noto Nastaliq Urdu (SIL OFL, bundled for offline use)
 deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
             laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
             set-clock.sh (root helper for the control panel's clock button),
-            check-pi.sh (checks a set-up Pi, changes nothing)
+            check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD)
 static/admin/guide.html   printable staff guide
 tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs
 ```

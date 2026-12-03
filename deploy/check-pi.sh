@@ -75,7 +75,10 @@ else ok "$FREE MB free on /data"; fi
 
 echo "== Power cuts"
 ROOT_FS="$(findmnt -n -o FSTYPE /)"
-if mountpoint -q /data; then ok "/data is its own partition"
+DATA_FS="$(findmnt -no FSTYPE /data 2>/dev/null)"
+if mountpoint -q /data && [ "$DATA_FS" != ext4 ]; then
+  fail "/data is mounted as $DATA_FS, not ext4: on overlay or tmpfs every upload is lost on reboot"
+elif mountpoint -q /data; then ok "/data is its own partition ($(findmnt -no SOURCE /data))"
 elif [ "$ROOT_FS" = overlay ]; then fail "Read-only root is on but /data is not a partition: every upload is lost on reboot"
 else warn "/data is on the system partition (README, Power-cut hardening, step 3)"; fi
 [ "$ROOT_FS" = overlay ] && ok "Read-only root (overlay) is on" \
@@ -107,12 +110,17 @@ else
 fi
 FHC="$(sed -n 's/^FILE=//p' /etc/default/fake-hwclock 2>/dev/null | tr -d '"')"
 FHC="${FHC:-/etc/fake-hwclock.data}"
-if [ -f "$FHC" ]; then
-  if [ "$ROOT_FS" = overlay ] && [[ "$FHC" != /data/* ]]; then
-    warn "fake-hwclock saves to $FHC, which the read-only root forgets: every boot starts at the same old time (README, Clock)"
+if dpkg -s fake-hwclock >/dev/null 2>&1; then
+  if mountpoint -q /data && [[ "$FHC" != /data/* ]]; then
+    warn "fake-hwclock saves to $FHC, which the read-only root forgets: run setup-pi.sh again to keep it on /data"
+  elif [ ! -f "$FHC" ]; then
+    warn "fake-hwclock has never saved the time ($FHC is missing)"
   else
-    ok "fake-hwclock last saved $(( ($(date +%s) - $(stat -c %Y "$FHC")) / 60 )) minutes ago"
+    AGE=$(( ($(date +%s) - $(stat -c %Y "$FHC")) / 60 ))
+    if [ "$AGE" -gt 120 ]; then warn "fake-hwclock last saved $AGE minutes ago: it should save every hour (cron or timer missing?)"
+    else ok "fake-hwclock saves to $FHC, last $AGE minutes ago"; fi
   fi
+  systemctl is-failed -q fake-hwclock 2>/dev/null && fail "fake-hwclock failed at boot: systemctl status fake-hwclock"
 fi
 
 if [ -n "$MAIN" ]; then

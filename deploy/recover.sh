@@ -10,6 +10,8 @@
 #     Settings > Download backup copied to the Pi):   bash recover.sh /path/to/notice-board-backup-....zip
 #  3. sudo reboot
 #
+# With /data on a USB SSD (setup-ssd.sh), plug the SSD in too: its content is used instead of a zip.
+#
 # A screen-only Pi has no backup of its own. Use the main board's stick (or zip) and give the screen's
 # setup options:   bash recover.sh --screen-only http://192.168.1.50:8080   (only the app is installed)
 # Also works on a Pi that still runs (e.g. a spare card cloned earlier): its current content is kept
@@ -24,6 +26,42 @@ ZIP=""
 # With two sticks plugged in, the /media/$USER/*/... pattern also passes the other stick's copy: ignore it.
 while [[ "${1:-}" == */recover.sh ]]; do shift; done
 if [[ "${1:-}" == *.zip ]]; then ZIP="$1"; shift; fi
+
+# Data on a USB SSD (setup-ssd.sh): after a new SD card the SSD still holds everything, newer than any
+# zip. Mount it again and set up from it. Not when a zip was named: then that zip is what's wanted.
+FSTAB="${FSTAB:-/etc/fstab}"   # FSTAB and DATA_MNT: only for testing
+DATA="${DATA_MNT:-/data}"
+SSD="$(lsblk -lnpo NAME,LABEL 2>/dev/null | awk '$2 == "nb-data" {print $1; exit}')"
+if [ -z "$ZIP" ] && [ -n "$SSD" ] && ! mountpoint -q "$DATA"; then
+  echo "== Found the board's SSD ($SSD): using its content, not a backup zip"
+  awk -v d="$DATA" '$2 != d' "$FSTAB" | sudo tee "$FSTAB.new" >/dev/null
+  # Same line as setup-ssd.sh writes.
+  echo "LABEL=nb-data $DATA ext4 defaults,noatime,nofail,x-systemd.device-timeout=30s 0 2" | sudo tee -a "$FSTAB.new" >/dev/null
+  sudo mv "$FSTAB.new" "$FSTAB"
+  sudo mkdir -p "$DATA"
+  sudo systemctl daemon-reload 2>/dev/null || true
+  sudo mount -T "$FSTAB" "$DATA"
+  if [ -f "$NB/app/deploy/setup-pi.sh" ]; then
+    KEEP=""
+    if [ $# -gt 0 ]; then ARGS=("$@")
+    elif [ -f "$NB/setup-args" ]; then mapfile -t ARGS < "$NB/setup-args"; KEEP=1
+    else ARGS=(); KEEP=1; fi
+    # setup-pi.sh rewrites these from the options; keep hand edits, as the zip route does.
+    [ -z "$KEEP" ] || for f in screen.conf server.conf; do [ ! -f "$NB/$f" ] || cp -p "$NB/$f" "$NB/$f.keep"; done
+    echo "== Setting up the Pi: setup-pi.sh ${ARGS[*]}"
+    bash "$NB/app/deploy/setup-pi.sh" "${ARGS[@]}"
+    if [ -n "$KEEP" ]; then
+      for f in screen.conf server.conf; do [ ! -f "$NB/$f.keep" ] || mv "$NB/$f.keep" "$NB/$f"; done
+      if systemctl is-enabled --quiet notice-board 2>/dev/null; then sudo systemctl restart notice-board; fi
+    fi
+    echo
+    echo "Recovered from the SSD (content, logins and HTTPS certificate as they were). Now: sudo reboot"
+    echo "Not restored (redo by hand if you used it): the read-only overlay."
+    exit 0
+  fi
+  echo "The SSD has no app on it: using a backup zip instead."
+fi
+
 if [ -z "$ZIP" ]; then  # newest by the date in the file name, on any stick
   ZIP="$(ls -1 "$(dirname "$0")"/notice-board-backup-*.zip "$ROOT"/*/notice-board-backups/notice-board-backup-*.zip \
     "$ROOT"/*/*/notice-board-backups/notice-board-backup-*.zip 2>/dev/null \
@@ -105,7 +143,7 @@ sync
 
 echo
 echo "Recovered from $(basename "$ZIP"). Now: sudo reboot"
-echo "Not restored (redo by hand if you used them): the read-only overlay and a separate /data partition."
+echo "Not restored (redo by hand if you used them): the read-only overlay, and /data on an SSD (setup-ssd.sh)."
 if printf '%s\n' "${ARGS[@]}" | grep -qx -- --https; then
   echo "The HTTPS certificate is new: each browser shows the certificate warning once more."
 fi

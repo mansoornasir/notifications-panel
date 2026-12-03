@@ -122,6 +122,19 @@ echo "== Hardware watchdog (reboots a frozen Pi)"
 sudo mkdir -p /etc/systemd/system.conf.d
 printf "[Manager]\nRuntimeWatchdogSec=15\n" | sudo tee /etc/systemd/system.conf.d/watchdog.conf >/dev/null
 
+if mountpoint -q /data && dpkg -s fake-hwclock >/dev/null 2>&1; then
+  echo "== Saved clock time on /data"
+  # Without a battery clock (Pi 4) the time after a power cut is fake-hwclock's last save. With the
+  # read-only root a save on the SD card is forgotten, so keep it on /data and load it once that is mounted.
+  { grep -sv '^FILE=' /etc/default/fake-hwclock || true; echo "FILE=/data/fake-hwclock.data"; } \
+    | sudo tee /etc/default/fake-hwclock.new >/dev/null
+  sudo mv /etc/default/fake-hwclock.new /etc/default/fake-hwclock
+  sudo fake-hwclock save
+  sudo mkdir -p /etc/systemd/system/fake-hwclock.service.d
+  printf "[Unit]\nAfter=data.mount\n" | sudo tee /etc/systemd/system/fake-hwclock.service.d/notice-board.conf >/dev/null
+  sudo systemctl daemon-reload
+fi
+
 echo "== Auto-repair filesystem on boot"
 CMDLINE=/boot/firmware/cmdline.txt
 grep -q "fsck.repair=yes" "$CMDLINE" || sudo sed -i 's/$/ fsck.repair=yes/' "$CMDLINE"
