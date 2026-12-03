@@ -363,9 +363,11 @@ function renderSettings() {
     } catch (e) { toast(e.message); }
     restoreProg.hidden = true;
   });
-  const base = location.origin;
+  // Screens use plain HTTP (a kiosk would stop at a self-signed certificate warning), even if this page is HTTPS.
+  const base = `http://${location.hostname}:${disk.http_port || location.port}`;
   return [
     h("div", { class: "head" }, h("h1", null, "Settings")),
+    ...(disk.https_error ? [h("div", { class: "banner" }, h("p", null, disk.https_error))] : []),
     h("div", { class: "card" },
       h("h3", null, "Display"),
       h("label", null, "Institution name", f.name),
@@ -404,11 +406,19 @@ function renderSettings() {
     passwordCard(),
     card("Backup",
       h("p", { class: "muted" }, "The board keeps its own daily copy of the database. To be safe if the SD card fails, also download a full backup (content, files and accounts) after big changes and keep it on another computer."),
+      h("p", { class: "muted" }, usbText(disk.usb_backup)),
       h("div", { class: "row end" }, restoreInput, restoreProg,
         h("button", { onclick: () => restoreInput.click() }, "Restore from backup…"),
         h("a", { class: "btn", href: "/api/backup", download: "" }, "Download backup"))),
     h("p", { class: "muted" }, `Storage: ${gb(disk.disk_free)} free of ${gb(disk.disk_total)}.`),
   ];
+}
+
+function usbText(u) {
+  if (!u) return "";
+  if (u.error) return "USB backup failed: " + u.error;
+  if (!u.folder) return "USB backup: plug in a USB drive with a folder named notice-board-backups at the top, and the board copies a full backup to it every night (it keeps the newest 3).";
+  return u.last ? `USB backup: newest copy is ${u.last} on ${u.folder}.` : `USB backup: drive found at ${u.folder}; the first copy is made within the hour.`;
 }
 
 // ---------- users & activity (admin) ----------

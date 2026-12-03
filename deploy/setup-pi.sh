@@ -5,17 +5,25 @@
 #                                                                        extra screen showing the main board
 #   add  --rotate 90  (or 270) for a TV mounted in portrait
 #   add  --screen-name library  to show only that screen's items (names are set in Settings > Screens)
+# Main board only:
+#   add  --admin-allow 10.0.5.0/24  to allow the control panel only from these addresses (comma-separated)
+#   add  --https                   to serve the control panel encrypted on port 8443 (self-signed certificate)
 set -euo pipefail
 [ "$(id -u)" -ne 0 ] || { echo "Run as the normal desktop user, not root."; exit 1; }
 
+OPTIONS=("$@")
 SERVER=""
 ROTATE=""
 SCREEN=""
+ALLOW=""
+HTTPS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --screen-only) SERVER="${2:?--screen-only needs an address}"; shift 2 ;;
     --rotate) ROTATE="${2:?--rotate needs 90, 180 or 270}"; shift 2 ;;
     --screen-name) SCREEN="${2:?--screen-name needs a name}"; shift 2 ;;
+    --admin-allow) ALLOW="${2:?--admin-allow needs addresses, like 10.0.5.0/24}"; shift 2 ;;
+    --https) HTTPS=1; shift ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -28,15 +36,26 @@ fi
 if [ -n "$SCREEN" ] && ! [[ "$SCREEN" =~ ^[a-z0-9][a-z0-9-]{0,29}$ ]]; then
   echo "--screen-name: lower-case letters, digits and -, like cs-block"; exit 1
 fi
+if [ -n "$ALLOW" ] && ! [[ "$ALLOW" =~ ^[0-9A-Fa-f.:/,\ ]+$ ]]; then
+  echo "--admin-allow takes addresses or networks separated by commas, like 10.0.5.0/24,10.0.6.12"; exit 1
+fi
+if [ -n "$SERVER" ] && { [ -n "$ALLOW" ] || [ -n "$HTTPS" ]; }; then
+  echo "--admin-allow and --https are for the main board, not with --screen-only"; exit 1
+fi
 
 APP=/data/notice-board/app
 ME="$(id -un)"
 
 echo "== Packages"
-sudo apt-get update
-sudo apt-get install -y fake-hwclock curl unzip wlr-randr
-if [ -z "$SERVER" ]; then
-  sudo apt-get install -y poppler-utils   # PDF conversion
+PKGS=(fake-hwclock curl unzip wlr-randr openssl)
+[ -n "$SERVER" ] || PKGS+=(poppler-utils)   # PDF conversion
+MISSING=()
+for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p"); done
+# Without internet (e.g. rebuilding after a power cut took the network down too) carry on: the board
+# works without them, except PDF uploads without poppler-utils.
+if [ ${#MISSING[@]} -gt 0 ]; then
+  { sudo apt-get update && sudo apt-get install -y "${MISSING[@]}"; } \
+    || echo "WARNING: could not install ${MISSING[*]}. Later, with internet: sudo apt-get install ${MISSING[*]}"
 fi
 
 echo "== Data folder and screen settings"
@@ -48,12 +67,31 @@ sudo chown -R "$ME": /data/notice-board
   if [ -n "$ROTATE" ]; then echo "ROTATE=$ROTATE"; fi
   if [ -n "$SCREEN" ]; then echo "SCREEN=$SCREEN"; fi
 } > /data/notice-board/screen.conf
+# The options of this run, one per line: deploy/recover.sh replays them on a new SD card.
+printf '%s\n' "${OPTIONS[@]}" | sed '/^$/d' > /data/notice-board/setup-args
 
 if [ -z "$SERVER" ]; then
+  echo "== Control panel access"
+  TLS=/data/notice-board/tls
+  if [ -n "$HTTPS" ] && [ ! -f "$TLS/cert.pem" ]; then
+    mkdir -p "$TLS"
+    printf '[req]\ndistinguished_name = dn\n[dn]\n' > "$TLS/openssl.cnf"
+    openssl req -config "$TLS/openssl.cnf" -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$(hostname)" \
+      -addext "subjectAltName=IP:$(hostname -I | awk '{print $1}'),DNS:$(hostname).local" \
+      -keyout "$TLS/key.pem" -out "$TLS/cert.pem"
+    chmod 600 "$TLS/key.pem"
+  fi
+  {
+    echo "# Read by the notice-board service. Change with setup-pi.sh, or edit and: sudo systemctl restart notice-board"
+    if [ -n "$ALLOW" ]; then echo "ADMIN_ALLOW=\"$ALLOW\""; fi
+    if [ -n "$HTTPS" ]; then echo "TLS_CERT=$TLS/cert.pem"; echo "TLS_KEY=$TLS/key.pem"; fi
+  } > /data/notice-board/server.conf
+
   echo "== Server service (restarts automatically, and if it hangs)"
   sed "s/__USER__/$ME/" "$APP/deploy/notice-board.service" | sudo tee /etc/systemd/system/notice-board.service >/dev/null
   sudo systemctl daemon-reload
-  sudo systemctl enable --now notice-board
+  sudo systemctl enable notice-board
+  sudo systemctl restart notice-board   # picks up a changed server.conf on a re-run
 fi
 
 echo "== Kiosk browser on login"
@@ -75,7 +113,11 @@ echo
 echo "Time zone: $(timedatectl show -p Timezone --value 2>/dev/null) (sleep hours and expiry use it; change with sudo timedatectl set-timezone ...)"
 echo "Done. Reboot to start the kiosk:  sudo reboot"
 if [ -z "$SERVER" ]; then
-  echo "Control panel: http://$(hostname -I | awk '{print $1}'):8080/admin"
+  if [ -n "$HTTPS" ]; then
+    echo "Control panel: https://$(hostname -I | awk '{print $1}'):8443/admin (accept the certificate warning once per browser)"
+  else
+    echo "Control panel: http://$(hostname -I | awk '{print $1}'):8080/admin"
+  fi
   echo "Read-only root (overlayfs) is a separate step: see README, 'Power-cut hardening'."
 else
   echo "This screen shows $SERVER/display"

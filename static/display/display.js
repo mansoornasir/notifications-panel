@@ -497,7 +497,8 @@ async function poll() {
     const q = new URLSearchParams();
     if (SCREEN) q.set("screen", SCREEN);
     if (PREVIEW) q.set("preview", "1");
-    const r = await fetch("/api/display?" + q, { cache: "no-store", signal: ctrl.signal });
+    // no-cache: the browser asks every time but gets a short 304 when nothing changed (ETag)
+    const r = await fetch("/api/display?" + q, { cache: "no-cache", signal: ctrl.signal });
     clearTimeout(timer);
     if (!r.ok) throw new Error("HTTP " + r.status);
     serverData = await r.json();

@@ -1,6 +1,7 @@
 """Notice board server: display page, control panel and JSON API. Python stdlib only."""
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import secrets
 import shutil
 import socket
 import sqlite3
+import ssl
 import subprocess
 import sys
 import threading
@@ -17,6 +19,7 @@ import zipfile
 from datetime import datetime
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 import urllib.request
 
@@ -282,7 +285,8 @@ def restore_backup(rfile, length):
 
 def restore_files(z, tok, dbtmp):
     """Validate the zip's database into dbtmp and move its media files into place."""
-    files = [i for i in z.infolist() if not i.is_dir()]
+    # app/ and conf/ hold the code and Pi settings for deploy/recover.sh; a restore here leaves them alone.
+    files = [i for i in z.infolist() if not i.is_dir() and not i.filename.startswith(("app/", "conf/"))]
     media = [i for i in files if i.filename != "app.db"]
     if len(media) == len(files) or not all(
             i.filename.startswith("media/") and MEDIA_NAME.match(i.filename[6:]) for i in media):
@@ -409,6 +413,147 @@ def store_upload(rfile, length, filename):
             p.unlink(missing_ok=True)
 
 
+# ---------- login limits, staff addresses ----------
+
+# shortcut: failed logins are counted in memory, so a restart clears them; fine for one LAN board.
+FAILS = {}  # ("ip", address) or ("user", name) -> [failure times]
+FAILS_LOCK = threading.Lock()
+
+
+def login_reserve(ip, username):
+    """Count this attempt as a failure *before* the password check, so parallel guesses can't all slip
+    under the limit. Returns (keys, 0) to go ahead, or (None, seconds_to_wait) if locked."""
+    now = time.time()
+    limits = {("ip", ip): config.LOGIN_MAX_FAILS, ("user", username.lower()): config.LOGIN_USER_MAX_FAILS}
+    with FAILS_LOCK:
+        for k in list(FAILS):
+            FAILS[k] = [t for t in FAILS[k] if now - t < config.LOGIN_WINDOW_S]
+            if not FAILS[k]:
+                del FAILS[k]
+        for k, limit in limits.items():
+            if len(FAILS.get(k, ())) >= limit:
+                return None, FAILS[k][0] + config.LOGIN_WINDOW_S - now
+        for k in limits:
+            FAILS.setdefault(k, []).append(now)
+    return list(limits), 0
+
+
+def login_succeeded(keys):
+    with FAILS_LOCK:
+        for k in keys:
+            FAILS.pop(k, None)
+
+
+def parse_allow(text):
+    """Networks allowed to use the control panel, or None for everyone. The Pi itself is always allowed.
+    A bad value must not stop the server (screens depend on it): then only the Pi itself is allowed."""
+    if not text.strip():
+        return None
+    nets = [ipaddress.ip_network("127.0.0.0/8"), ipaddress.ip_network("::1/128")]
+    try:
+        return nets + [ipaddress.ip_network(p.strip(), strict=False) for p in text.split(",") if p.strip()]
+    except ValueError as e:
+        print(f"ADMIN_ALLOW not understood ({e}). The control panel works only on the Pi itself until it is fixed.",
+              flush=True)
+        return nets
+
+
+ADMIN_NETS = parse_allow(config.ADMIN_ALLOW)
+TLS_ON = False  # set by main() once the HTTPS listener is running
+
+
+# ---------- full backup zip (download and USB) ----------
+
+def app_files():
+    """The app's own files: what deploy/push.sh copies (no data, hidden files or __pycache__)."""
+    for top, dirs, files in os.walk(config.APP_DIR):
+        rel = Path(top).relative_to(config.APP_DIR)
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__"
+                         and not (rel == Path(".") and d == "data") and Path(top, d).resolve() != config.DATA_DIR)
+        for f in sorted(files):
+            if not f.startswith("."):
+                yield Path(top, f), (rel / f).as_posix()
+
+
+def write_backup_zip(fileobj):
+    """Write a zip of a consistent database copy and all media to fileobj, plus the app (app/) and the Pi's
+    setup options (conf/) so deploy/recover.sh can rebuild the board from it. Restore steps are in the README."""
+    snap = config.TMP_DIR / f"backup-{secrets.token_hex(8)}.db"
+    try:
+        db.copy_db(snap)
+        with zipfile.ZipFile(fileobj, "w", zipfile.ZIP_STORED) as z:
+            z.write(snap, "app.db")
+            for p in sorted(config.MEDIA_DIR.iterdir()):
+                if p.is_file():
+                    z.write(p, "media/" + p.name)
+            for p, rel in app_files():
+                z.write(p, "app/" + rel)
+            for name in ("setup-args", "screen.conf", "server.conf"):  # not the TLS key: recovery makes a new one
+                if (config.CONF_DIR / name).is_file():
+                    z.write(config.CONF_DIR / name, "conf/" + name)
+    finally:
+        snap.unlink(missing_ok=True)
+
+
+USB_STATUS = {"folder": "", "last": "", "error": ""}
+TLS_ERROR = ""  # why HTTPS did not start, shown in Settings
+
+
+def find_usb_folder(root=None):
+    """A notice-board-backups folder at the top of a mounted drive under /media that is neither the data
+    partition nor the system one, so a missing stick can never fill the SD card (or RAM, with overlayfs)."""
+    root = root or config.USB_ROOT
+    sd = {os.stat(config.DATA_DIR).st_dev, os.stat("/").st_dev}
+    for d in sorted(root.glob("*/" + config.USB_FOLDER)) + sorted(root.glob("*/*/" + config.USB_FOLDER)):
+        try:
+            if d.is_dir() and os.path.ismount(d.parent) and os.stat(d).st_dev not in sd:
+                return d
+        except OSError:
+            continue
+    return None
+
+
+def usb_backup(folder, keep=None):
+    """Write today's backup zip into folder unless it is already there. Returns the new file name or None."""
+    keep = keep or config.USB_KEEP
+    for p in folder.glob(".nb-tmp-*"):  # left by a power cut during an earlier copy
+        p.unlink(missing_ok=True)
+    # The rebuild script sits next to the zips, so a dead SD card needs only this stick (README, "SD card died").
+    script = (config.APP_DIR / "deploy" / "recover.sh").read_bytes()
+    if not (folder / "recover.sh").is_file() or (folder / "recover.sh").read_bytes() != script:
+        tmp = folder / f".nb-tmp-{secrets.token_hex(4)}"
+        try:
+            with open(tmp, "wb") as f:
+                f.write(script)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, folder / "recover.sh")
+        finally:
+            tmp.unlink(missing_ok=True)
+    name = f"notice-board-backup-{time.strftime('%Y-%m-%d')}.zip"
+    if (folder / name).exists():
+        return None
+    for p in sorted(folder.glob("notice-board-backup-*.zip"))[:-(keep - 1) or None]:
+        p.unlink()  # make room first: keep-1 old copies plus the new one
+    need = config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
+    if shutil.disk_usage(folder).free < need:
+        raise OSError(f"Not enough space on the USB drive (needs {need >> 20} MB free)")
+    tmp = folder / f".nb-tmp-{secrets.token_hex(4)}"
+    try:
+        with open(tmp, "wb") as f:
+            write_backup_zip(f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, folder / name)
+    finally:
+        tmp.unlink(missing_ok=True)
+    try:
+        db.fsync_dir(folder)
+    except OSError:
+        pass
+    return name
+
+
 # ---------- HTTP ----------
 
 class Handler(BaseHTTPRequestHandler):
@@ -466,12 +611,24 @@ class Handler(BaseHTTPRequestHandler):
 
     # ----- responses -----
 
-    def send_json(self, obj, code=200, extra_headers=()):
+    def send_json(self, obj, code=200, extra_headers=(), etag=False):
         body = json.dumps(obj).encode()
+        if etag:  # the browser may keep a copy but must ask each time; unchanged content costs a 304
+            # Chrome only revalidates HTTP/1.1 responses; the connection still closes like every other reply.
+            self.protocol_version = "HTTP/1.1"
+            tag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+            extra_headers = [*extra_headers, ("ETag", tag), ("Connection", "close")]
+            if self.headers.get("If-None-Match") == tag:
+                self.send_response(304)  # a 304 has no body and no Content-Length
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("ETag", tag)
+                self.send_header("Connection", "close")
+                self.end_headers()
+                return
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-cache" if etag else "no-store")
         for k, v in extra_headers:
             self.send_header(k, v)
         self.end_headers()
@@ -540,6 +697,27 @@ class Handler(BaseHTTPRequestHandler):
         if not self.user:
             raise ApiError(401, "Please log in")
 
+    @property
+    def tls(self):
+        return isinstance(self.connection, ssl.SSLSocket)
+
+    def https_url(self, path):
+        host = urlparse("//" + self.headers.get("Host", "")).hostname or "localhost"
+        if ":" in host:
+            host = f"[{host}]"
+        return f"https://{host}:{config.HTTPS_PORT}{path}"
+
+    def require_staff(self):
+        """The control panel only from allowed addresses, and only over HTTPS once HTTPS is on."""
+        if ADMIN_NETS is not None:
+            ip = ipaddress.ip_address(self.client_address[0])
+            if ip.version == 6 and ip.ipv4_mapped:
+                ip = ip.ipv4_mapped
+            if not any(ip in n for n in ADMIN_NETS):
+                raise ApiError(403, "The control panel can only be used from staff computers")
+        if TLS_ON and not self.tls:
+            raise ApiError(403, "Use the secure address: " + self.https_url("/admin"))
+
     def require_admin(self):
         if self.user["role"] != "admin":
             raise ApiError(403, "Only an admin can do this")
@@ -551,8 +729,9 @@ class Handler(BaseHTTPRequestHandler):
         tok = secrets.token_urlsafe(32)
         self.db.execute("INSERT INTO sessions(token_hash, expires_at, user_id) VALUES (?, ?, ?)",
                         (token_hash(tok), time.time() + config.SESSION_DAYS * 86400, user_id))
+        # Secure over HTTPS: cookies ignore ports, so without it the browser would also send it to plain-HTTP /display.
         return ("Set-Cookie", f"sid={tok}; HttpOnly; SameSite=Strict; Path=/; "
-                              f"Max-Age={config.SESSION_DAYS * 86400}")
+                              f"Max-Age={config.SESSION_DAYS * 86400}" + ("; Secure" if self.tls else ""))
 
     def needs_approval(self):
         return self.user["role"] != "admin" and db.get_settings(self.db).get("require_approval") == "1"
@@ -573,6 +752,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, method, path):
         parts = [p for p in path.split("/") if p]
+
+        if parts and parts[0] == "admin":
+            if TLS_ON and not self.tls and method in ("GET", "HEAD"):
+                return self.redirect(self.https_url("/admin"))
+            self.require_staff()
 
         if method in ("GET", "HEAD"):
             if not parts:
@@ -607,7 +791,7 @@ class Handler(BaseHTTPRequestHandler):
                 it["media"] = [m for m in it["media"] if m in have]  # a restored backup may miss files
                 if it["kind"] != "media" or it["media"]:
                     items.append(it)
-            return self.send_json({"settings": s, "items": items})
+            return self.send_json({"settings": s, "items": items}, etag=True)
 
         if route == ("GET", "qr"):
             try:
@@ -629,6 +813,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("GET", "screen"):  # polled by deploy/kiosk.sh to switch the HDMI output
             return self.send_json({"on": screen_awake(self.db)})
+
+        # Everything below is the control panel.
+        self.require_staff()
 
         if route == ("GET", "me"):
             user = self.current_user()
@@ -656,10 +843,14 @@ class Handler(BaseHTTPRequestHandler):
         if route == ("POST", "login"):
             data = self.read_json()
             username = (data.get("username") or "admin").strip()
+            keys, wait = login_reserve(self.client_address[0], username)
+            if not keys:
+                raise ApiError(429, f"Too many failed logins. Try again in {int(wait // 60) + 1} minutes.")
             user = db.get_user(self.db, username=username)
             if not user or not check_password(data.get("password") or "", user["password_hash"]):
                 time.sleep(1)  # slow down guessing
                 raise ApiError(401, "Wrong user name or password")
+            login_succeeded(keys)
             db.log(self.db, user["username"], "logged in", self.client_address[0])
             return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie(user["id"])])
 
@@ -667,7 +858,8 @@ class Handler(BaseHTTPRequestHandler):
             tok = self.session_token()
             if tok:
                 self.db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(tok),))
-            return self.send_json({"ok": True}, extra_headers=[("Set-Cookie", "sid=; Path=/; Max-Age=0")])
+            return self.send_json({"ok": True}, extra_headers=[
+                ("Set-Cookie", "sid=; Path=/; Max-Age=0" + ("; Secure" if self.tls else ""))])
 
         # Everything below needs a logged-in user; admin-only routes call require_admin().
         self.require_auth()
@@ -764,7 +956,10 @@ class Handler(BaseHTTPRequestHandler):
             keys = list(db.PUBLIC_SETTINGS) + list(db.PRIVATE_SETTINGS)
             return self.send_json({"settings": {k: s.get(k, "") for k in keys},
                                    "disk_free": du.free, "disk_total": du.total, "screens": screens,
-                                   "recovery_note": s.get("recovery_note", "") if me["role"] == "admin" else ""})
+                                   "recovery_note": s.get("recovery_note", "") if me["role"] == "admin" else "",
+                                   "usb_backup": USB_STATUS if me["role"] == "admin" else None,
+                                   "https_error": TLS_ERROR if me["role"] == "admin" else "",
+                                   "http_port": config.PORT})
 
         if route == ("GET", "import-template"):
             kind = (self.query.get("kind") or ["calendar"])[0]
@@ -796,7 +991,8 @@ class Handler(BaseHTTPRequestHandler):
             restore_backup(self.rfile, int(length))
             # Sessions and accounts now come from the backup: everyone logs in again.
             db.log(self.db, me["username"], "restored a backup")
-            return self.send_json({"ok": True}, extra_headers=[("Set-Cookie", "sid=; Path=/; Max-Age=0")])
+            return self.send_json({"ok": True}, extra_headers=[
+                ("Set-Cookie", "sid=; Path=/; Max-Age=0" + ("; Secure" if self.tls else ""))])
 
         if route == ("PUT", "settings"):
             old = db.get_settings(self.db)
@@ -869,24 +1065,57 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_backup(self):
         """Stream a zip of the database and all media. Restore steps are in the README."""
-        snap = config.TMP_DIR / f"download-{secrets.token_hex(8)}.db"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/zip")
+        self.send_header("Content-Disposition",
+                         f'attachment; filename="notice-board-backup-{time.strftime("%Y-%m-%d")}.zip"')
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()  # no Content-Length: the body ends when the connection closes (HTTP/1.0)
+        if self.command != "HEAD":
+            write_backup_zip(self.wfile)
+
+
+class TLSServer(ThreadingHTTPServer):
+    """HTTPS listener. The TLS handshake happens in the request's own thread, so a slow or broken
+    client can't hold up everyone else."""
+    daemon_threads = True
+
+    def __init__(self, addr, handler, ctx):
+        self.ctx = ctx
+        super().__init__(addr, handler)
+
+    def finish_request(self, request, client_address):
+        request.settimeout(Handler.timeout)
         try:
-            db.copy_db(snap)
-            self.send_response(200)
-            self.send_header("Content-Type", "application/zip")
-            self.send_header("Content-Disposition",
-                             f'attachment; filename="notice-board-backup-{time.strftime("%Y-%m-%d")}.zip"')
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()  # no Content-Length: the body ends when the connection closes (HTTP/1.0)
-            if self.command == "HEAD":
-                return
-            with zipfile.ZipFile(self.wfile, "w", zipfile.ZIP_STORED) as z:
-                z.write(snap, "app.db")
-                for p in sorted(config.MEDIA_DIR.iterdir()):
-                    if p.is_file():
-                        z.write(p, "media/" + p.name)
+            tls = self.ctx.wrap_socket(request, server_side=True)
+        except (ssl.SSLError, OSError):
+            return
+        try:
+            super().finish_request(tls, client_address)
         finally:
-            snap.unlink(missing_ok=True)
+            try:
+                tls.unwrap()
+            except (ssl.SSLError, OSError, ValueError):
+                pass
+            tls.close()
+
+
+def start_https():
+    global TLS_ON, TLS_ERROR
+    if not (config.TLS_CERT and config.TLS_KEY):
+        return
+    try:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(config.TLS_CERT, config.TLS_KEY)
+        httpsd = TLSServer((config.HOST, config.HTTPS_PORT), Handler, ctx)
+    except (OSError, ssl.SSLError) as e:
+        # Keep the board and the panel working; say loudly that the panel is not encrypted.
+        TLS_ERROR = f"HTTPS did not start ({e}). The control panel is on plain, unencrypted HTTP until this is fixed."
+        print(TLS_ERROR, flush=True)
+        return
+    threading.Thread(target=httpsd.serve_forever, daemon=True).start()
+    TLS_ON = True
+    print(f"Control panel on https://<this address>:{config.HTTPS_PORT}/admin", flush=True)
 
 
 def sd_notify(msg):
@@ -917,14 +1146,43 @@ def watchdog_loop(interval):
         time.sleep(interval)
 
 
-def backup_loop():
-    """Take a database snapshot about once a day, only of a database that passes the check."""
-    while True:
+def housekeeping():
+    """Hourly: daily database snapshot, expired sessions, daily backup to a USB drive if one is plugged in."""
+    try:
+        if db.snapshot_due() and db.check_file(config.DB_PATH) == "ok":
+            db.snapshot()
+    except Exception:
+        traceback.print_exc()
+    try:
+        con = db.connect()
         try:
-            if db.snapshot_due() and db.check_file(config.DB_PATH) == "ok":
-                db.snapshot()
-        except Exception:
-            traceback.print_exc()
+            con.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
+        finally:
+            con.close()
+    except Exception:
+        traceback.print_exc()
+    try:
+        folder = find_usb_folder()
+        USB_STATUS.update(folder=str(folder or ""), error="")
+        con = db.connect()
+        try:
+            clock = clock_ok(con)
+        finally:
+            con.close()
+        if folder and not clock:  # dated file names would sort wrong and the newest copy could be pruned
+            USB_STATUS["error"] = "skipped: the Pi's clock looks wrong (no network time yet)"
+        elif folder:
+            usb_backup(folder)
+            done = sorted(folder.glob("notice-board-backup-*.zip"))
+            USB_STATUS["last"] = done[-1].name if done else ""
+    except Exception as e:
+        USB_STATUS["error"] = str(e)
+        traceback.print_exc()
+
+
+def backup_loop():
+    while True:
+        housekeeping()
         time.sleep(3600)
 
 
@@ -937,6 +1195,7 @@ def main():
     threading.Thread(target=backup_loop, daemon=True).start()
     httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     httpd.daemon_threads = True
+    start_https()
     print(f"Notice board on http://localhost:{config.PORT}/display  (admin: /admin)  data: {config.DATA_DIR}",
           flush=True)
     sd_notify("READY=1")

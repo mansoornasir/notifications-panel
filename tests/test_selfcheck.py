@@ -52,6 +52,9 @@ class SelfCheck(unittest.TestCase):
         cls.httpd.server_close()
         shutil.rmtree(TMP, ignore_errors=True)
 
+    def setUp(self):
+        server.FAILS.clear()  # every test logs in from 127.0.0.1; earlier wrong passwords must not lock it out
+
     def req(self, method, path, body=None, raw=None, headers=None, opener=None):
         data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
         r = urllib.request.Request(self.base + path, data=data, method=method, headers=headers or {})
@@ -474,6 +477,150 @@ class SelfCheck(unittest.TestCase):
         self.assertNotIn("password_hash", db.get_settings(con))
         self.assertEqual(con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 0)
         con.close()
+
+    def test_13_backend_hardening(self):
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})
+        fresh = lambda: urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+        # Login lockout: 5 failures from one address, then even the right password waits.
+        o = fresh()
+        for _ in range(5):
+            self.assertEqual(self.req("POST", "/api/login", {"password": "wrong-pass"}, opener=o)[0], 401)
+        self.assertEqual(self.req("POST", "/api/login", {"password": "wrong-pass"}, opener=o)[0], 429)
+        self.assertEqual(self.req("POST", "/api/login", {"password": "s3cret-pass"}, opener=o)[0], 429)
+        server.FAILS.clear()
+        self.assertEqual(self.req("POST", "/api/login", {"password": "s3cret-pass"}, opener=o)[0], 200)
+        # Parallel attempts can't slip past the limit: the attempt is counted before the password check.
+        server.FAILS.clear()
+        got = []
+        ts = [threading.Thread(target=lambda: got.append(server.login_reserve("10.1.1.1", "admin")[0])) for _ in range(30)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(sum(k is not None for k in got), config.LOGIN_MAX_FAILS)
+        server.FAILS.clear()
+
+        # Staff address list: the panel is refused elsewhere, the display keeps working.
+        self.assertIsNone(server.parse_allow(""))
+        nets = server.parse_allow("10.0.5.0/24, 10.0.6.12")
+        self.assertTrue(any(server.ipaddress.ip_address("10.0.6.12") in n for n in nets))
+        self.assertEqual(len(server.parse_allow("not-a-network")), 2)  # bad value: only the Pi itself
+        server.ADMIN_NETS = [server.ipaddress.ip_network("10.99.0.0/16")]  # excludes 127.0.0.1
+        try:
+            self.assertEqual(self.req("GET", "/api/me", opener=o)[0], 403)
+            self.assertEqual(self.req("POST", "/api/login", {"password": "s3cret-pass"}, opener=fresh())[0], 403)
+            self.assertEqual(self.req("GET", "/admin")[0], 403)
+            self.assertEqual(self.req("GET", "/api/display")[0], 200)
+            self.assertEqual(self.req("GET", "/display")[0], 200)
+        finally:
+            server.ADMIN_NETS = None
+
+        # ETag: an unchanged list is a 304, the screen still counts as checked in, a change gives a new tag.
+        st, _, hd = self.req("GET", "/api/display?screen=etag-test")
+        tag = hd["ETag"]
+        self.assertEqual((st, hd["Cache-Control"]), (200, "no-cache"))
+        server.SEEN.clear()
+        st, _, hd = self.req("GET", "/api/display?screen=etag-test", headers={"If-None-Match": tag})
+        self.assertEqual((st, hd["Content-Length"]), (304, None))
+        self.assertTrue(any(name == "etag-test" for _, name in server.SEEN))
+        self.req("POST", "/api/items", {"kind": "ticker", "title": "ETag change"}, opener=o)
+        st, _, hd = self.req("GET", "/api/display?screen=etag-test", headers={"If-None-Match": tag})
+        self.assertEqual(st, 200)
+        self.assertNotEqual(hd["ETag"], tag)
+
+        # Housekeeping removes expired sessions.
+        con = db.connect()
+        con.execute("INSERT INTO sessions(token_hash, expires_at, user_id) VALUES ('old', 1, 1)")
+        server.housekeeping()
+        self.assertIsNone(con.execute("SELECT 1 FROM sessions WHERE token_hash = 'old'").fetchone())
+        con.close()
+
+        # USB backup: valid zip, newest 3 kept, leftovers from a power cut removed, once a day.
+        usb = Path(TMP) / "usb"
+        usb.mkdir()
+        (usb / ".nb-tmp-dead").write_bytes(b"half")
+        for d in range(1, 5):
+            (usb / f"notice-board-backup-2020-01-0{d}.zip").write_bytes(b"old")
+        name = server.usb_backup(usb)
+        self.assertEqual(sorted(p.name for p in usb.iterdir()),
+                         ["notice-board-backup-2020-01-03.zip", "notice-board-backup-2020-01-04.zip", name, "recover.sh"])
+        with zipfile.ZipFile(usb / name) as z:
+            self.assertIn("app.db", z.namelist())
+        self.assertIsNone(server.usb_backup(usb))
+        self.assertIsNone(server.find_usb_folder(Path(TMP)))  # same drive as the data: never used
+
+        # HTTPS: needs openssl to make a test certificate.
+        openssl = shutil.which("openssl")
+        if not openssl:
+            self.skipTest("openssl not found")
+        cert, key, cnf = Path(TMP) / "cert.pem", Path(TMP) / "key.pem", Path(TMP) / "openssl.cnf"
+        cnf.write_text("[req]\ndistinguished_name = dn\n[dn]\n")  # some openssl builds have no default config
+        server.subprocess.run([openssl, "req", "-config", str(cnf), "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                               "-subj", "/CN=test", "-addext", "subjectAltName=IP:127.0.0.1",
+                               "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+        ctx = server.ssl.SSLContext(server.ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert, key)
+        httpsd = server.TLSServer(("127.0.0.1", 0), server.Handler, ctx)
+        threading.Thread(target=httpsd.serve_forever, daemon=True).start()
+        server.TLS_ON = True
+        try:
+            client = server.ssl.create_default_context(cafile=str(cert))
+            secure = urllib.request.build_opener(urllib.request.HTTPSHandler(context=client),
+                                                 urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            r = urllib.request.Request(f"https://127.0.0.1:{httpsd.server_address[1]}/api/login", method="POST",
+                                       data=json.dumps({"password": "s3cret-pass"}).encode(),
+                                       headers={"Content-Type": "application/json"})
+            with secure.open(r) as resp:
+                self.assertIn("Secure", resp.headers["Set-Cookie"])
+            # A broken client doesn't stop the listener.
+            import socket
+            with socket.create_connection(("127.0.0.1", httpsd.server_address[1])) as s:
+                s.sendall(b"not tls\r\n\r\n")
+            with secure.open(f"https://127.0.0.1:{httpsd.server_address[1]}/api/me") as resp:
+                self.assertTrue(json.loads(resp.read())["authed"])
+            # Plain HTTP now serves only the display.
+            self.assertEqual(self.req("POST", "/api/login", {"password": "s3cret-pass"}, opener=fresh())[0], 403)
+            no_redirect = urllib.request.build_opener(type("NoRedirect", (urllib.request.HTTPRedirectHandler,),
+                                                           {"redirect_request": lambda *a: None}))
+            st, _, hd = self.req("GET", "/admin", opener=no_redirect)
+            self.assertEqual(st, 302)
+            self.assertTrue(hd["Location"].startswith("https://127.0.0.1:"))
+            self.assertEqual(self.req("GET", "/api/display")[0], 200)
+        finally:
+            server.TLS_ON = False
+            httpsd.shutdown()
+            httpsd.server_close()
+
+    def test_14_recovery_bundle(self):
+        # Each backup zip carries the whole app and the Pi's setup options, for deploy/recover.sh.
+        conf = Path(TMP) / "conf"
+        conf.mkdir()
+        (conf / "setup-args").write_text("--admin-allow\n10.0.5.0/24, 10.0.6.12\n--https\n")
+        (conf / "server.conf").write_text('ADMIN_ALLOW="10.0.5.0/24"\n')
+        old, config.CONF_DIR = config.CONF_DIR, conf
+        try:
+            buf = io.BytesIO()
+            server.write_backup_zip(buf)
+        finally:
+            config.CONF_DIR = old
+        with zipfile.ZipFile(buf) as z:
+            names = set(z.namelist())
+            self.assertEqual(z.read("conf/setup-args"), (conf / "setup-args").read_bytes())
+        # Every Python file and script of the app (push.sh once missed importer.py and qr.py).
+        app = Path(config.APP_DIR)
+        for p in [*app.glob("*.py"), *app.glob("deploy/*"), *app.glob("static/*/*")]:
+            self.assertIn("app/" + p.relative_to(app).as_posix(), names)
+        self.assertIn("conf/server.conf", names)
+        self.assertFalse([n for n in names if n.startswith(("app/data/", "app/.")) or "__pycache__" in n
+                          or n.startswith("conf/") and n not in ("conf/setup-args", "conf/server.conf")])
+        # The panel's restore still takes it (app/ and conf/ are ignored there).
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        self.assertEqual(self.req("POST", "/api/restore", raw=buf.getvalue())[0], 200)
+        # The USB folder gets the rebuild script, refreshed when the app's copy changes.
+        usb = Path(TMP) / "usb2"
+        usb.mkdir()
+        (usb / "recover.sh").write_bytes(b"old")
+        server.usb_backup(usb)
+        self.assertEqual((usb / "recover.sh").read_bytes(), (app / "deploy" / "recover.sh").read_bytes())
 
 
 if __name__ == "__main__":

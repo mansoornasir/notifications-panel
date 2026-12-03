@@ -64,7 +64,8 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
 3. Check the time zone with `timedatectl` (set it with `sudo timedatectl set-timezone Asia/Karachi` or your zone). Sleep hours, the clock and expiry times all use it.
 
 `setup-pi.sh` does the following:
-- Installs `poppler-utils`, `fake-hwclock`, `wlr-randr` and `unzip`.
+- Installs `poppler-utils`, `fake-hwclock`, `wlr-randr`, `unzip` and `openssl` if they are missing. Without internet it warns and carries on (only PDF uploads need `poppler-utils`).
+- Saves its options in `/data/notice-board/setup-args`, so `recover.sh` can set up a new card the same way.
 - Runs the server as a systemd service with `Restart=always`. The service also has a watchdog: the server checks every 20 seconds that it still answers HTTP and reads the database, and tells systemd so. If it hangs without exiting, systemd restarts it within 60 seconds.
 - Logs in to the desktop automatically and starts `deploy/kiosk.sh`.
 - Turns off screen blanking.
@@ -85,6 +86,17 @@ Give the main Pi a fixed address (a DHCP reservation in the router), or the extr
 
 **Screen name.** Add `--screen-name library` (a name from *Settings → Screens*) so that Pi shows only items meant for it plus those for all screens. All three options are saved in `/data/notice-board/screen.conf`; edit that file and reboot to change them later.
 
+**Locking down the control panel** (main board only; both are recommended, because students share the network):
+
+```
+bash /data/notice-board/app/deploy/setup-pi.sh --admin-allow 10.0.5.0/24 --https
+```
+
+- `--admin-allow` takes the staff computers' addresses or networks, separated by commas (ask IT which range the staff PCs use). The control panel and its API then refuse every other address; the display keeps working for everyone. The Pi itself is always allowed. A mistyped value doesn't stop the board: the panel then works only on the Pi itself until it is fixed.
+- `--https` makes a self-signed certificate and serves the control panel encrypted at `https://<pi-address>:8443/admin`, so passwords and logins can't be read off the Wi-Fi. Each browser shows a certificate warning the first time; accept it once. Plain `http://…:8080/admin` then redirects there, and port 8080 serves only the display.
+
+Both settings are saved in `/data/notice-board/server.conf`. Running `setup-pi.sh` again without them turns them off.
+
 To update the app later, run `bash deploy/push.sh <user>@<pi-address>` again. The upload goes into a new folder that then replaces the old one, so a power cut during the copy cannot leave a half-updated app.
 
 ## Power-cut hardening
@@ -95,7 +107,7 @@ Already in the app:
 - At startup, leftover tmp files and media files that no item uses are deleted, and the database is checked.
 - The display keeps the last good content in memory and in `localStorage`. While the server is unreachable it shows a small grey dot.
 - The display reloads itself nightly at 03:00, and only when the server is answering.
-- About once a day the database is copied to `backups/` (the newest 7 copies are kept). If the database is damaged or missing at start, it is set aside as `app.db.damaged-<time>` and the newest good copy is restored. The control panel then shows a notice saying which backup was used. Uploaded files are kept, even ones no item uses any more, until someone clicks "OK, I've checked" on that notice. A restored backup also brings back the user accounts and passwords from that time.
+- Once an hour the server deletes expired logins, and about once a day the database is copied to `backups/` (the newest 7 copies are kept). If the database is damaged or missing at start, it is set aside as `app.db.damaged-<time>` and the newest good copy is restored. The control panel then shows a notice saying which backup was used. Uploaded files are kept, even ones no item uses any more, until someone clicks "OK, I've checked" on that notice. A restored backup also brings back the user accounts and passwords from that time.
 - If the Pi's clock is clearly wrong (no network after an outage), the display shows all content instead of hiding it, and hides the clock.
 
 Recommended on the Pi, in order of value:
@@ -106,7 +118,12 @@ Recommended on the Pi, in order of value:
 
 ## Backup and restore
 
-The daily copies in `backups/` protect against a damaged database, not against a dead SD card. For that, use **Settings → Download backup** after big changes and keep the zip on another computer. It holds the database (`app.db`) and every uploaded file (`media/`).
+The daily copies in `backups/` protect against a damaged database, not against a dead SD card. Two ways to keep a copy elsewhere:
+
+- **USB drive (automatic).** Make a folder named `notice-board-backups` at the top of a USB stick and leave it plugged into the Pi. Every night (and within an hour of plugging it in) the board writes a full backup zip into that folder and keeps the newest 3. *Settings → Backup* shows the newest copy, or why it failed (for example, a full stick). It never writes to a folder on the SD card itself. A FAT32 stick can't hold a file over 4 GB, so with many videos format the stick as exFAT.
+- **By hand.** Use **Settings → Download backup** after big changes and keep the zip on another computer.
+
+Both zips are the same: the database (`app.db`), every uploaded file (`media/`), a copy of the app (`app/`) and the Pi's setup options (`conf/`). The last two are for rebuilding a new SD card (next section); restoring in the control panel ignores them. The HTTPS key is never copied.
 
 To restore, use **Settings → Restore from backup…** and choose the zip. It replaces all content. The user accounts and passwords become the ones in use when the backup was made, and everyone is logged out. A backup from an older version of the app is upgraded automatically; its single admin password becomes the account `admin`. The zip is checked first (only a notice board database and media files are accepted, and each file must be what its name says), so a wrong or damaged file changes nothing.
 
@@ -120,7 +137,31 @@ unzip -o ~/notice-board-backup-YYYY-MM-DD.zip
 sudo systemctl start notice-board
 ```
 
-If the database is damaged and no good daily copy exists, the board starts empty and the control panel asks for a new admin account on the next visit. Set it straight away, because until then anyone on the network could set it.
+If the database is damaged and no good daily copy exists, the board starts empty and the control panel asks for a new admin account on the next visit. Set it straight away, because until then anyone who can reach the control panel could set it (with `--admin-allow`, only the staff computers).
+
+## If the SD card dies
+
+Docker is not used: the app needs nothing but Python, and most of what makes a Pi a notice board (kiosk browser, auto-login, watchdog, screen settings) lives outside any container. What a dead card needs is a fast rebuild, and the USB backup stick already holds everything for one: the newest content, a copy of the app, the setup options and `recover.sh`.
+
+**Rebuild (about 15 minutes, no PC needed for the app):**
+
+1. Flash a new card with Raspberry Pi Imager: Raspberry Pi OS (64-bit, with desktop). In Imager's settings use the **same user name and hostname** as before, and turn on SSH (and Wi-Fi, if used).
+2. Put the card in the Pi, plug in the backup stick, power on and wait for the desktop.
+3. Open a terminal and run: `bash /media/$USER/*/notice-board-backups/recover.sh`
+4. `sudo reboot`
+
+`recover.sh` takes the newest zip on the stick, checks it, puts the content in place, installs the app and runs `setup-pi.sh` with the options the board had. To use another zip (an older one, or a download from *Settings → Download backup* copied to the Pi), give its path: `bash recover.sh /path/to/notice-board-backup-YYYY-MM-DD.zip`. On a Pi that still has content, that content is moved to `/data/notice-board/data.before-recover-<time>`, not deleted; delete it once the board looks right, as each copy takes the full size of the content.
+
+Only zips made by this version or later contain the app. After updating the app, leave the stick in for an hour (or one night) before relying on it.
+
+**Extra screens** have no backup of their own. Use the main board's stick or zip and give the screen's options: `bash recover.sh --screen-only http://<main-pi-address>:8080` (plus `--rotate` / `--screen-name` as before). Only the app is installed.
+
+**After a rebuild:**
+- With `--https`, the certificate is new, so each browser shows the warning once more.
+- The read-only overlay and a separate `/data` partition (see "Power-cut hardening") are not restored. Redo them by hand if you used them.
+- A new Pi (not just a new card) has a new network address, unless the DHCP reservation is moved to it. Extra screens look for the old address.
+
+**Faster still: a spare card.** Keep a second card that is already a working board, labelled and stored near the Pi. Make it once with the rebuild steps above (on the same Pi, or any Pi), and test it. When the card in use dies, swap in the spare, then run step 3 again to load the newest content. This also proves the stick works before you need it.
 
 ## Files
 
@@ -129,16 +170,18 @@ server.py   HTTP server, API, uploads, auth
 db.py       SQLite schema and queries, startup cleanup, upgrades older databases
 qr.py       QR code maker (SVG)
 importer.py reads Excel (.xlsx) and CSV files for import
-config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM)
+config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM, ADMIN_ALLOW, TLS_CERT, TLS_KEY, HTTPS_PORT)
 static/display/   TV page (prayer.js: prayer time calculation)
 static/admin/     control panel
 static/fonts/     Inter + Noto Nastaliq Urdu (SIL OFL, bundled for offline use)
-deploy/     systemd unit, kiosk launcher, Pi setup, push script
+deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup)
 tests/      self-check (python -m unittest discover -s tests)
 ```
 
 ## Security notes
 
 - The control panel is meant for the campus network only. Do not port-forward it to the internet.
-- Passwords are stored as scrypt hashes. Sessions use HttpOnly SameSite=Strict cookies and last 7 days. Each failed login waits 1 second.
+- Passwords are stored as scrypt hashes. Sessions use HttpOnly SameSite=Strict cookies (also Secure over HTTPS) and last 7 days.
+- After 5 failed logins from one address, that address must wait 15 minutes; after 20 for one user name from anywhere, that name waits too. The count is kept in memory, so restarting the server clears it.
+- Without `--https`, logins cross the network unencrypted, and anyone on the same Wi-Fi could capture them. Use `--https`, `--admin-allow`, or both (see "Raspberry Pi setup").
 - Uploads are checked by extension and file signature and get random server-made names. A size cap and a free-space check (500 MB must remain) stop the SD card from filling.
