@@ -68,6 +68,17 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
 1. From this PC, copy the app over: `bash deploy/push.sh <user>@<pi-address>`
 2. On the Pi, run once: `bash /data/notice-board/app/deploy/setup-pi.sh`, then `sudo reboot`. Note the setup code it prints at the end: the control panel asks for it when you create the first admin account.
 3. Check the time zone with `timedatectl` (set it with `sudo timedatectl set-timezone Asia/Karachi` or your zone). Sleep hours, the clock and expiry times all use it.
+4. After the reboot, run `bash /data/notice-board/app/deploy/check-pi.sh` (add `--hdmi-test` and watch the TV). It changes nothing and lists each check as OK, WARN or FAIL:
+   - OS, packages and power supply;
+   - the `/data` partition, read-only root, `fsck.repair` and watchdog;
+   - time zone, network time, hardware clock and fake-hwclock;
+   - service, HTTPS, `--admin-allow`, the clock button and PDF support;
+   - the USB backup stick (writable, FAT32 size limit);
+   - kiosk start-up, auto-login, screen blanking, screen mode and rotation;
+   - which videos Chromium plays, and whether 1080p is smooth;
+   - DHCP or fixed address.
+
+   The exit code is the number of FAILs.
 
 `setup-pi.sh` does the following:
 - Installs `poppler-utils`, `fake-hwclock`, `wlr-randr`, `unzip` and `openssl` if they are missing. Without internet it warns and carries on (only PDF uploads need `poppler-utils`).
@@ -190,7 +201,8 @@ static/admin/     control panel
 static/fonts/     Inter + Noto Nastaliq Urdu (SIL OFL, bundled for offline use)
 deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
             laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
-            set-clock.sh (root helper for the control panel's clock button)
+            set-clock.sh (root helper for the control panel's clock button),
+            check-pi.sh (checks a set-up Pi, changes nothing)
 static/admin/guide.html   printable staff guide
 tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs
 ```

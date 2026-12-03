@@ -129,6 +129,7 @@ grep -q "fsck.repair=yes" "$CMDLINE" || sudo sed -i 's/$/ fsck.repair=yes/' "$CM
 echo
 echo "Time zone: $(timedatectl show -p Timezone --value 2>/dev/null) (sleep hours and expiry use it; change with sudo timedatectl set-timezone ...)"
 echo "Done. Reboot to start the kiosk:  sudo reboot"
+echo "After the reboot, check everything:  bash $APP/deploy/check-pi.sh --hdmi-test"
 if [ -z "$SERVER" ]; then
   if [ -n "$HTTPS" ]; then
     echo "Control panel: https://$(hostname -I | awk '{print $1}'):8443/admin (accept the certificate warning once per browser)"
