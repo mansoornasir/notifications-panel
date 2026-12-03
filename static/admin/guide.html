@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notice Board – Staff guide</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+  body { font: 15px/1.5 var(--font, system-ui, sans-serif); color: #14181f; max-width: 820px; margin: 24px auto; padding: 0 24px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 22px 0 6px; padding-top: 10px; border-top: 1px solid #e1e5ea; }
+  p, li { margin: 4px 0; }
+  ol, ul { padding-inline-start: 22px; }
+  b { font-weight: 600; }
+  .muted { color: #5b6573; }
+  .box { background: #fff4e5; border: 1px solid #f0b46a; border-radius: 10px; padding: 10px 14px; margin: 10px 0; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  .print { float: right; font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid #c9ced6; background: #fff; cursor: pointer; }
+  @page { size: A4; margin: 12mm 14mm; }
+  @media print {
+    body { margin: 0; padding: 0; max-width: none; font-size: 10.5pt; line-height: 1.4; }
+    .print { display: none; }
+    h1 { font-size: 20pt; }
+    h2 { font-size: 13pt; margin: 10px 0 4px; padding-top: 6px; break-after: avoid; }
+    p, li { margin: 2px 0; }
+    section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<button class="print" onclick="print()">Print</button>
+<h1>Notice Board – Staff guide</h1>
+<p class="muted">How to put things on the corridor screens. Everything is done in the control panel, from any staff computer or phone on the campus network.</p>
+
+<section>
+<h2>Log in</h2>
+<ol>
+  <li>Open the control panel address in a browser. IT gives you the address; it ends in <b>/admin</b>.</li>
+  <li>Log in with your user name and password. Forgot it? An admin can set a new one under <b>Users</b>.</li>
+  <li>Changes reach the screens within <b>30 seconds</b>. <b>Open display ↗</b> (bottom left) shows the screen in your browser.</li>
+</ol>
+</section>
+
+<section>
+<h2>Post a text notice</h2>
+<ol>
+  <li><b>Notices &amp; media</b> → <b>+ Text notice</b>.</li>
+  <li>Write a <b>Title</b> and the <b>Text</b>. Urdu works: just type it. Use <b>**bold**</b> for bold, and start a line with <b>-</b> for a bullet.</li>
+  <li>Optional: an image, a <b>Link</b> (shown as a QR code students can scan), <b>Urgent</b> (shown first, in red).</li>
+  <li>Set <b>Show from</b> / <b>Show until</b> so it appears and disappears by itself. Empty means from now, and forever.</li>
+  <li><b>Preview</b> shows how it will look. Then <b>Save</b>.</li>
+</ol>
+</section>
+
+<section>
+<h2>Poster, PDF or video</h2>
+<p><b>Notices &amp; media</b> → <b>+ Poster / PDF / Video</b>, choose the file, set the dates, <b>Save</b>.</p>
+<ul>
+  <li><b>Photos and posters:</b> JPG, PNG, WEBP or GIF, up to 20 MB. Big phone photos are made smaller automatically.</li>
+  <li><b>PDF:</b> up to 20 MB; each page (first 10) becomes its own slide. Landscape pages fill the screen best.</li>
+  <li><b>Video:</b> MP4, up to 200 MB, 1080p or smaller, H.264. It plays without sound. The panel refuses videos the screen
+    cannot play and says what to do. On an iPhone choose <i>Settings → Camera → Formats → Most Compatible</i> before recording;
+    otherwise convert with the free HandBrake app, preset <i>Fast 1080p30</i>.</li>
+</ul>
+</section>
+
+<section>
+<h2>Events, academic calendar, countdowns, ticker</h2>
+<ul>
+  <li><b>Events</b> → <b>+ Event</b>: shown in “Upcoming events” until the event is over.</li>
+  <li><b>Academic calendar</b> → <b>+ Calendar entry</b>: exams, holidays, registration, with a start and end date.</li>
+  <li>Many at once: <b>Import from Excel / CSV</b>. Download the template from that window, fill it in, then import it.
+    The panel checks every row before anything is added.</li>
+  <li><b>+ Countdown</b> (in Notices &amp; media): “12 days to go” until a date.</li>
+  <li><b>Ticker</b> → <b>+ Ticker message</b>: one short line scrolling along the bottom.</li>
+  <li>The order of slides: <b>↑</b> / <b>↓</b>. Urgent items always come first.</li>
+</ul>
+</section>
+
+<section>
+<h2>Emergency alert (admins)</h2>
+<p><b>Emergency alert</b> → type the message → <b>Show alert now</b>. It covers <b>every screen</b> in red until you press
+  <b>Clear alert</b>. It also keeps screens on during night sleep hours. Don't forget to clear it afterwards.</p>
+</section>
+
+<section>
+<h2>Approval</h2>
+<p>If an admin turned approval on, a new item from an editor shows <b>Waiting for approval</b> until an admin presses
+  <b>Approve</b>. While approval is on, editors cannot change or delete an item that is already showing: add a new one and
+  ask an admin to remove the old one.</p>
+</section>
+
+<section>
+<h2>Messages at the top of the panel</h2>
+<div class="cols">
+  <p><b>“The board's clock is … behind”</b><br>The Pi lost its time after a power cut. An admin presses
+    <b>Set the board's clock to this computer's time</b> (only when the computer's own clock is right).</p>
+  <p><b>“… has nothing to show”</b><br>Every notice for that screen has ended. Add one, or extend a <b>Show until</b> date.</p>
+  <p><b>“Screen … stopped checking in”</b><br>That screen's Pi is off or off the network: check its power and network cable.</p>
+  <p><b>Backup messages</b> (admins)<br>Keep the USB stick plugged into the Pi, and switch the backup laptop on now and then.
+    <b>Settings → Backup</b> shows the newest copy.</p>
+</div>
+</section>
+
+<section>
+<h2>If something looks wrong</h2>
+<ul>
+  <li><b>Screen black:</b> check the TV is on and on the right input. During the night sleep hours (<b>Settings</b>) it is dark on purpose.</li>
+  <li><b>Power cut:</b> nothing to do. The board starts again by itself and shows the same content (give it 2 minutes).</li>
+  <li><b>An item doesn't show:</b> check its status in the list: <i>Scheduled</i> (starts later), <i>Expired</i>, or <i>Waiting for approval</i>.</li>
+  <li><b>Still stuck:</b> pull the Pi's power plug, wait 10 seconds, plug it back in. This is safe.</li>
+</ul>
+</section>
+</body>
+</html>

@@ -17,6 +17,8 @@
     <label>User name <input type="text" id="auth-user" autocomplete="username" required autocapitalize="off" spellcheck="false"></label>
     <label>Password <input type="password" id="auth-pw" autocomplete="current-password" required minlength="8"></label>
     <label id="auth-pw2-row" hidden>Repeat password <input type="password" id="auth-pw2" autocomplete="new-password"></label>
+    <label id="auth-code-row" hidden>Setup code <input type="text" id="auth-code" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <span class="muted">Shown at the end of setup-pi.sh. On the Pi: <code>cat /data/notice-board/data/setup-code</code></span></label>
     <button class="primary" id="auth-btn">Log in</button>
     <p id="auth-err" class="error"></p>
   </form>
@@ -37,11 +39,13 @@
     <div class="nav-foot">
       <span class="pending-note" id="nav-pending-wrap"><span id="nav-pending"></span></span>
       <a href="/display" target="_blank">Open display ↗</a>
+      <a href="/admin/guide.html" target="_blank">Staff guide (printable) ↗</a>
       <span class="who" id="who"></span>
       <button id="logout" class="link">Log out</button>
     </div>
   </nav>
   <main>
+    <div id="alerts"></div>
     <div id="recovery" class="banner" hidden>
       <p id="recovery-text" dir="auto"></p>
       <button id="recovery-ok">OK, I've checked</button>

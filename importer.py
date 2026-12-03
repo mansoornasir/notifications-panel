@@ -8,6 +8,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 
+MAX_COLS = 50
 MAX_ROWS = 500
 MAX_SHEET_BYTES = 5 * 1024 * 1024
 MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
@@ -48,22 +49,25 @@ def read_table(data, filename):
 
 
 def _read_xlsx(data):
+    def read(name):  # every part, not just the sheet: a small zip can unpack to gigabytes
+        if z.getinfo(name).file_size > MAX_SHEET_BYTES:
+            raise ValueError("This spreadsheet is too large.")
+        return z.read(name)
+
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
-        wb = ET.fromstring(z.read("xl/workbook.xml"))
+        wb = ET.fromstring(read("xl/workbook.xml"))
         pr = wb.find(MAIN + "workbookPr")
         date1904 = pr is not None and pr.get("date1904") in ("1", "true")
         rid = wb.find(f"{MAIN}sheets/{MAIN}sheet").get(REL + "id")
-        rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        rels = ET.fromstring(read("xl/_rels/workbook.xml.rels"))
         target = next(r.get("Target") for r in rels.iter(PKG + "Relationship") if r.get("Id") == rid)
         path = target.lstrip("/") if target.startswith("/") else "xl/" + target
-        if z.getinfo(path).file_size > MAX_SHEET_BYTES:
-            raise ValueError("This spreadsheet is too large.")
         shared = []
         if "xl/sharedStrings.xml" in z.namelist():
-            for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(MAIN + "si"):
+            for si in ET.fromstring(read("xl/sharedStrings.xml")).iter(MAIN + "si"):
                 shared.append(_si_text(si))
-        sheet = ET.fromstring(z.read(path))
+        sheet = ET.fromstring(read(path))
     except (zipfile.BadZipFile, KeyError, StopIteration, AttributeError, ET.ParseError):
         raise ValueError("Could not read this Excel file. Save it as .xlsx and try again.")
 
@@ -74,6 +78,8 @@ def _read_xlsx(data):
             col = _col_index(c.get("r") or "")
             if col is None:
                 col = max(cells, default=-1) + 1
+            if col >= MAX_COLS:  # the templates have a few columns; "ZZZZZZ1" must not make a huge row
+                continue
             t, v = c.get("t"), c.find(MAIN + "v")
             if t == "s" and v is not None:
                 val = shared[int(v.text)]

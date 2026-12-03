@@ -61,10 +61,12 @@ if shutil.disk_usage(sys.argv[2]).free < need:
 z.extractall(sys.argv[2])
 EOF
 
+FROM_ZIP=""
 if [ $# -gt 0 ]; then
   ARGS=("$@")
 elif [ -f "$W/conf/setup-args" ]; then
   mapfile -t ARGS < "$W/conf/setup-args"
+  FROM_ZIP=1
 else
   ARGS=()
 fi
@@ -93,8 +95,9 @@ sync
 echo "== Setting up the Pi: setup-pi.sh ${ARGS[*]}"
 bash "$NB/app/deploy/setup-pi.sh" "${ARGS[@]}"
 
-if [ -z "$SCREEN_ONLY" ]; then
-  # Saved settings files win over freshly written ones, in case they were edited by hand.
+if [ -z "$SCREEN_ONLY" ] && [ -n "$FROM_ZIP" ]; then
+  # Saved settings files win over freshly written ones, in case they were edited by hand. Not when options
+  # were given here: those are newer (e.g. a new --admin-allow) and must not be silently replaced.
   for f in screen.conf server.conf; do [ ! -f "$W/conf/$f" ] || cp "$W/conf/$f" "$NB/$f"; done
   if systemctl is-enabled --quiet notice-board 2>/dev/null; then sudo systemctl restart notice-board; fi
 fi

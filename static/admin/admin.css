@@ -53,6 +53,12 @@ nav a.on { background: var(--accent); color: #fff; }
 main { flex: 1; padding: 28px 32px; max-width: 1000px; }
 .banner { display: flex; gap: 16px; align-items: center; background: #fff4e5; border: 1px solid #f0b46a; border-radius: 12px; padding: 14px 18px; margin-bottom: 18px; }
 .banner[hidden] { display: none; }
+#alerts { display: grid; gap: 8px; margin-bottom: 18px; }
+#alerts:empty { display: none; }
+.alert { display: flex; gap: 12px; align-items: center; justify-content: space-between; border-radius: 10px; padding: 10px 14px; }
+.alert.warn { background: #fff4e5; border: 1px solid #f0b46a; }
+.alert.info { background: #eef4ff; border: 1px solid #c4d6f5; }
+.alert button { flex: none; }
 .banner p { margin: 0; flex: 1; }
 .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 12px; }
 .head h1 { margin: 0; font-size: 24px; }

@@ -10,6 +10,7 @@ import shutil
 import socket
 import sqlite3
 import ssl
+import struct
 import subprocess
 import sys
 import threading
@@ -42,6 +43,7 @@ KINDS = {"notice", "media", "countdown", "event", "calendar", "ticker"}
 CATEGORIES = {"", "exam", "holiday", "registration", "event", "other"}
 STATIC_ROOTS = {"display", "admin", "fonts"}
 SEEN = {}  # (screen IP, screen name) -> last time it fetched /api/display (memory only)
+SEEN_SINCE = {}  # same key -> first time seen
 SCREEN_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,29}$")
 USERNAME = re.compile(r"^[A-Za-z0-9._-]{2,30}$")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -92,6 +94,71 @@ def magic_ok(kind, ext, head):
     if ext == ".webm":
         return head.startswith(b"\x1a\x45\xdf\xa3")
     return False
+
+
+def mp4_video(path):
+    """(codec, width, height) of the first video track of an MP4, or None if it can't be found."""
+    with open(path, "rb") as f:
+        def boxes(start, end):
+            pos = start
+            for _ in range(10000):  # a crafted file must not keep us busy
+                if pos + 8 > end:
+                    return
+                f.seek(pos)
+                size, typ = struct.unpack(">I4s", f.read(8))
+                hdr = 8
+                if size == 1:
+                    size, hdr = struct.unpack(">Q", f.read(8))[0], 16
+                elif size == 0:
+                    size = end - pos
+                if size < hdr or pos + size > end:
+                    return
+                yield typ, pos + hdr, pos + size
+                pos += size
+
+        def child(span, *path):
+            for typ in path:
+                span = next(((s, e) for t, s, e in boxes(*span) if t == typ), None) if span else None
+            return span
+
+        moov = child((0, os.fstat(f.fileno()).st_size), b"moov")
+        for typ, s, e in boxes(*moov) if moov else ():
+            hdlr = child((s, e), b"mdia", b"hdlr")
+            stsd = child((s, e), b"mdia", b"minf", b"stbl", b"stsd")
+            if not hdlr or not stsd:
+                continue
+            f.seek(hdlr[0] + 8)  # version+flags, pre_defined, then the handler type
+            if typ != b"trak" or f.read(4) != b"vide":
+                continue
+            f.seek(stsd[0] + 8)  # version+flags, entry count, then the first sample entry
+            entry = f.read(36)
+            if len(entry) < 36:
+                return None
+            w, h = struct.unpack(">HH", entry[32:36])  # after size, codec, 6 reserved, index, 16 predefined
+            return entry[4:8].decode("latin-1"), w, h
+    return None
+
+
+# Chromium on the Pi plays these; HEVC (iPhone "High Efficiency") and old MPEG-4 Part 2 it cannot.
+PLAYABLE = {"avc1": "H.264", "avc3": "H.264", "vp09": "VP9", "vp08": "VP8", "av01": "AV1"}
+
+
+def check_video(path):
+    """Refuse an MP4 the screen can't play smoothly, with what to do instead."""
+    try:
+        info = mp4_video(path)
+    except (OSError, struct.error):
+        info = None
+    if not info:
+        return  # unusual layout: let it through rather than refuse a file that may play
+    codec, w, h = info
+    fix = "Export or convert it as MP4 (H.264) at 1080p, e.g. HandBrake's \"Fast 1080p30\" preset."
+    if codec not in PLAYABLE:
+        name = {"hvc1": "HEVC/H.265", "hev1": "HEVC/H.265", "mp4v": "MPEG-4 Part 2", "encv": "encrypted"}.get(codec, codec)
+        raise ApiError(415, f"This video is {name}, which the screen cannot play. {fix}"
+                            + (" On an iPhone: Settings > Camera > Formats > Most Compatible." if name.startswith("HEVC") else ""))
+    if w * h > 1920 * 1088:  # 1088: H.264 stores 1080p as 1088 lines
+        raise ApiError(415, f"This video is {w}x{h}; the Pi plays at most 1920x1080 smoothly. {fix}")
 
 
 def hash_password(pw, salt=None):
@@ -303,10 +370,23 @@ def restore_files(z, tok, dbtmp):
             try:
                 c.execute("SELECT id, kind, media FROM items LIMIT 1")
                 c.execute("SELECT key FROM settings LIMIT 1")
+                # The board never makes triggers or views: in a crafted file they could re-create an
+                # account after every change. Bad media lists would crash the display and the start-up sweep.
+                if c.execute("SELECT 1 FROM sqlite_master WHERE type IN ('trigger', 'view')").fetchone():
+                    raise ApiError(400, "This backup's database was not made by a notice board.")
+                for row in c.execute("SELECT media, screens FROM items"):
+                    for v in map(json.loads, row):
+                        if not isinstance(v, list) or not all(isinstance(n, str) for n in v):
+                            raise ValueError
+                # No account would leave the board open to whoever reaches the control panel first.
+                accounts = c.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() and \
+                    c.execute("SELECT 1 FROM users WHERE role = 'admin' LIMIT 1").fetchone()  # editors alone: no way back in
+                if not accounts and not c.execute("SELECT 1 FROM settings WHERE key = 'password_hash'").fetchone():
+                    raise ApiError(400, "This backup has no admin account.")
                 ok = True
             finally:
                 c.close()
-    except (zipfile.BadZipFile, sqlite3.DatabaseError):
+    except (zipfile.BadZipFile, sqlite3.DatabaseError, ValueError, TypeError):  # ValueError: bad JSON
         pass
     if not ok:
         raise ApiError(400, "The database in this backup is damaged.")
@@ -343,6 +423,86 @@ def screen_awake(con):
     now = time.strftime("%H:%M")
     asleep = start <= now < end if start < end else (now >= start or now < end)
     return not asleep
+
+
+def minute(s, end=False):
+    """A stored date or date-time as 'YYYY-MM-DDTHH:MM', to compare as text. A date alone covers its whole day."""
+    s = s.replace(" ", "T")
+    return (s + ("T23:59" if end else "T00:00") if len(s) == 10 else s)[:16]
+
+
+def is_live(item, now):
+    """Inside its 'show from' / 'show until' dates (the display applies the same rule, display.js isLive)."""
+    return ((not item["starts_at"] or minute(item["starts_at"]) <= now)
+            and (not item["ends_at"] or minute(item["ends_at"], True) >= now))
+
+
+def panel_warnings(con, admin):
+    """Things staff should know without walking to the screen: [level, text] pairs for the panel's top.
+    Level "warn" needs action; "info" is a reminder. The clock check is in admin.js (needs the browser's time)."""
+    out = []
+    t = time.time()
+    now = time.strftime("%Y-%m-%dT%H:%M")
+    soon = time.strftime("%Y-%m-%dT%H:%M", time.localtime(t + 2 * 86400))
+    live = [i for i in db.list_items(con) if i["status"] == "published" and is_live(i, now)]
+
+    s = db.get_settings(con)
+    rotation = [i for i in live if i["kind"] in ("notice", "media")
+                or (i["kind"] == "countdown" and i["event_date"] and minute(i["event_date"], True) >= now)]
+    names = [n for n in s.get("screen_names", "").split(",") if n]
+    # The unnamed screen only counts if there is one: with every Pi named, it would warn for ever.
+    if not names or any(n == "" for _, n in SEEN.copy()):
+        names.insert(0, "")
+    for name in names:
+        if not any(not i["screens"] or name in i["screens"] for i in rotation):
+            who = f"The '{name}' screen" if name else "The main screen"
+            out.append(["warn", f"{who} has nothing to show in its rotation (no live notice, poster or countdown)."])
+
+    # Per screen name: quiet when any address with that name checked in lately (a Pi back on a new DHCP
+    # address). Only the names set in Settings (and the unnamed main screen): made-up ?screen= names never warn.
+    groups = {}
+    for (ip, name), last in SEEN.copy().items():
+        if name in names or name == "":
+            groups.setdefault(name, []).append((last, ip))
+    for name, seen in groups.items():
+        # Only screens that ran for an hour: someone briefly opening /display in a browser is not a screen.
+        ran = [(last, ip) for last, ip in seen if last - SEEN_SINCE.get((ip, name), last) > 3600]
+        if ran and t - max(seen)[0] > 600:
+            last, ip = max(ran)
+            out.append(["warn", f"Screen {name or '(main)'} at {ip} stopped checking in {int((t - last) // 60)} minutes ago:"
+                                " its Pi may be off or off the network. This goes away when it is back."])
+
+    if shutil.disk_usage(config.DATA_DIR).free < 4 * config.MIN_FREE_BYTES:
+        out.append(["warn", "Storage is almost full: delete old posters and videos (uploads stop below 500 MB free)."])
+
+    if admin:
+        laptop_on = bool(s.get("laptop_key_hash"))
+        if USB_STATUS["error"]:
+            out.append(["warn", "USB backup failed: " + USB_STATUS["error"]])
+        if not USB_STATUS["folder"] and not laptop_on:
+            out.append(["warn", "All data is only on this Pi's SD card. Set up a USB or laptop backup (Settings > Backup)."])
+        last = s.get("laptop_last", "")[:10] or s.get("laptop_since", "")  # never ran: count from the set-up day
+        if laptop_on and last and last < time.strftime("%Y-%m-%d", time.localtime(t - 3 * 86400)):
+            out.append(["warn", f"The laptop backup has not taken a copy since {last}. Is the laptop switched on and on"
+                                " the campus network? Its backup-log.txt says why."])
+
+    ending = [i for i in live if i["ends_at"] and minute(i["ends_at"], True) <= soon]
+    if ending:
+        names = ", ".join((i["title"] or (i["body"] or "")[:40] or i["kind"]) for i in ending[:3])
+        more = f" and {len(ending) - 3} more" if len(ending) > 3 else ""
+        out.append(["info", f"Stop showing within 2 days: {names}{more}."])
+    return out
+
+
+def set_clock(epoch):
+    """Set the Pi's time (control panel button, for a Pi without network time). Needs the helper that
+    deploy/setup-pi.sh installs and allows through sudo."""
+    if not os.path.exists(config.SET_CLOCK):
+        raise ApiError(501, "Setting the clock only works on the Pi, after deploy/setup-pi.sh")
+    try:
+        subprocess.run(["sudo", "-n", config.SET_CLOCK, str(epoch)], check=True, timeout=20, capture_output=True)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+        raise ApiError(500, f"Could not set the clock: {getattr(e, 'stderr', b'') or e}")
 
 
 def describe(item):
@@ -383,6 +543,8 @@ def store_upload(rfile, length, filename):
         with open(tmp, "rb") as f:
             if not magic_ok(kind, ext, f.read(16)):
                 raise ApiError(415, "File content does not match its type")
+        if ext == ".mp4":
+            check_video(tmp)
 
         if kind == "pdf":
             prefix = config.TMP_DIR / (tok + "-p")
@@ -420,11 +582,15 @@ FAILS = {}  # ("ip", address) or ("user", name) -> [failure times]
 FAILS_LOCK = threading.Lock()
 
 
-def login_reserve(ip, username):
+def login_reserve(ip, username, known=False):
     """Count this attempt as a failure *before* the password check, so parallel guesses can't all slip
-    under the limit. Returns (keys, 0) to go ahead, or (None, seconds_to_wait) if locked."""
+    under the limit. Returns (keys, 0) to go ahead, or (None, seconds_to_wait) if locked.
+    known: this address logged in as this user before. The per-user limit (against guessing from many
+    devices) does not apply to it, so students failing on purpose can't lock staff out of their own PCs."""
     now = time.time()
-    limits = {("ip", ip): config.LOGIN_MAX_FAILS, ("user", username.lower()): config.LOGIN_USER_MAX_FAILS}
+    limits = {("ip", ip): config.LOGIN_MAX_FAILS}
+    if not known:
+        limits[("user", username.lower())] = config.LOGIN_USER_MAX_FAILS
     with FAILS_LOCK:
         for k in list(FAILS):
             FAILS[k] = [t for t in FAILS[k] if now - t < config.LOGIN_WINDOW_S]
@@ -459,6 +625,29 @@ def parse_allow(text):
 
 
 ADMIN_NETS = parse_allow(config.ADMIN_ALLOW)
+
+
+def on_pi(addr):
+    ip = ipaddress.ip_address(addr)
+    return (ip.ipv4_mapped or ip).is_loopback if ip.version == 6 else ip.is_loopback
+
+
+def setup_code(con):
+    """While no account exists, creating the first admin from another computer needs this code, which only
+    someone with access to the Pi can read (setup-pi.sh prints it). Otherwise a student on the same Wi-Fi
+    could claim a new or emptied board before staff do. Returns "" once an account exists."""
+    path = config.DATA_DIR / "setup-code"
+    if con.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+        path.unlink(missing_ok=True)
+        return ""
+    code = path.read_text().strip() if path.exists() else ""
+    if not re.fullmatch(r"[0-9a-f]{10}", code):  # a power cut can leave the file empty: "" would mean no code
+        code = secrets.token_hex(5)
+        tmp = config.TMP_DIR / ("setup-code-" + secrets.token_hex(4))
+        tmp.write_text(code)
+        db.fsync_file(tmp)
+        os.replace(tmp, path)
+    return code
 TLS_ON = False  # set by main() once the HTTPS listener is running
 
 
@@ -531,9 +720,13 @@ def usb_backup(folder, keep=None):
         finally:
             tmp.unlink(missing_ok=True)
     name = f"notice-board-backup-{time.strftime('%Y-%m-%d')}.zip"
-    if (folder / name).exists():
+    zips = sorted(folder.glob("notice-board-backup-*.zip"))
+    # Dated after today: made while the clock was set ahead by mistake (since fixed). recover.sh takes the
+    # newest name and pruning keeps the newest names, so replace them with a copy dated today.
+    ahead = [p for p in zips if p.name > name]
+    if (folder / name).exists() and not ahead:
         return None
-    for p in sorted(folder.glob("notice-board-backup-*.zip"))[:-(keep - 1) or None]:
+    for p in [p for p in zips if p.name < name][:-(keep - 1) or None]:
         p.unlink()  # make room first: keep-1 old copies plus the new one
     need = config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
     if shutil.disk_usage(folder).free < need:
@@ -547,6 +740,8 @@ def usb_backup(folder, keep=None):
         os.replace(tmp, folder / name)
     finally:
         tmp.unlink(missing_ok=True)
+    for p in ahead:  # only now that today's copy is safe
+        p.unlink()
     try:
         db.fsync_dir(folder)
     except OSError:
@@ -738,7 +933,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_json(self):
         length = int(self.headers.get("Content-Length") or 0)
-        if length > 1 << 20:
+        if not 0 <= length <= 1 << 20:  # -1 would read until the client stops sending
             raise ApiError(413, "Request too large")
         try:
             data = json.loads(self.rfile.read(length) or b"{}")
@@ -777,17 +972,32 @@ class Handler(BaseHTTPRequestHandler):
             screen = (self.query.get("screen") or [""])[0]
             if screen and not SCREEN_NAME.match(screen):
                 raise ApiError(400, "Bad screen name")
-            if not self.query.get("preview"):  # the control panel's preview is not a screen
-                SEEN[(self.client_address[0], screen)] = time.time()
             s = db.get_settings(self.db)
+            if not self.query.get("preview"):  # the control panel's preview is not a screen
+                key, t = (self.client_address[0], screen), time.time()
+                if key not in SEEN and len(SEEN) >= 200:  # requests with made-up names must not fill memory
+                    for k in [k for k, last in SEEN.copy().items() if t - last > 3600]:
+                        SEEN.pop(k, None)
+                        SEEN_SINCE.pop(k, None)
+                # Screens named in Settings (and the unnamed one) get 200 more places than made-up names.
+                known = screen in s.get("screen_names", "").split(",") + [""]
+                if key in SEEN or len(SEEN) < (400 if known else 200):
+                    SEEN[key] = t
+                    SEEN_SINCE.setdefault(key, t)
             s = {k: s.get(k, "") for k in db.PUBLIC_SETTINGS}
             have = {p.name for p in config.MEDIA_DIR.iterdir()}
             if s["logo"] not in have:
                 s["logo"] = ""
             items = []
+            # Scheduled and expired items stay private (unless the clock is doubtful: then the display shows
+            # everything rather than nothing). The screen picks up an item within 30 s of its start time.
+            now = time.strftime("%Y-%m-%dT%H:%M") if clock_ok(self.db) else None
             for it in db.list_items(self.db):
                 if it["status"] != "published" or (it["screens"] and screen not in it["screens"]):
                     continue
+                if now and not is_live(it, now):
+                    continue
+                del it["created_by"]  # staff user names are not for the public
                 it["media"] = [m for m in it["media"] if m in have]  # a restored backup may miss files
                 if it["kind"] != "media" or it["media"]:
                     items.append(it)
@@ -809,7 +1019,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("GET", "health"):
             self.db.execute("SELECT 1").fetchone()
-            return self.send_json({"ok": True})
+            return self.send_json({"ok": True, "now": time.time()})  # screens follow this clock (display.js)
 
         if route == ("GET", "screen"):  # polled by deploy/kiosk.sh to switch the HDMI output
             return self.send_json({"on": screen_awake(self.db)})
@@ -830,7 +1040,9 @@ class Handler(BaseHTTPRequestHandler):
         if route == ("GET", "me"):
             user = self.current_user()
             needs_setup = not self.db.execute("SELECT 1 FROM users LIMIT 1").fetchone()
-            return self.send_json({"authed": bool(user), "needs_setup": needs_setup, "user": user})
+            return self.send_json({"authed": bool(user), "needs_setup": needs_setup, "user": user,
+                                   "needs_code": needs_setup and not on_pi(self.client_address[0])
+                                   and bool(setup_code(self.db))})  # also makes sure the code file exists
 
         if route == ("POST", "setup"):
             data = self.read_json()
@@ -840,6 +1052,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "User name: 2-30 letters, digits, dots, dashes or underscores")
             if len(pw) < 8:
                 raise ApiError(400, "Password must be at least 8 characters")
+            code = setup_code(self.db)
+            if code and not on_pi(self.client_address[0]) and not hmac.compare_digest(
+                    str(data.get("code") or "").strip().lower().encode(), code.encode()):
+                time.sleep(1)  # slow down guessing
+                raise ApiError(403, "Wrong setup code. On the Pi: cat /data/notice-board/data/setup-code")
             self.db.execute("BEGIN IMMEDIATE")
             if self.db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
                 self.db.execute("ROLLBACK")
@@ -848,12 +1065,16 @@ class Handler(BaseHTTPRequestHandler):
                                   (username, hash_password(pw))).lastrowid
             db.log(self.db, username, "set up the board")
             self.db.execute("COMMIT")
+            setup_code(self.db)  # removes the code file
             return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie(uid)])
 
         if route == ("POST", "login"):
             data = self.read_json()
             username = (data.get("username") or "admin").strip()
-            keys, wait = login_reserve(self.client_address[0], username)
+            known = self.db.execute(
+                "SELECT 1 FROM activity WHERE username = ? COLLATE NOCASE AND action = 'logged in' AND detail = ?"
+                " AND at > datetime('now', '-60 days') LIMIT 1", (username, self.client_address[0])).fetchone()
+            keys, wait = login_reserve(self.client_address[0], username, bool(known))
             if not keys:
                 raise ApiError(429, f"Too many failed logins. Try again in {int(wait // 60) + 1} minutes.")
             user = db.get_user(self.db, username=username)
@@ -932,6 +1153,10 @@ class Handler(BaseHTTPRequestHandler):
             if method == "POST" and m[2] == "/move":
                 db.move_item(self.db, item_id, -1 if self.read_json().get("dir") == "up" else 1)
                 return self.send_json({"ok": True})
+            if method in ("PUT", "DELETE") and not m[2] and old["status"] == "published" and self.needs_approval():
+                # Otherwise an editor could take down (or, with its files, destroy) approved content unreviewed.
+                raise ApiError(403, "While approval is on, only an admin can change or delete a published item."
+                                    " Add a new one instead; an admin approves it and removes the old one.")
             if method == "POST" and m[2] == "/approve":
                 self.require_admin()
                 db.set_status(self.db, item_id, "published")
@@ -971,7 +1196,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "laptop_backup": {"on": bool(s.get("laptop_key_hash")), "last": s.get("laptop_last", "")}
                                    if me["role"] == "admin" else None,
                                    "https_error": TLS_ERROR if me["role"] == "admin" else "",
-                                   "http_port": config.PORT})
+                                   "http_port": config.PORT, "now": time.time(),
+                                   "warnings": panel_warnings(self.db, me["role"] == "admin")})
 
         if route == ("GET", "import-template"):
             kind = (self.query.get("kind") or ["calendar"])[0]
@@ -996,11 +1222,25 @@ class Handler(BaseHTTPRequestHandler):
         if route == ("GET", "backup"):
             return self.send_backup()
 
+        if route == ("POST", "clock"):
+            ms = self.read_json().get("now")
+            # 2025-01-01 .. 2100: the staff computer's clock must at least be plausible itself
+            if not isinstance(ms, (int, float)) or not 1735689600000 <= ms < 4102444800000:
+                raise ApiError(400, "This computer's clock looks wrong too")
+            before = time.strftime("%Y-%m-%d %H:%M")
+            set_clock(int(ms / 1000))
+            # Undoing a clock that was set ahead by mistake: content "made in the future" would keep clock_ok
+            # (and with it dates, sleep hours and backups) off until that day. The admin's setting wins.
+            self.db.execute("UPDATE items SET created_at = ? WHERE created_at > ?",
+                            (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),) * 2)
+            self.log("set the board's clock", f"{before} -> {time.strftime('%Y-%m-%d %H:%M')}")
+            return self.send_json({"ok": True})
+
         if route == ("POST", "laptop-backup"):
             return self.send_json({"script": self.laptop_script()})
 
         if route == ("DELETE", "laptop-backup"):
-            db.set_settings(self.db, {"laptop_key_hash": "", "laptop_last": ""})
+            db.set_settings(self.db, {"laptop_key_hash": "", "laptop_last": "", "laptop_since": ""})
             self.log("turned off laptop backup")
             return self.send_json({"ok": True})
 
@@ -1097,7 +1337,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             board = f"http://{host}:{config.PORT}"
         key = secrets.token_urlsafe(32)
-        db.set_settings(self.db, {"laptop_key_hash": token_hash(key), "laptop_last": ""})
+        db.set_settings(self.db, {"laptop_key_hash": token_hash(key), "laptop_last": "",
+                                  "laptop_since": time.strftime("%Y-%m-%d")})
         self.log("set up laptop backup", board)
         text = (config.APP_DIR / "deploy" / "laptop-backup.ps1").read_text(encoding="ascii")
         return text.replace("__BOARD__", board).replace("__KEY__", key).replace("__PIN__", pin)
@@ -1231,6 +1472,13 @@ def main():
     print(f"Database: {state}. Cleaned {removed} leftover file(s).", flush=True)
     if message:
         print(message, flush=True)
+    con = db.connect()
+    try:
+        code = setup_code(con)
+    finally:
+        con.close()
+    if code:
+        print(f"No admin account yet. Setup code for the control panel: {code}", flush=True)
     threading.Thread(target=backup_loop, daemon=True).start()
     httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     httpd.daemon_threads = True

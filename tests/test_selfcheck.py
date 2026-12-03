@@ -1,4 +1,5 @@
 """Self-check: run with  python -m unittest discover -s tests  (uses a temp data dir, port chosen by OS)."""
+import http.client
 import http.cookiejar
 import io
 import json
@@ -6,6 +7,7 @@ import os
 import re
 import shutil
 import sqlite3
+import struct
 import sys
 import tempfile
 import threading
@@ -413,6 +415,10 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(self.req("POST", f"/api/items/{item_id}/approve", opener=ed)[0], 403)
         self.assertEqual(self.req("POST", f"/api/items/{item_id}/approve", opener=admin)[0], 200)
         self.assertIn("Editor notice", shown())
+        # Approved content: the editor can no longer change or delete it (an admin can).
+        self.assertEqual(self.req("PUT", f"/api/items/{item_id}", {"kind": "notice", "title": "Changed"}, opener=ed)[0], 403)
+        self.assertEqual(self.req("DELETE", f"/api/items/{item_id}", opener=ed)[0], 403)
+        self.assertIn("Editor notice", shown())
         self.req("PUT", "/api/settings", {"require_approval": "0"}, opener=admin)
 
         acts = json.loads(self.req("GET", "/api/activity", opener=admin)[1])["activity"]
@@ -547,6 +553,11 @@ class SelfCheck(unittest.TestCase):
         with zipfile.ZipFile(usb / name) as z:
             self.assertIn("app.db", z.namelist())
         self.assertIsNone(server.usb_backup(usb))
+        # A copy dated ahead (clock was set ahead by mistake, then fixed) is replaced by one dated today.
+        (usb / "notice-board-backup-2099-01-01.zip").write_bytes(b"ahead")
+        self.assertEqual(server.usb_backup(usb), name)
+        self.assertFalse((usb / "notice-board-backup-2099-01-01.zip").exists())
+        self.assertEqual(len(list(usb.glob("*.zip"))), 3)
         self.assertIsNone(server.find_usb_folder(Path(TMP)))  # same drive as the data: never used
 
         # HTTPS: needs openssl to make a test certificate.
@@ -665,6 +676,224 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(self.req("DELETE", "/api/laptop-backup")[0], 200)
         self.assertEqual(get(key2)[0], 401)
         self.assertFalse(json.loads(self.req("GET", "/api/settings")[1])["laptop_backup"]["on"])
+
+    def test_16_panel_warnings_and_clock(self):
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        today = time.strftime("%Y-%m-%d")
+        tomorrow = time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400))
+        item = lambda **kw: {"kind": "notice", "title": "", "body": "", "starts_at": None, "ends_at": None,
+                             "event_date": None, "screens": [], "status": "published", **kw}
+        fake = [item(title="Fee deadline", ends_at=tomorrow, screens=["lab"]), item(title="Lab only", screens=["lab"]),
+                item(title="Old", ends_at="2020-01-01"), item(kind="countdown", title="Done", event_date="2020-05-01"),
+                item(title="Pending", status="pending")]
+        real_list, now = db.list_items, time.time()
+        con = db.connect()
+        try:
+            db.list_items = lambda c: fake
+            db.set_settings(con, {"screen_names": "lab,hall", "laptop_key_hash": "", "laptop_last": ""})
+            server.USB_STATUS.update(folder="", error="")
+            server.SEEN.update({("10.0.0.9", "lab"): now - 700, ("10.0.0.8", ""): now - 700})
+            server.SEEN_SINCE.update({("10.0.0.9", "lab"): now - 5000, ("10.0.0.8", ""): now - 700})
+            text = "\n".join(f"{lvl}: {t}" for lvl, t in server.panel_warnings(con, True))
+            self.assertIn("info: Stop showing within 2 days: Fee deadline.", text)
+            self.assertIn("'hall' screen has nothing", text)  # only the lab screen has items
+            self.assertIn("The main screen has nothing", text)
+            self.assertNotIn("'lab' screen", text)
+            self.assertIn("Screen lab at 10.0.0.9 stopped checking in 11 minutes ago", text)
+            self.assertNotIn("10.0.0.8", text)  # was only open for a moment: someone looked at /display
+            server.SEEN[("10.0.0.6", "made-up")], server.SEEN_SINCE[("10.0.0.6", "made-up")] = now - 700, now - 5000
+            self.assertNotIn("made-up", "\n".join(t for _, t in server.panel_warnings(con, True)))  # not in Settings
+            server.SEEN[("10.0.0.5", "lab")] = server.SEEN_SINCE[("10.0.0.5", "lab")] = now - 650  # a quick look
+            self.assertIn("Screen lab at 10.0.0.9 stopped", "\n".join(t for _, t in server.panel_warnings(con, True)))
+            server.SEEN[("10.0.0.7", "lab")] = now  # the lab Pi came back on a new address
+            self.assertNotIn("Screen lab", "\n".join(t for _, t in server.panel_warnings(con, True)))
+            for k in [k for k in server.SEEN if k[1] == ""]:  # every screen has a name: no unnamed main screen
+                server.SEEN.pop(k)
+            self.assertNotIn("main screen", "\n".join(t for _, t in server.panel_warnings(con, True)))
+            self.assertIn("only on this Pi's SD card", text)
+
+            db.set_settings(con, {"laptop_key_hash": "x", "laptop_last": "2020-01-01 10:00 from 10.0.0.5"})
+            text = "\n".join(t for _, t in server.panel_warnings(con, True))
+            self.assertIn("laptop backup has not taken a copy since 2020-01-01", text)
+            db.set_settings(con, {"laptop_last": "", "laptop_since": "2020-02-02"})  # set up, never ran
+            self.assertIn("since 2020-02-02", " ".join(t for _, t in server.panel_warnings(con, True)))
+            self.assertNotIn("SD card", text)
+            self.assertNotIn("laptop", "\n".join(t for _, t in server.panel_warnings(con, False)))  # editors: content only
+
+            fake[:] = [item(title="Everywhere", starts_at=today)]
+            self.assertNotIn("nothing to show", "\n".join(t for _, t in server.panel_warnings(con, False)))
+        finally:
+            db.list_items = real_list
+            db.set_settings(con, {"screen_names": "", "laptop_key_hash": "", "laptop_last": ""})
+            server.SEEN.clear()
+            server.SEEN_SINCE.clear()
+            con.close()
+
+        # The panel gets the warnings and the board's time (it compares that with the staff computer's clock).
+        st, body, _ = self.req("GET", "/api/settings")
+        s = json.loads(body)
+        self.assertIsInstance(s["warnings"], list)
+        self.assertAlmostEqual(s["now"], time.time(), delta=5)
+        self.assertAlmostEqual(json.loads(self.req("GET", "/api/health")[1])["now"], time.time(), delta=5)
+
+        # Setting the clock: plausible times only, then the root helper through sudo -n.
+        self.assertEqual(self.req("POST", "/api/clock", {"now": 1000})[0], 400)
+        self.assertEqual(self.req("POST", "/api/clock", {"now": "x"})[0], 400)
+        ms = int(time.time() * 1000)
+        con = db.connect()
+        con.execute("UPDATE items SET created_at = '2099-01-01 00:00:00' WHERE id = (SELECT MIN(id) FROM items)")
+        self.assertFalse(server.clock_ok(con))  # content "made" in 2099: the clock was set ahead by mistake
+        old_helper, old_run, calls = config.SET_CLOCK, server.subprocess.run, []
+        try:
+            config.SET_CLOCK = str(Path(TMP) / "no-such-helper")
+            self.assertEqual(self.req("POST", "/api/clock", {"now": ms})[0], 501)  # not on a Pi
+            config.SET_CLOCK = __file__
+            server.subprocess.run = lambda args, **kw: calls.append(args)
+            self.assertEqual(self.req("POST", "/api/clock", {"now": ms})[0], 200)
+        finally:
+            config.SET_CLOCK, server.subprocess.run = old_helper, old_run
+        self.assertEqual(calls, [["sudo", "-n", __file__, str(ms // 1000)]])
+        self.assertTrue(server.clock_ok(con))  # setting the clock brought that content back to now
+        con.close()
+        acts = json.loads(self.req("GET", "/api/activity")[1])["activity"]
+        self.assertIn("set the board's clock", [a["action"] for a in acts])
+
+    def test_17_video_check(self):
+        box = lambda typ, *kids: struct.pack(">I", 8 + sum(map(len, kids))) + typ + b"".join(kids)
+        def mp4(codec, w, h):
+            hdlr = lambda kind: box(b"hdlr", b"\0" * 8, kind, b"\0" * 13)
+            entry = box(codec, b"\0" * 24, struct.pack(">HH", w, h), b"\0" * 50)
+            video = box(b"trak", box(b"mdia", hdlr(b"vide"), box(b"minf", box(b"stbl", box(b"stsd", b"\0\0\0\0\0\0\0\1", entry)))))
+            audio = box(b"trak", box(b"mdia", hdlr(b"soun"), box(b"minf", box(b"stbl", box(b"stsd", b"\0" * 8, box(b"mp4a", b"\0" * 28))))))
+            mdat = struct.pack(">I4sQ", 1, b"mdat", 16 + 64) + b"\0" * 64  # 64-bit size, moov at the end
+            return box(b"ftyp", b"isom\0\0\0\0") + mdat + box(b"moov", audio, video)
+
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        up = lambda data: self.req("POST", "/api/upload?name=clip.mp4", raw=data)
+        st, body, _ = up(mp4(b"avc1", 1920, 1080))
+        self.assertEqual(st, 200, body)
+        self.assertEqual(up(mp4(b"avc1", 1080, 1920))[0], 200)  # portrait phone video
+        for data, words in ((mp4(b"hvc1", 1920, 1080), "HEVC"), (mp4(b"avc1", 3840, 2160), "3840x2160"),
+                            (mp4(b"mp4v", 640, 480), "MPEG-4 Part 2")):
+            st, body, _ = up(data)
+            self.assertEqual(st, 415)
+            self.assertIn(words, json.loads(body)["error"])
+        # A file whose layout we can't read still goes through (the old upload rule).
+        self.assertEqual(up(b"\0\0\0\x10ftypisom\0\0\0\0" + b"\xff" * 100)[0], 200)
+        self.assertEqual(list(config.TMP_DIR.iterdir()), [])
+
+    def test_18_review_fixes(self):
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        con = db.connect()
+
+        # First admin from another computer needs the code that only the Pi shows.
+        con.execute("CREATE TABLE users_keep AS SELECT * FROM users")
+        con.execute("DELETE FROM users")
+        real_on_pi = server.on_pi
+        try:
+            server.on_pi = lambda addr: False
+            (config.DATA_DIR / "setup-code").write_text("")  # emptied by a power cut: must not mean "no code"
+            anon = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            me = json.loads(self.req("GET", "/api/me", opener=anon)[1])
+            self.assertTrue(me["needs_setup"] and me["needs_code"])
+            code = (config.DATA_DIR / "setup-code").read_text().strip()
+            self.assertEqual(len(code), 10)
+            new = {"username": "first", "password": "first-pass-1"}
+            self.assertEqual(self.req("POST", "/api/setup", new, opener=anon)[0], 403)
+            self.assertEqual(self.req("POST", "/api/setup", {**new, "code": "0" * 10}, opener=anon)[0], 403)
+            self.assertEqual(self.req("POST", "/api/setup", {**new, "code": code.upper()}, opener=anon)[0], 200)
+            self.assertFalse((config.DATA_DIR / "setup-code").exists())
+        finally:
+            server.on_pi = real_on_pi
+            con.execute("DELETE FROM users")
+            con.execute("INSERT INTO users SELECT * FROM users_keep")
+            con.execute("DROP TABLE users_keep")
+        self.assertTrue(server.on_pi("127.0.0.1") and server.on_pi("::ffff:127.0.0.1") and not server.on_pi("10.0.0.1"))
+
+        # A negative Content-Length is refused instead of reading until the client stops.
+        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=5)
+        c.putrequest("POST", "/api/login")
+        c.putheader("Content-Length", "-1")
+        c.endheaders()
+        self.assertEqual(c.getresponse().status, 413)
+        c.close()
+
+        # Students failing on purpose from many devices lock the account for unknown addresses only.
+        server.FAILS.clear()
+        for i in range(config.LOGIN_USER_MAX_FAILS):
+            self.assertIsNotNone(server.login_reserve(f"10.9.9.{i}", "admin")[0])
+        self.assertIsNone(server.login_reserve("10.8.8.8", "admin")[0])
+        self.assertEqual(self.req("POST", "/api/login", {"password": "s3cret-pass"})[0], 200)  # 127.0.0.1 logged in before
+        server.FAILS.clear()
+
+        # The public display list has no scheduled or expired items and no staff names.
+        future = time.strftime("%Y-%m-%d", time.localtime(time.time() + 3 * 86400))
+        for title, extra in (("Later", {"starts_at": future}), ("Gone", {"ends_at": "2025-01-02"})):
+            self.assertEqual(self.req("POST", "/api/items", {"kind": "notice", "title": title, **extra})[0], 200)
+        shown = json.loads(self.req("GET", "/api/display")[1])["items"]
+        self.assertFalse({"Later", "Gone"} & {i["title"] for i in shown})
+        self.assertTrue(shown and all("created_by" not in i for i in shown))
+        self.assertIn("Later", [i["title"] for i in json.loads(self.req("GET", "/api/items")[1])["items"]])
+
+        # Made-up screen names can't grow the check-in list without end.
+        server.SEEN.clear()
+        for i in range(230):
+            self.req("GET", f"/api/display?screen=fake-{i}")
+        self.assertLessEqual(len(server.SEEN), 200)
+        db.set_settings(con, {"screen_names": "lab"})
+        self.req("GET", "/api/display?screen=lab")  # a real screen is still recorded while the list is full
+        self.assertIn("lab", [n for _, n in server.SEEN])
+        db.set_settings(con, {"screen_names": ""})
+        server.SEEN.clear()
+        server.SEEN_SINCE.clear()
+
+        # Restore refuses a database with triggers, broken media lists or no account.
+        good = self.req("GET", "/api/backup")[1]
+        def altered(sql):
+            path = Path(TMP) / "alter.db"
+            with zipfile.ZipFile(io.BytesIO(good)) as z:
+                path.write_bytes(z.read("app.db"))
+                others = [(i, z.read(i)) for i in z.infolist() if i.filename != "app.db"]
+            c2 = sqlite3.connect(path)
+            c2.executescript(sql)
+            c2.close()
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("app.db", path.read_bytes())
+                for i, data in others:
+                    z.writestr(i, data)
+            path.unlink()
+            return buf.getvalue()
+        for sql, words in (("CREATE TRIGGER t AFTER INSERT ON activity BEGIN SELECT 1; END;", "not made by"),
+                           ("UPDATE items SET media = 'oops';", "damaged"),
+                           ("UPDATE items SET screens = '5';", "damaged"),
+                           ("DELETE FROM users;", "no admin account"),
+                           ("UPDATE users SET role = 'editor';", "no admin account")):
+            st, body, _ = self.req("POST", "/api/restore", raw=altered(sql))
+            self.assertEqual(st, 400, sql)
+            self.assertIn(words, json.loads(body)["error"])
+        self.assertEqual(self.req("GET", "/api/me")[0], 200)  # nothing was restored: still logged in
+        con.close()
+
+        # Spreadsheets: every part has a size limit, and far-away column letters don't make giant rows.
+        import importer
+        def xlsx(workbook, sheet=b""):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("xl/workbook.xml", workbook)
+                z.writestr("xl/_rels/workbook.xml.rels",
+                           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                           '<Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>')
+                z.writestr("xl/worksheets/sheet1.xml", sheet)
+            return buf.getvalue()
+        ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' \
+             'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+        wb = f'<workbook {ns}><sheets><sheet name="a" r:id="r1"/></sheets></workbook>'
+        with self.assertRaisesRegex(ValueError, "too large"):
+            importer.read_table(xlsx(wb + " " * (6 << 20)), "big.xlsx")
+        sheet = (f'<worksheet {ns}><sheetData><row><c r="A1" t="inlineStr"><is><t>Title</t></is></c>'
+                 '<c r="ZZZZZZZZZZ1" t="inlineStr"><is><t>far</t></is></c></row></sheetData></worksheet>')
+        self.assertEqual(importer.read_table(xlsx(wb, sheet), "c.xlsx"), [["Title"]])
 
 
 if __name__ == "__main__":

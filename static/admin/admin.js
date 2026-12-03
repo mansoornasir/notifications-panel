@@ -182,16 +182,38 @@ function currentView() {
 }
 
 async function load() {
+  const t0 = Date.now();
   const [a, b] = await Promise.all([api("GET", "items"), api("GET", "settings")]);
   items = a.items;
   settings = b.settings;
   disk = b;
+  renderAlerts(b.warnings || [], b.now * 1000 - (t0 + Date.now()) / 2);
   $("recovery-text").textContent = b.recovery_note || "";
   $("recovery").hidden = !b.recovery_note;
   document.documentElement.style.setProperty("--accent", settings.accent || "#1f6feb");
   const pending = items.filter((i) => i.status === "pending").length;
   $("nav-pending").textContent = pending && isAdmin() ? String(pending) : "";
   render();
+}
+
+// Problems found by the server, plus the board's clock compared with this computer's.
+function renderAlerts(warnings, clockOffset) {
+  const rows = warnings.map(([level, text]) => h("div", { class: "alert " + level, dir: "auto" }, text));
+  if (Math.abs(clockOffset) > 5 * 60 * 1000) {
+    const m = Math.round(Math.abs(clockOffset) / 60000);
+    const by = m >= 2 * 24 * 60 ? Math.round(m / 1440) + " days" : m >= 120 ? Math.round(m / 60) + " hours" : m + " minutes";
+    rows.unshift(h("div", { class: "alert warn" },
+      h("span", null, `The board's clock is ${by} ${clockOffset < 0 ? "behind" : "ahead of"} this computer, so night sleep and start/end dates happen at the wrong time.` +
+        (isAdmin() ? "" : " Ask an admin to fix it from this panel.")),
+      isAdmin() ? h("button", { onclick: setClock }, "Set the board's clock to this computer's time") : null));
+  }
+  $("alerts").replaceChildren(...rows);
+}
+
+async function setClock() {
+  const t = new Intl.DateTimeFormat("en-GB", { dateStyle: "full", timeStyle: "short" }).format(new Date());
+  if (!confirm(`Set the board's clock to ${t}?\n\nOnly if this computer's time is right.`)) return;
+  try { await api("POST", "clock", { now: Date.now() }); toast("Board clock set"); await load(); } catch (e) { toast(e.message); }
 }
 
 async function render() {
@@ -751,13 +773,14 @@ $("import-cancel").addEventListener("click", () => $("importer").close());
 
 // ---------- auth ----------
 let setupMode = false;
-function showAuth(needsSetup) {
+function showAuth(needsSetup, needsCode) {
   setupMode = needsSetup;
   me = null;
   $("panel").hidden = true;
   $("auth").hidden = false;
   $("auth-hint").textContent = needsSetup ? "First run: create the admin account." : "Log in to manage the display.";
   $("auth-pw2-row").hidden = !needsSetup;
+  $("auth-code-row").hidden = !needsCode;
   if (needsSetup && !$("auth-user").value) $("auth-user").value = "admin";
   $("auth-pw").autocomplete = needsSetup ? "new-password" : "current-password";
   $("auth-btn").textContent = needsSetup ? "Create account" : "Log in";
@@ -771,7 +794,7 @@ $("auth-form").addEventListener("submit", async (ev) => {
   if (setupMode && pw !== $("auth-pw2").value) return ($("auth-err").textContent = "Passwords do not match");
   $("auth-btn").disabled = true;
   try {
-    await api("POST", setupMode ? "setup" : "login", { username: $("auth-user").value.trim(), password: pw });
+    await api("POST", setupMode ? "setup" : "login", { username: $("auth-user").value.trim(), password: pw, code: $("auth-code").value });
     $("auth-pw").value = $("auth-pw2").value = "";
     await start();
   } catch (e) {
@@ -798,7 +821,7 @@ window.addEventListener("hashchange", render);
 async function start() {
   try {
     const r = await api("GET", "me");
-    if (!r.authed) return showAuth(r.needs_setup);
+    if (!r.authed) return showAuth(r.needs_setup, r.needs_code);
     me = r.user;
     $("auth").hidden = true;
     $("panel").hidden = false;

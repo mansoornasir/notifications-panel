@@ -19,6 +19,18 @@ let slideTimer = null;
 let currentKey = null;
 let tickerText = null;
 const startedAt = Date.now();
+// Screens follow the main board's clock: staff can set that one from the control panel, and an extra
+// screen's Pi may have no network time after a power cut. Differences under a minute are ignored.
+let clockOffset = 0;
+const nowMs = () => Date.now() + clockOffset;
+async function syncClock(signal) {
+  try {
+    const t0 = Date.now();
+    const r = await fetch("/api/health", { cache: "no-store", signal });
+    const off = (await r.json()).now * 1000 - (t0 + Date.now()) / 2;
+    clockOffset = Math.abs(off) > 60000 ? off : 0;
+  } catch (e) { /* offline: keep the last offset */ }
+}
 
 // ---------- labels (English / Urdu) ----------
 const LABELS = {
@@ -64,7 +76,7 @@ const fLong = (d) => fmt({ weekday: "long", day: "numeric", month: "long", year:
 // Pi has no battery clock: after a power cut without network the time can be far in the past,
 // or a stale-but-plausible saved time. Content can't have been created in the future, so use it as a floor.
 function clockOk() {
-  const now = Date.now();
+  const now = nowMs();
   if (new Date(now).getFullYear() < 2025) return false;
   let newest = 0;
   for (const i of data.items) {
@@ -84,14 +96,14 @@ function parseDate(s, endOfDay) {
 function isLive(item) {
   if (PREVIEW && item === previewItem) return true; // the preview shows the draft whatever its schedule
   if (!clockOk()) return true; // wrong clock: better to show everything than nothing
-  const now = new Date();
+  const now = new Date(nowMs());
   const from = parseDate(item.starts_at, false);
   const until = parseDate(item.ends_at, true);
   return (!from || from <= now) && (!until || until >= now);
 }
 
 function startOfToday() {
-  const d = new Date();
+  const d = new Date(nowMs());
   d.setHours(0, 0, 0, 0);
   return d;
 }
@@ -154,7 +166,7 @@ function qrBox(link) {
 function countdownLive(item) {
   const target = parseDate(item.event_date, false);
   if (!target || !clockOk()) return false;
-  return item.event_date.length > 10 ? target > new Date() : target >= startOfToday();
+  return item.event_date.length > 10 ? target > new Date(nowMs()) : target >= startOfToday();
 }
 
 function buildSlides() {
@@ -175,7 +187,7 @@ function buildSlides() {
 function renderCountdown(item) {
   const box = el("div", "slide countdown");
   const target = parseDate(item.event_date, false);
-  const now = new Date();
+  const now = new Date(nowMs());
   const timed = item.event_date.length > 10;
   const day0 = new Date(target);
   day0.setHours(0, 0, 0, 0);
@@ -344,7 +356,7 @@ function renderEvents() {
 function renderCalendar() {
   $("h-calendar").textContent = t("calendar");
   const today = startOfToday();
-  const now = new Date();
+  const now = new Date(nowMs());
   const list = data.items
     .filter((i) => i.kind === "calendar" && isLive(i))
     .map((i) => ({ i, d: parseDate(i.event_date, false), e: parseDate(i.end_date || i.event_date, true) }))
@@ -376,7 +388,7 @@ function renderPrayers() {
   box.hidden = !(isFinite(lat) && isFinite(lon) && clockOk());
   if (box.hidden) return;
   $("h-prayers").textContent = t("prayers");
-  const now = new Date();
+  const now = new Date(nowMs());
   const calc = prayerTimes(now, lat, lon, s.prayer_asr);
   const rows = ["fajr", "zuhr", "asr", "maghrib", "isha"].map((k) => {
     let when = calc[k];
@@ -446,7 +458,7 @@ function asleep() {
   const s = data.settings;
   const from = s.sleep_from, until = s.sleep_until;
   if (PREVIEW || !from || !until || from === until || (s.emergency || "").trim() || !clockOk()) return false;
-  const d = new Date();
+  const d = new Date(nowMs());
   const now = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   return from < until ? from <= now && now < until : now >= from || now < until;
 }
@@ -465,7 +477,7 @@ function tickClock() {
   const ok = clockOk();
   $("clock").hidden = !ok;
   if (ok) {
-    const now = new Date();
+    const now = new Date(nowMs());
     $("time").textContent = fTime(now);
     $("date").textContent = fLong(now);
   }
@@ -498,6 +510,7 @@ async function poll() {
     if (SCREEN) q.set("screen", SCREEN);
     if (PREVIEW) q.set("preview", "1");
     // no-cache: the browser asks every time but gets a short 304 when nothing changed (ETag)
+    await syncClock(ctrl.signal);
     const r = await fetch("/api/display?" + q, { cache: "no-cache", signal: ctrl.signal });
     clearTimeout(timer);
     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -516,7 +529,7 @@ async function poll() {
 
 // Reload once a night (clears browser memory growth), but only if the server answers.
 async function maybeReload() {
-  const now = new Date();
+  const now = new Date(nowMs());
   if (!PREVIEW && clockOk() && now.getHours() === 3 && Date.now() - startedAt > 3600 * 1000) {
     try {
       const r = await fetch("/display", { method: "HEAD", cache: "no-store" });

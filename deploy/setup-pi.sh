@@ -76,8 +76,12 @@ if [ -z "$SERVER" ]; then
   if [ -n "$HTTPS" ] && [ ! -f "$TLS/cert.pem" ]; then
     mkdir -p "$TLS"
     printf '[req]\ndistinguished_name = dn\n[dn]\n' > "$TLS/openssl.cnf"
+    # Without a network (rebuilding after an outage) there is no address yet: the name alone still works.
+    IP="$(hostname -I | awk '{print $1}')"
+    SAN="DNS:$(hostname).local"
+    [ -z "$IP" ] || SAN="IP:$IP,$SAN"
     openssl req -config "$TLS/openssl.cnf" -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=$(hostname)" \
-      -addext "subjectAltName=IP:$(hostname -I | awk '{print $1}'),DNS:$(hostname).local" \
+      -addext "subjectAltName=$SAN" \
       -keyout "$TLS/key.pem" -out "$TLS/cert.pem"
     chmod 600 "$TLS/key.pem"
   fi
@@ -86,6 +90,19 @@ if [ -z "$SERVER" ]; then
     if [ -n "$ALLOW" ]; then echo "ADMIN_ALLOW=\"$ALLOW\""; fi
     if [ -n "$HTTPS" ]; then echo "TLS_CERT=$TLS/cert.pem"; echo "TLS_KEY=$TLS/key.pem"; fi
   } > /data/notice-board/server.conf
+
+  echo "== Clock button in the control panel"
+  # A root-owned copy (the app folder belongs to the desktop user, who must not be able to change it),
+  # and a sudo rule for exactly that program. sudo skips sudoers.d files with a dot, so .new is inert.
+  sudo install -m 755 -o root -g root "$APP/deploy/set-clock.sh" /usr/local/sbin/notice-board-set-clock
+  echo "$ME ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock" | sudo tee /etc/sudoers.d/notice-board.new >/dev/null
+  sudo chmod 440 /etc/sudoers.d/notice-board.new
+  if sudo visudo -cf /etc/sudoers.d/notice-board.new >/dev/null; then
+    sudo mv /etc/sudoers.d/notice-board.new /etc/sudoers.d/notice-board
+  else
+    sudo rm -f /etc/sudoers.d/notice-board.new
+    echo "WARNING: could not add the sudo rule; the control panel cannot set the clock"
+  fi
 
   echo "== Server service (restarts automatically, and if it hangs)"
   sed "s/__USER__/$ME/" "$APP/deploy/notice-board.service" | sudo tee /etc/systemd/system/notice-board.service >/dev/null
@@ -119,6 +136,10 @@ if [ -z "$SERVER" ]; then
     echo "Control panel: http://$(hostname -I | awk '{print $1}'):8080/admin"
   fi
   echo "Read-only root (overlayfs) is a separate step: see README, 'Power-cut hardening'."
+  # Written by the server while no account exists (so a student can't create the first admin first).
+  if [ -f /data/notice-board/data/setup-code ]; then
+    echo "First visit to the control panel: it asks for this setup code: $(cat /data/notice-board/data/setup-code)"
+  fi
 else
   echo "This screen shows $SERVER/display"
 fi

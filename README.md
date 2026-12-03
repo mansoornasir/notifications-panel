@@ -14,10 +14,12 @@ The app uses only the Python 3 standard library (3.11+), SQLite and plain HTML/J
 ```
 python server.py                      # http://localhost:8080
 PORT=8090 python server.py            # if 8080 is taken
-python -m unittest discover -s tests  # self-check
+python -m unittest discover -s tests  # self-check (under a minute)
+python tests/powercut.py 200          # kills the server 200 times mid-work, checks nothing is lost (~10 min)
+node tests/soak_display.mjs http://localhost:8080/display 24 soak.csv   # display memory over 24 h (Node 22+, Chrome)
 ```
 
-On first visit to `/admin` you create the first admin account (user name and password). Data lives in `./data/`, or in the folder set by `DATA_DIR`.
+On first visit to `/admin` you create the first admin account (user name and password). From any computer other than the board itself it also asks for a **setup code**, so a student on the same network can't create the first admin before staff do. The server prints the code when it starts and keeps it in `data/setup-code` until the first account exists; on the Pi, `setup-pi.sh` shows it at the end. Data lives in `./data/`, or in the folder set by `DATA_DIR`.
 
 ## Using the control panel
 
@@ -32,7 +34,11 @@ On first visit to `/admin` you create the first admin account (user name and pas
 | Users | Admins add, remove and change accounts. |
 | Activity | Who changed what and when (the last 2000 actions). |
 
-Any item can have a **Show from / Show until** time, so content appears and expires on its own. The display checks for changes every 30 seconds.
+Any item can have a **Show from / Show until** time, so content appears and expires on its own. The display checks for changes every 30 seconds. Scheduled and expired items are not sent to the screens at all, so they can't be read from the public display address early.
+
+**Staff guide.** *Staff guide (printable)* in the side menu opens a short how-to for staff (posting, formats, emergency alert, what the warnings mean). Print it and keep it near the staff computers.
+
+**Warnings.** The top of the control panel lists what needs attention, so nobody has to walk to the screen: a screen with nothing to show, a screen that stopped checking in (the unnamed main screen, and screens whose name is listed in *Settings → Screens*), storage almost full, the board's clock off by more than 5 minutes, and items that stop showing within 2 days. Admins also see backup problems: no USB or laptop backup at all, a failed USB backup, or a laptop backup that hasn't taken a copy for 3 days.
 
 **Night sleep:** set *Screen off at* and *Screen on at* in Settings (for example 22:00 and 07:00). In those hours the display goes black and, on a Pi, the HDMI signal is switched off so most TVs go to standby. The screen stays on during an emergency alert, and also while the Pi's clock looks wrong.
 
@@ -44,14 +50,14 @@ Any item can have a **Show from / Show until** time, so content appears and expi
 
 **Import from Excel or CSV.** Under Events and Academic calendar, *Import from Excel / CSV* reads an `.xlsx` or `.csv` file. Download the template from that dialog to see the columns. Dates are read day first (15/12/2026) or as 2026-12-15. You see every row before anything is saved. If any row has a problem, the dialog lists it by row number and nothing is imported until the file is fixed.
 
-**Accounts and approval.** Admins can do everything. Editors can add and change notices, events, the calendar and the ticker, but not settings, users, the emergency alert or backups. With *Settings → Approval* turned on, an editor's new or changed item waits (hidden from the screen) until an admin presses *Approve*. A note in the side menu shows how many are waiting.
+**Accounts and approval.** Admins can do everything. Editors can add and change notices, events, the calendar and the ticker, but not settings, users, the emergency alert or backups. With *Settings → Approval* turned on, an editor's new or changed item waits (hidden from the screen) until an admin presses *Approve*. A note in the side menu shows how many are waiting. While approval is on, editors cannot change or delete an item that is already showing (otherwise an edit would take approved content off the screen unreviewed); they add a new one and an admin removes the old one.
 
 **Prayer times.** Choose a city in *Settings → Prayer times* (or type latitude and longitude). The times are calculated on the board itself (University of Islamic Sciences, Karachi method; Hanafi or standard Asr), so no internet is needed. You can set a fixed jamaat time for any prayer; it is shown instead of the calculated time. On Fridays Zuhr is shown as Jumu'ah. The next prayer is highlighted.
 
 **More than one screen.** In *Settings → Screens*, name your screens (for example `library, cs-block`). Each item then has a *Show on* choice: all screens, or only some. A screen with a name opens `/display?screen=<name>`; a screen without one shows only items meant for all screens.
 
 Content guidelines:
-- **Video:** MP4 encoded as H.264, 1080p or lower, up to 200 MB. Videos play muted and then move to the next slide. Video is not converted on the Pi, so export it in this format from your phone or editor.
+- **Video:** MP4 encoded as H.264, 1080p or lower, up to 200 MB. Videos play muted and then move to the next slide. Video is not converted on the Pi, so export it in this format from your phone or editor. The upload is refused, with what to do, if the MP4 is HEVC/H.265 (iPhone "High Efficiency", which the screen can't play) or larger than 1920x1080 (which it can't play smoothly). WebM files are not checked.
 - **PDF:** up to 20 MB. The first 10 pages become slides.
 - **Images:** JPG, PNG, WEBP or GIF, up to 20 MB. Landscape 16:9 fits best. Large photos are shrunk to 1920 pixels in the browser before upload, which saves space and loads faster on the Pi (GIFs are left as they are).
 
@@ -60,7 +66,7 @@ Content guidelines:
 Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. Use the current release (Trixie); Bookworm also works. Flash it with Raspberry Pi Imager and turn on SSH in Imager's settings.
 
 1. From this PC, copy the app over: `bash deploy/push.sh <user>@<pi-address>`
-2. On the Pi, run once: `bash /data/notice-board/app/deploy/setup-pi.sh`, then `sudo reboot`.
+2. On the Pi, run once: `bash /data/notice-board/app/deploy/setup-pi.sh`, then `sudo reboot`. Note the setup code it prints at the end: the control panel asks for it when you create the first admin account.
 3. Check the time zone with `timedatectl` (set it with `sudo timedatectl set-timezone Asia/Karachi` or your zone). Sleep hours, the clock and expiry times all use it.
 
 `setup-pi.sh` does the following:
@@ -70,6 +76,7 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
 - Logs in to the desktop automatically and starts `deploy/kiosk.sh`.
 - Turns off screen blanking.
 - Turns on the hardware watchdog, so a frozen Pi reboots.
+- Installs `/usr/local/sbin/notice-board-set-clock` (owned by root) and a sudo rule that lets the board run only that, for the control panel's clock button.
 - Makes sure `fsck.repair=yes` is set.
 
 `kiosk.sh` waits until the server answers before opening Chromium. It also clears Chromium's "Restore pages?" crash bubble left by a power cut, restarts the browser if it ever exits, and switches the HDMI output off and on for the night sleep hours.
@@ -97,7 +104,7 @@ bash /data/notice-board/app/deploy/setup-pi.sh --admin-allow 10.0.5.0/24 --https
 
 Both settings are saved in `/data/notice-board/server.conf`. Running `setup-pi.sh` again without them turns them off.
 
-To update the app later, run `bash deploy/push.sh <user>@<pi-address>` again. The upload goes into a new folder that then replaces the old one, so a power cut during the copy cannot leave a half-updated app.
+To update the app later, run `bash deploy/push.sh <user>@<pi-address>` again. The upload goes into a new folder that then replaces the old one, so a power cut during the copy cannot leave a half-updated app. After the restart it waits up to 30 seconds for the board to answer. If it doesn't, the previous version is put back and restarted, the failed one is kept in `/data/notice-board/app.failed`, the last log lines are shown, and the script ends with an error.
 
 ## Power-cut hardening
 
@@ -109,6 +116,8 @@ Already in the app:
 - The display reloads itself nightly at 03:00, and only when the server is answering.
 - Once an hour the server deletes expired logins, and about once a day the database is copied to `backups/` (the newest 7 copies are kept). If the database is damaged or missing at start, it is set aside as `app.db.damaged-<time>` and the newest good copy is restored. The control panel then shows a notice saying which backup was used. Uploaded files are kept, even ones no item uses any more, until someone clicks "OK, I've checked" on that notice. A restored backup also brings back the user accounts and passwords from that time.
 - If the Pi's clock is clearly wrong (no network after an outage), the display shows all content instead of hiding it, and hides the clock.
+- A clock that is only somewhat wrong (fake-hwclock restores the time of the last save, which can be hours old) is caught by the control panel: when the board's time differs from the staff computer's by more than 5 minutes, admins get *Set the board's clock to this computer's time*. It also saves the time for the next boot. Extra screens use the main board's time, so fixing that one fixes them all.
+- `tests/powercut.py` kills the server 200 times in the middle of saves, uploads, deletes and backups; nothing confirmed was lost, and no database damage or stray files were found. (Killing the process does not drop the OS's write cache as a real power cut does; the pulled-plug test on the Pi covers that.)
 
 Recommended on the Pi, in order of value:
 1. **A small DC mini-UPS** (the kind sold for Wi-Fi routers) between the adapter and the Pi. This is the cheapest and biggest reliability gain.
@@ -141,7 +150,7 @@ unzip -o ~/notice-board-backup-YYYY-MM-DD.zip
 sudo systemctl start notice-board
 ```
 
-If the database is damaged and no good daily copy exists, the board starts empty and the control panel asks for a new admin account on the next visit. Set it straight away, because until then anyone who can reach the control panel could set it (with `--admin-allow`, only the staff computers).
+If the database is damaged and no good daily copy exists, the board starts empty and the control panel asks for a new admin account, with the setup code: on the Pi, `cat /data/notice-board/data/setup-code`. A backup without any account is refused by *Restore*.
 
 ## If the SD card dies
 
@@ -154,7 +163,7 @@ Docker is not used: the app needs nothing but Python, and most of what makes a P
 3. Open a terminal and run: `bash /media/$USER/*/notice-board-backups/recover.sh`
 4. `sudo reboot`
 
-`recover.sh` takes the newest zip on the stick, checks it, puts the content in place, installs the app and runs `setup-pi.sh` with the options the board had. To use another zip (an older one, or a download from *Settings → Download backup* copied to the Pi), give its path: `bash recover.sh /path/to/notice-board-backup-YYYY-MM-DD.zip`. On a Pi that still has content, that content is moved to `/data/notice-board/data.before-recover-<time>`, not deleted; delete it once the board looks right, as each copy takes the full size of the content.
+`recover.sh` takes the newest zip on the stick, checks it, puts the content in place, installs the app and runs `setup-pi.sh` with the options the board had. To use another zip (an older one, or a download from *Settings → Download backup* copied to the Pi), give its path: `bash recover.sh /path/to/notice-board-backup-YYYY-MM-DD.zip`. Setup options given after it (for example a new `--admin-allow`) replace the saved ones, and the saved `server.conf` / `screen.conf` are then not copied back. On a Pi that still has content, that content is moved to `/data/notice-board/data.before-recover-<time>`, not deleted; delete it once the board looks right, as each copy takes the full size of the content.
 
 Only zips made by this version or later contain the app. After updating the app, leave the stick in for an hour (or one night) before relying on it.
 
@@ -180,14 +189,19 @@ static/display/   TV page (prayer.js: prayer time calculation)
 static/admin/     control panel
 static/fonts/     Inter + Noto Nastaliq Urdu (SIL OFL, bundled for offline use)
 deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
-            laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup)
-tests/      self-check (python -m unittest discover -s tests)
+            laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
+            set-clock.sh (root helper for the control panel's clock button)
+static/admin/guide.html   printable staff guide
+tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs
 ```
 
 ## Security notes
 
 - The control panel is meant for the campus network only. Do not port-forward it to the internet.
 - Passwords are stored as scrypt hashes. Sessions use HttpOnly SameSite=Strict cookies (also Secure over HTTPS) and last 7 days.
-- After 5 failed logins from one address, that address must wait 15 minutes; after 20 for one user name from anywhere, that name waits too. The count is kept in memory, so restarting the server clears it.
+- After 5 failed logins from one address, that address must wait 15 minutes. After 20 for one user name from addresses that never logged in as that user, the name is locked for such addresses too; a computer that logged in as that user in the last 60 days can still log in, so students failing on purpose can't lock staff out. The count is kept in memory, so restarting the server clears it.
+- The first admin account needs the setup code from the Pi (see "Run it on a PC").
+- The public display address sends only what is showing now: no scheduled or expired items, and no staff user names.
+- *Restore* refuses a backup whose database contains triggers or views, has broken file lists, or has no account.
 - Without `--https`, logins cross the network unencrypted, and anyone on the same Wi-Fi could capture them. Use `--https`, `--admin-allow`, or both (see "Raspberry Pi setup").
 - Uploads are checked by extension and file signature and get random server-made names. A size cap and a free-space check (500 MB must remain) stop the SD card from filling.
