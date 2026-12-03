@@ -1,0 +1,17 @@
+@font-face {
+  font-family: "Inter";
+  src: url("/fonts/Inter.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: block;
+}
+/* Only used for Arabic-script characters, so Latin text keeps Inter. */
+@font-face {
+  font-family: "Nastaliq";
+  src: url("/fonts/NotoNastaliqUrdu.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: block;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+:root { --font: "Nastaliq", "Inter", system-ui, "Segoe UI", sans-serif; }
+/* Nastaliq is tall; tight line-height clips its glyphs. */
+:dir(rtl) { line-height: 2.2; }

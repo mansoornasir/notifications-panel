@@ -1,0 +1,314 @@
+"""SQLite storage. Every write is a committed transaction with synchronous=FULL,
+so a power cut loses at most the request that was in flight, never existing data."""
+import json
+import os
+import shutil
+import sqlite3
+import time
+from pathlib import Path
+
+import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS items (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,              -- notice | media | event | calendar | ticker
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  media TEXT NOT NULL DEFAULT '[]',-- JSON list of file names in MEDIA_DIR
+  event_date TEXT,                 -- event / calendar start (YYYY-MM-DD or YYYY-MM-DDTHH:MM)
+  end_date TEXT,                   -- calendar end
+  location TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  starts_at TEXT,                  -- show from (null = now)
+  ends_at TEXT,                    -- hide after (null = never)
+  priority TEXT NOT NULL DEFAULT 'normal',
+  duration_s INTEGER,              -- slide seconds (null = default)
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, expires_at REAL NOT NULL);
+"""
+
+FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",
+          "category", "starts_at", "ends_at", "priority", "duration_s"]
+
+DEFAULT_SETTINGS = {
+    "name": "University Notice Board",
+    "subtitle": "",
+    "logo": "",
+    "slide_seconds": "10",
+    "accent": "#1f6feb",
+    "emergency": "",
+    "sleep_from": "",   # HH:MM screen goes dark each night ("" = never)
+    "sleep_until": "",  # HH:MM it wakes again
+}
+PUBLIC_SETTINGS = list(DEFAULT_SETTINGS)
+
+
+def group(kind):
+    """Kinds that share one ordering (notices and media rotate together)."""
+    return ("notice", "media") if kind in ("notice", "media") else (kind,)
+
+
+def connect():
+    con = sqlite3.connect(config.DB_PATH, timeout=10, isolation_level=None)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA synchronous=FULL")
+    con.execute("PRAGMA busy_timeout=10000")
+    return con
+
+
+def fsync_file(path):
+    with open(path, "r+b") as f:  # writable handle: Windows refuses fsync on read-only
+        os.fsync(f.fileno())
+
+
+def fsync_dir(path):
+    if os.name == "posix":  # Windows cannot open directories; NTFS journals renames itself
+        fd = os.open(path, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def check_file(path):
+    """'ok', or the reason the database file at path is damaged. Other errors (locked, unreadable) raise."""
+    try:
+        con = sqlite3.connect(path, timeout=10)
+        try:
+            return con.execute("PRAGMA quick_check").fetchone()[0]
+        finally:
+            con.close()
+    except sqlite3.DatabaseError as e:
+        if "not a database" in str(e) or "malformed" in str(e):
+            return str(e)
+        raise
+
+
+def snapshots():
+    """Snapshot files, oldest first. Numbered, not dated, because the Pi's clock can be wrong."""
+    return sorted(config.BACKUP_DIR.glob("snap-*.db"), key=lambda p: int(p.stem[5:]))
+
+
+def snapshot():
+    """Copy the live database into BACKUP_DIR and keep the newest BACKUP_KEEP copies."""
+    old = snapshots()
+    n = int(old[-1].stem[5:]) + 1 if old else 1
+    tmp = config.TMP_DIR / f"snap-{n}.db"
+    copy_db(tmp)
+    dest = config.BACKUP_DIR / f"snap-{n:06d}.db"
+    os.replace(tmp, dest)
+    fsync_dir(config.BACKUP_DIR)
+    for p in (old + [dest])[:-config.BACKUP_KEEP]:
+        p.unlink(missing_ok=True)
+    return dest
+
+
+def copy_db(dest):
+    """Consistent copy of the live database (WAL included) to dest, fsync'd."""
+    src, dst = connect(), sqlite3.connect(dest)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    fsync_file(dest)
+
+
+def snapshot_due(hours=20):
+    s = snapshots()
+    if not s:
+        return True
+    age = time.time() - s[-1].stat().st_mtime
+    return age > hours * 3600 or age < 0  # negative: clock went backwards, take a fresh one
+
+
+def recover():
+    """The database is missing or damaged: set it aside and restore the newest good snapshot.
+    Returns a message for the admin."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    damaged = config.DB_PATH.exists()
+    for suffix in ("", "-wal", "-shm"):  # an old -wal next to a restored db would be replayed into it
+        p = Path(str(config.DB_PATH) + suffix)
+        if p.exists():
+            os.replace(p, config.DATA_DIR / f"app.db{suffix}.damaged-{stamp}")
+    for snap in reversed(snapshots()):
+        if check_file(snap) == "ok":
+            tmp = config.TMP_DIR / "restore.db"
+            shutil.copyfile(snap, tmp)
+            fsync_file(tmp)
+            os.replace(tmp, config.DB_PATH)
+            fsync_dir(config.DATA_DIR)
+            what = "was damaged" if damaged else "was missing"
+            return (f"The database {what} after a restart and was restored from the backup of "
+                    f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(snap.stat().st_mtime))}. "
+                    "Changes made after that time are lost; please check your content.")
+    if damaged:
+        return ("The database was damaged and no good backup was found, so the board started empty. "
+                f"The damaged file was kept as app.db.damaged-{stamp}.")
+    return "The database was missing and no good backup was found, so the board started empty."
+
+
+def init():
+    """Open (repairing if needed) and prepare the database.
+    Returns (state, message): state is 'ok', 'new' or 'recovered'; message is for the admin or None."""
+    for d in (config.DATA_DIR, config.MEDIA_DIR, config.TMP_DIR, config.BACKUP_DIR):
+        d.mkdir(parents=True, exist_ok=True)
+    state, message = "ok", None
+    if not config.DB_PATH.exists() or check_file(config.DB_PATH) != "ok":
+        if config.DB_PATH.exists() or snapshots():
+            state, message = "recovered", recover()
+        else:
+            state = "new"
+            if any(config.MEDIA_DIR.iterdir()):
+                state, message = "recovered", "The database was missing, so the board started empty."
+    con = connect()
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        prepare(con)
+        con.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
+        if message:
+            message += (" Uploaded files are kept until you confirm below; after that, files no item uses"
+                        " are deleted at the next restart.")
+            con.execute("INSERT INTO settings(key, value) VALUES ('recovery_note', ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (message,))
+    finally:
+        con.close()
+    return state, message
+
+
+def prepare(con):
+    """Create missing tables and settings (also for databases from older backups)."""
+    con.executescript(SCHEMA)
+    for k, v in DEFAULT_SETTINGS.items():
+        con.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+
+
+def restore_from(path):
+    """Replace the live database with the one at path. SQLite's backup API writes it as one transaction,
+    so open connections and a power cut mid-way are both safe."""
+    src, dst = sqlite3.connect(path), connect()
+    try:
+        src.backup(dst)
+        prepare(dst)
+        dst.execute("UPDATE settings SET value = '' WHERE key = 'recovery_note'")
+        dst.execute("DELETE FROM sessions")
+    finally:
+        src.close()
+        dst.close()
+
+
+def referenced_media(con):
+    names = set()
+    for (m,) in con.execute("SELECT media FROM items"):
+        names.update(json.loads(m))
+    logo = get_settings(con).get("logo")
+    if logo:
+        names.add(logo)
+    return names
+
+
+def sweep():
+    """Remove half-written uploads and files no item points to (left by a crash between steps).
+    While a recovery notice is unacknowledged, media is kept: 'unreferenced' files are then real uploads."""
+    removed = 0
+    for p in config.TMP_DIR.iterdir():
+        if p.is_file():
+            p.unlink(missing_ok=True)
+            removed += 1
+    con = connect()
+    try:
+        if get_settings(con).get("recovery_note"):
+            return removed
+        keep = referenced_media(con)
+    finally:
+        con.close()
+    for p in config.MEDIA_DIR.iterdir():
+        if p.is_file() and p.name not in keep:
+            p.unlink(missing_ok=True)
+            removed += 1
+    return removed
+
+
+def row_to_item(r):
+    d = dict(r)
+    d["media"] = json.loads(d["media"])
+    return d
+
+
+def list_items(con):
+    rows = con.execute("SELECT * FROM items ORDER BY kind, sort, id").fetchall()
+    return [row_to_item(r) for r in rows]
+
+
+def get_item(con, item_id):
+    r = con.execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+    return row_to_item(r) if r else None
+
+
+def create_item(con, data):
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        g = group(data["kind"])
+        sort = con.execute(f"SELECT COALESCE(MAX(sort), 0) + 1 FROM items WHERE kind IN ({', '.join('?' * len(g))})",
+                           g).fetchone()[0]
+        vals = [json.dumps(data[f]) if f == "media" else data[f] for f in FIELDS]
+        cur = con.execute(
+            f"INSERT INTO items ({', '.join(FIELDS)}, sort, created_at) "
+            f"VALUES ({', '.join('?' * len(FIELDS))}, ?, datetime('now'))",
+            vals + [sort])
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    return cur.lastrowid
+
+
+def update_item(con, item_id, data):
+    sets = ", ".join(f"{f} = ?" for f in FIELDS)
+    vals = [json.dumps(data[f]) if f == "media" else data[f] for f in FIELDS]
+    con.execute(f"UPDATE items SET {sets} WHERE id = ?", vals + [item_id])
+
+
+def delete_item(con, item_id):
+    con.execute("DELETE FROM items WHERE id = ?", (item_id,))
+
+
+def move_item(con, item_id, direction):
+    """Swap with the neighbour of the same kind and renumber. direction: -1 up, +1 down."""
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        me = con.execute("SELECT kind FROM items WHERE id = ?", (item_id,)).fetchone()
+        if me:
+            g = group(me["kind"])
+            ids = [r[0] for r in con.execute(
+                f"SELECT id FROM items WHERE kind IN ({', '.join('?' * len(g))}) ORDER BY sort, id", g)]
+            i = ids.index(item_id)
+            j = i + direction
+            if 0 <= j < len(ids):
+                ids[i], ids[j] = ids[j], ids[i]
+                con.executemany("UPDATE items SET sort = ? WHERE id = ?",
+                                [(n, x) for n, x in enumerate(ids)])
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+
+
+def get_settings(con):
+    return {k: v for k, v in con.execute("SELECT key, value FROM settings")}
+
+
+def set_settings(con, values):
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for k, v in values.items():
+            con.execute("INSERT INTO settings(key, value) VALUES (?, ?) "
+                        "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (k, v))
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise

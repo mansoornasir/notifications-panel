@@ -1,0 +1,22 @@
+[Unit]
+Description=Campus notice board server
+After=local-fs.target network.target
+# Never start on the root filesystem if the /data partition failed to mount.
+RequiresMountsFor=/data
+
+[Service]
+# The server tells systemd it is ready, then keeps confirming it still answers HTTP;
+# if it hangs without exiting, systemd restarts it after WatchdogSec.
+Type=notify
+NotifyAccess=main
+WatchdogSec=60
+User=__USER__
+WorkingDirectory=/data/notice-board/app
+Environment=DATA_DIR=/data/notice-board/data
+Environment=PORT=8080
+ExecStart=/usr/bin/python3 -u server.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

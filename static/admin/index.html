@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notice Board – Control Panel</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+
+<!-- Login / first-run -->
+<div id="auth" class="auth" hidden>
+  <form id="auth-form" class="card auth-card">
+    <h1>Notice Board</h1>
+    <p id="auth-hint" class="muted"></p>
+    <label>Password <input type="password" id="auth-pw" autocomplete="current-password" required minlength="8"></label>
+    <label id="auth-pw2-row" hidden>Repeat password <input type="password" id="auth-pw2" autocomplete="new-password"></label>
+    <button class="primary" id="auth-btn">Log in</button>
+    <p id="auth-err" class="error"></p>
+  </form>
+</div>
+
+<!-- Main panel -->
+<div id="panel" hidden>
+  <nav>
+    <div class="nav-title">Notice Board</div>
+    <a href="#notices" data-view="notices">Notices &amp; media</a>
+    <a href="#events" data-view="events">Events</a>
+    <a href="#calendar" data-view="calendar">Academic calendar</a>
+    <a href="#ticker" data-view="ticker">Ticker</a>
+    <a href="#emergency" data-view="emergency">Emergency alert</a>
+    <a href="#settings" data-view="settings">Settings</a>
+    <div class="nav-foot">
+      <a href="/display" target="_blank">Open display ↗</a>
+      <button id="logout" class="link">Log out</button>
+    </div>
+  </nav>
+  <main>
+    <div id="recovery" class="banner" hidden>
+      <p id="recovery-text" dir="auto"></p>
+      <button id="recovery-ok">OK, I've checked</button>
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<dialog id="editor">
+  <form id="editor-form" method="dialog">
+    <h2 id="editor-title"></h2>
+    <div id="editor-fields"></div>
+    <p id="editor-err" class="error"></p>
+    <div class="row end">
+      <button type="button" id="editor-cancel">Cancel</button>
+      <button class="primary" id="editor-save" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" hidden></div>
+<script src="/admin/admin.js"></script>
+</body>
+</html>
