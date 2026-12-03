@@ -817,6 +817,16 @@ class Handler(BaseHTTPRequestHandler):
         # Everything below is the control panel.
         self.require_staff()
 
+        # The laptop backup task (deploy/laptop-backup.ps1) downloads with its key instead of a login.
+        if route == ("GET", "backup") and self.headers.get("Authorization", "").startswith("Bearer "):
+            want = db.get_settings(self.db).get("laptop_key_hash", "")
+            if not want or not hmac.compare_digest(token_hash(self.headers["Authorization"][7:].strip()), want):
+                raise ApiError(401, "Wrong or old backup key")
+            self.send_backup()
+            if self.command != "HEAD":  # only reached when the whole zip was sent
+                db.set_settings(self.db, {"laptop_last": f"{time.strftime('%Y-%m-%d %H:%M')} from {self.client_address[0]}"})
+            return
+
         if route == ("GET", "me"):
             user = self.current_user()
             needs_setup = not self.db.execute("SELECT 1 FROM users LIMIT 1").fetchone()
@@ -958,6 +968,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "disk_free": du.free, "disk_total": du.total, "screens": screens,
                                    "recovery_note": s.get("recovery_note", "") if me["role"] == "admin" else "",
                                    "usb_backup": USB_STATUS if me["role"] == "admin" else None,
+                                   "laptop_backup": {"on": bool(s.get("laptop_key_hash")), "last": s.get("laptop_last", "")}
+                                   if me["role"] == "admin" else None,
                                    "https_error": TLS_ERROR if me["role"] == "admin" else "",
                                    "http_port": config.PORT})
 
@@ -983,6 +995,14 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("GET", "backup"):
             return self.send_backup()
+
+        if route == ("POST", "laptop-backup"):
+            return self.send_json({"script": self.laptop_script()})
+
+        if route == ("DELETE", "laptop-backup"):
+            db.set_settings(self.db, {"laptop_key_hash": "", "laptop_last": ""})
+            self.log("turned off laptop backup")
+            return self.send_json({"ok": True})
 
         if route == ("POST", "restore"):
             length = self.headers.get("Content-Length")
@@ -1062,6 +1082,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
 
         raise ApiError(404, "Not found")
+
+    def laptop_script(self):
+        """deploy/laptop-backup.ps1 filled in with this board's address, a new key and the HTTPS certificate's
+        fingerprint. Making one turns off any earlier key."""
+        host = urlparse("//" + self.headers.get("Host", "")).hostname or ""
+        if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host):
+            raise ApiError(400, "Open the control panel by the board's IP address or name to set this up")
+        pin = ""
+        if TLS_ON:
+            der = ssl.PEM_cert_to_DER_cert(open(config.TLS_CERT, encoding="ascii").read())
+            pin = hashlib.sha256(der).hexdigest().upper()
+            board = f"https://{host}:{config.HTTPS_PORT}"
+        else:
+            board = f"http://{host}:{config.PORT}"
+        key = secrets.token_urlsafe(32)
+        db.set_settings(self.db, {"laptop_key_hash": token_hash(key), "laptop_last": ""})
+        self.log("set up laptop backup", board)
+        text = (config.APP_DIR / "deploy" / "laptop-backup.ps1").read_text(encoding="ascii")
+        return text.replace("__BOARD__", board).replace("__KEY__", key).replace("__PIN__", pin)
 
     def send_backup(self):
         """Stream a zip of the database and all media. Restore steps are in the README."""

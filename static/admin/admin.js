@@ -407,11 +407,38 @@ function renderSettings() {
     card("Backup",
       h("p", { class: "muted" }, "The board keeps its own daily copy of the database. To be safe if the SD card fails, also download a full backup (content, files and accounts) after big changes and keep it on another computer."),
       h("p", { class: "muted" }, usbText(disk.usb_backup)),
+      h("p", { class: "muted" }, laptopText(disk.laptop_backup)),
       h("div", { class: "row end" }, restoreInput, restoreProg,
+        disk.laptop_backup?.on ? h("button", { onclick: laptopOff }, "Turn off laptop backup") : null,
+        h("button", { onclick: laptopSetup }, "Set up laptop backup…"),
         h("button", { onclick: () => restoreInput.click() }, "Restore from backup…"),
         h("a", { class: "btn", href: "/api/backup", download: "" }, "Download backup"))),
     h("p", { class: "muted" }, `Storage: ${gb(disk.disk_free)} free of ${gb(disk.disk_total)}.`),
   ];
+}
+
+function laptopText(l) {
+  if (!l) return "";
+  if (!l.on) return "Laptop backup: a staff laptop can download a full copy every day by itself, whenever it is on and on the campus network. Its folder can be inside Google Drive for desktop, so the copies also reach the cloud.";
+  return l.last ? `Laptop backup: newest copy taken ${l.last}.` : "Laptop backup: set up, but no laptop has taken a copy yet.";
+}
+
+async function laptopSetup() {
+  if (!confirm("Download the laptop backup script?\n\nRun it on the laptop that should keep the copies: right-click it, then Run with PowerShell.\n\nThe file holds a key that can download all content and accounts, so keep it on that laptop only. Making a new one stops any laptop set up before.")) return;
+  try {
+    const { script } = await api("POST", "laptop-backup");
+    const a = h("a", { href: URL.createObjectURL(new Blob([script], { type: "text/plain" })), download: "notice-board-laptop-backup.ps1" });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    toast("Saved notice-board-laptop-backup.ps1: right-click it, Run with PowerShell");
+    render();
+  } catch (e) { toast(e.message); }
+}
+
+async function laptopOff() {
+  if (!confirm("Turn off laptop backup? The laptop's key stops working; copies already on it are kept.")) return;
+  try { await api("DELETE", "laptop-backup"); toast("Laptop backup turned off"); render(); } catch (e) { toast(e.message); }
 }
 
 function usbText(u) {

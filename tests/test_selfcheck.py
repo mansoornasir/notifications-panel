@@ -3,6 +3,7 @@ import http.cookiejar
 import io
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -621,6 +622,49 @@ class SelfCheck(unittest.TestCase):
         (usb / "recover.sh").write_bytes(b"old")
         server.usb_backup(usb)
         self.assertEqual((usb / "recover.sh").read_bytes(), (app / "deploy" / "recover.sh").read_bytes())
+
+    def test_15_laptop_backup_key(self):
+        anon = lambda: urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        get = lambda key: self.req("GET", "/api/backup", headers={"Authorization": "Bearer " + key}, opener=anon())
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        self.assertEqual(self.req("GET", "/api/backup", opener=anon())[0], 401)  # no key, no login
+        self.assertEqual(get("anything")[0], 401)  # no key set up yet
+
+        st, body, _ = self.req("POST", "/api/laptop-backup")
+        self.assertEqual(st, 200)
+        script = json.loads(body)["script"]
+        script.encode("ascii")  # Windows PowerShell 5.1 reads a file without a BOM as ANSI
+        self.assertNotIn("__", script.split("$ErrorActionPreference")[0].split("param(")[1])
+        key = re.search(r"\$Key = '([^']+)'", script)[1]
+        self.assertIn(f"$Board = 'http://127.0.0.1:{config.PORT}'", script)  # the board's port, from config
+        self.assertIn("$Pin = ''", script)  # plain HTTP: nothing to pin
+
+        st, body, _ = get(key)
+        self.assertEqual(st, 200)
+        with zipfile.ZipFile(io.BytesIO(body)) as z:
+            self.assertIn("app.db", z.namelist())
+        self.assertEqual(get(key + "x")[0], 401)
+        lb = json.loads(self.req("GET", "/api/settings")[1])["laptop_backup"]
+        self.assertTrue(lb["on"])
+        self.assertIn("from 127.0.0.1", lb["last"])
+        # The key's hash is never shown, not even to admins.
+        for path in ("/api/settings", "/api/display"):
+            self.assertNotIn(b"laptop_key_hash", self.req("GET", path)[1])
+
+        # Checked after require_staff(), so HTTPS-only (and the address allowlist, not testable from loopback) apply.
+        try:
+            server.TLS_ON = True
+            self.assertEqual(get(key)[0], 403)
+        finally:
+            server.TLS_ON = False
+
+        # A new script replaces the key; turning it off stops it.
+        key2 = re.search(r"\$Key = '([^']+)'", json.loads(self.req("POST", "/api/laptop-backup")[1])["script"])[1]
+        self.assertEqual(get(key)[0], 401)
+        self.assertEqual(get(key2)[0], 200)
+        self.assertEqual(self.req("DELETE", "/api/laptop-backup")[0], 200)
+        self.assertEqual(get(key2)[0], 401)
+        self.assertFalse(json.loads(self.req("GET", "/api/settings")[1])["laptop_backup"]["on"])
 
 
 if __name__ == "__main__":

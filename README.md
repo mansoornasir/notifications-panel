@@ -118,12 +118,16 @@ Recommended on the Pi, in order of value:
 
 ## Backup and restore
 
-The daily copies in `backups/` protect against a damaged database, not against a dead SD card. Two ways to keep a copy elsewhere:
+The daily copies in `backups/` protect against a damaged database, not against a dead SD card. Three ways to keep a copy elsewhere (the USB stick protects against a dead card; the laptop also against a lost or burnt Pi):
 
 - **USB drive (automatic).** Make a folder named `notice-board-backups` at the top of a USB stick and leave it plugged into the Pi. Every night (and within an hour of plugging it in) the board writes a full backup zip into that folder and keeps the newest 3. *Settings → Backup* shows the newest copy, or why it failed (for example, a full stick). It never writes to a folder on the SD card itself. A FAT32 stick can't hold a file over 4 GB, so with many videos format the stick as exFAT.
+- **Staff laptop (automatic, Windows).** In *Settings → Backup*, click **Set up laptop backup…** on the laptop that should keep the copies. It downloads `notice-board-laptop-backup.ps1`; right-click it → **Run with PowerShell**. It asks for a folder and how many daily copies to keep (default 5), adds a Windows scheduled task named "Notice board backup", and makes the first copy. From then on, whenever the laptop is on and on the campus network, it takes one copy a day (it tries at logon and every 2 hours). Each run adds a line to `backup-log.txt` in that folder, and *Settings → Backup* shows when the laptop last took a copy. Old copies are removed only after a new one has downloaded and checked out.
+  - **For a copy in the cloud too,** choose a folder inside Google Drive for desktop (e.g. `G:\My Drive\Notice board backups`). Drive for desktop then uploads each copy; the board itself needs no internet and no Google account. Each copy holds all videos, so keep the number of copies small on a 15 GB free Drive.
+  - The script holds a key that can download everything on the board (content and accounts), so keep it on that laptop only. Clicking **Set up laptop backup…** again makes a new key and stops the old one; **Turn off laptop backup** stops it entirely. To remove it from the laptop, delete the task in Task Scheduler.
+  - With `--admin-allow`, the laptop's address must be in the allowed range. With `--https`, the laptop only accepts the board's own certificate, so a device pretending to be the board gets nothing. Without `--https`, the key and the backup cross the network unencrypted.
 - **By hand.** Use **Settings → Download backup** after big changes and keep the zip on another computer.
 
-Both zips are the same: the database (`app.db`), every uploaded file (`media/`), a copy of the app (`app/`) and the Pi's setup options (`conf/`). The last two are for rebuilding a new SD card (next section); restoring in the control panel ignores them. The HTTPS key is never copied.
+All these zips are the same: the database (`app.db`), every uploaded file (`media/`), a copy of the app (`app/`) and the Pi's setup options (`conf/`). The last two are for rebuilding a new SD card (next section); restoring in the control panel ignores them. The HTTPS key is never copied.
 
 To restore, use **Settings → Restore from backup…** and choose the zip. It replaces all content. The user accounts and passwords become the ones in use when the backup was made, and everyone is logged out. A backup from an older version of the app is upgraded automatically; its single admin password becomes the account `admin`. The zip is checked first (only a notice board database and media files are accepted, and each file must be what its name says), so a wrong or damaged file changes nothing.
 
@@ -157,7 +161,8 @@ Only zips made by this version or later contain the app. After updating the app,
 **Extra screens** have no backup of their own. Use the main board's stick or zip and give the screen's options: `bash recover.sh --screen-only http://<main-pi-address>:8080` (plus `--rotate` / `--screen-name` as before). Only the app is installed.
 
 **After a rebuild:**
-- With `--https`, the certificate is new, so each browser shows the warning once more.
+- With `--https`, the certificate is new, so each browser shows the warning once more, and the laptop backup stops with "the board's certificate changed" in its log: click **Set up laptop backup…** again and run the new script on the laptop.
+- A copy from the laptop rebuilds the board too: copy the zip to the Pi and run `bash recover.sh /path/to/the.zip` (recover.sh is inside the zip's `app/deploy/`, or on the stick).
 - The read-only overlay and a separate `/data` partition (see "Power-cut hardening") are not restored. Redo them by hand if you used them.
 - A new Pi (not just a new card) has a new network address, unless the DHCP reservation is moved to it. Extra screens look for the old address.
 
@@ -174,7 +179,8 @@ config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM, ADMIN_ALLO
 static/display/   TV page (prayer.js: prayer time calculation)
 static/admin/     control panel
 static/fonts/     Inter + Noto Nastaliq Urdu (SIL OFL, bundled for offline use)
-deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup)
+deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
+            laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup)
 tests/      self-check (python -m unittest discover -s tests)
 ```
 
