@@ -1,6 +1,7 @@
 "use strict";
 // TV display. Keeps showing the last good content if the server cannot be reached.
-// URL options: ?screen=<name> shows content for that screen; ?preview=1 is the control panel's live preview.
+// URL options: ?screen=<name> shows content for that screen; ?preview=1 is the control panel's live preview;
+// ?preview=1&edit=1 is the visual editor's board (/admin/visual.html drives it, nothing runs by itself).
 
 const POLL_MS = 30000;
 const MAX_VIDEO_MS = 10 * 60 * 1000;
@@ -8,6 +9,7 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const SCREEN = /^[a-z0-9][a-z0-9-]{0,29}$/.test(params.get("screen") || "") ? params.get("screen") : "";
 const PREVIEW = params.has("preview");
+const EDIT = PREVIEW && params.get("edit") === "1";
 const CACHE_KEY = "nb-display-cache" + (SCREEN ? ":" + SCREEN : "");
 const ROTATION = ["notice", "media", "countdown"];
 
@@ -253,6 +255,11 @@ function renderSlide(s) {
     if (item.title) box.append(el("div", "caption", item.title));
   }
   if (item.link) box.append(qrBox(item.link));
+  box.dataset.id = item.id;
+  if (item.priority === "urgent" && item.attention) {
+    box.classList.add("attention"); // shakes in and its red frame pulses, unless animations are off (display.css)
+    box.append(el("i", "alert-frame"));
+  }
   return box;
 }
 
@@ -312,7 +319,7 @@ function nextSlide() {
 let fxCount = 0;
 function swapIn(stage, node) {
   const old = [...stage.children];
-  node.classList.add("fx" + (fxCount++ % 5)); // a different entrance each time (display.css)
+  node.classList.add("fx" + (fxCount++ % 8)); // a different entrance each time (display.css)
   old.forEach((o) => o.classList.add("out"));
   stage.append(node);
   requestAnimationFrame(() => requestAnimationFrame(() => node.classList.add("in")));
@@ -349,6 +356,7 @@ function renderEvents() {
   if (!list.length) return ul.replaceChildren(el("li", "none", t("noEvents")));
   ul.replaceChildren(...list.map(({ i, d }) => {
     const li = el("li", i === previewItem ? "preview" : null);
+    li.dataset.id = i.id;
     const what = el("div", "what");
     what.append(el("div", "t", i.title));
     const sub = [fWeekday(d)];
@@ -377,6 +385,7 @@ function renderCalendar() {
   if (!list.length) return ul.replaceChildren(el("li", "none", t("noCal")));
   ul.replaceChildren(...list.map(({ i, d, e }) => {
     const li = el("li", i === previewItem ? "preview" : null);
+    li.dataset.id = i.id;
     const what = el("div", "what");
     what.append(el("div", "t", i.title));
     const s = el("div", "s");
@@ -430,7 +439,9 @@ function renderTicker() {
   track.replaceChildren();
   items.forEach((i, n) => {
     if (n) track.append(el("span", "sep", "✦"));
-    track.append(el("span", null, i.title));
+    const line = el("span", null, i.title);
+    line.dataset.id = i.id;
+    track.append(line);
   });
   track.style.animation = "none";
   requestAnimationFrame(() => {
@@ -450,6 +461,7 @@ function renderHeader() {
   else logo.hidden = true;
   if (/^#[0-9a-f]{6}$/i.test(s.accent || "")) document.documentElement.style.setProperty("--accent", s.accent);
   document.title = s.name || "Notice Board";
+  document.documentElement.dataset.motion = ["calm", "off"].includes(s.motion) ? s.motion : "lively";
 }
 
 function renderEmergency() {
@@ -488,7 +500,12 @@ function tickClock() {
   $("clock").hidden = !ok;
   if (ok) {
     const now = new Date(nowMs());
-    $("time").textContent = fTime(now);
+    const time = fTime(now), box = $("time"), c = time.indexOf(":");
+    if (box.dataset.t !== time) { // only on change, so the colon's blink (display.css) keeps its rhythm
+      box.dataset.t = time;
+      if (c < 0) box.textContent = time;
+      else box.replaceChildren(time.slice(0, c), el("span", "colon", ":"), time.slice(c + 1));
+    }
     $("date").textContent = fLong(now);
   }
 }
@@ -559,7 +576,7 @@ window.addEventListener("error", () => {
 });
 
 // Preview: the control panel posts the draft item; show it straight away.
-if (PREVIEW) {
+if (PREVIEW && !EDIT) {
   window.addEventListener("message", (e) => {
     if (e.origin !== location.origin || !e.data || !("item" in e.data)) return;
     const d = e.data.item;
@@ -578,9 +595,11 @@ if (!PREVIEW) {
 }
 renderAll();
 tickClock();
-nextSlide();
-poll();
-setInterval(poll, POLL_MS);
 setInterval(tickClock, 1000);
-setInterval(maybeReload, 60000);
-setInterval(() => { renderEvents(); renderCalendar(); renderPrayers(); }, 60000); // roll dates over at midnight
+if (!EDIT) { // the visual editor supplies the content and picks the slide itself
+  nextSlide();
+  poll();
+  setInterval(poll, POLL_MS);
+  setInterval(maybeReload, 60000);
+  setInterval(() => { renderEvents(); renderCalendar(); renderPrayers(); }, 60000); // roll dates over at midnight
+}

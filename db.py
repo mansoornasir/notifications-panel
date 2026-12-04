@@ -52,12 +52,14 @@ ADDED_COLUMNS = {
         "screens": "TEXT NOT NULL DEFAULT '[]'",        # JSON list of screen names ([] = all screens)
         "status": "TEXT NOT NULL DEFAULT 'published'",  # published | pending (waiting for an admin)
         "created_by": "TEXT NOT NULL DEFAULT ''",
+        "attention": "INTEGER NOT NULL DEFAULT 0",      # 1: urgent item flashes to grab attention
     },
     "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
 }
 
 FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",
-          "category", "starts_at", "ends_at", "priority", "duration_s", "link", "screens"]
+          "category", "starts_at", "ends_at", "priority", "duration_s", "link", "screens",
+          "attention"]
 JSON_FIELDS = ("media", "screens")
 ACTIVITY_KEEP = 2000
 
@@ -68,6 +70,7 @@ DEFAULT_SETTINGS = {
     "slide_seconds": "10",
     "accent": "#1f6feb",
     "emergency": "",
+    "motion": "lively",  # display animations: lively | calm | off
     "sleep_from": "",   # HH:MM screen goes dark each night ("" = never)
     "sleep_until": "",  # HH:MM it wakes again
     "language": "en",   # display labels: en | ur | both

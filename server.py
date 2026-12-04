@@ -223,6 +223,7 @@ def validate_item(data):
         "priority": data.get("priority") or "normal",
         "link": clean_text(data.get("link"), "Link", 300),
     }
+    out["attention"] = 1 if out["priority"] == "urgent" and data.get("attention") else 0
     if out["link"]:
         if not re.fullmatch(r"https?://\S+", out["link"]):
             raise ApiError(400, "The link must start with http:// or https:// and have no spaces")
@@ -289,6 +290,8 @@ def clean_settings(data):
         raise ApiError(400, "Accent must be a colour like #1f6feb")
     if new.get("logo") and not (MEDIA_NAME.match(new["logo"]) and (config.MEDIA_DIR / new["logo"]).is_file()):
         raise ApiError(400, "Logo file missing. Upload it again.")
+    if "motion" in new and new["motion"] not in ("lively", "calm", "off"):
+        raise ApiError(400, "Unknown animation setting")
     if "language" in new and new["language"] not in ("en", "ur", "both"):
         raise ApiError(400, "Unknown language")
     if "prayer_asr" in new and new["prayer_asr"] not in ("hanafi", "standard"):

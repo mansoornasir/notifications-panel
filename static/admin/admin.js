@@ -117,10 +117,52 @@ const fDT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", h
 const showDate = (s) => (s ? (s.length > 10 ? fDT : fDate).format(parseDate(s)) : "");
 const utc = (s) => new Date(s.replace(" ", "T") + "Z"); // SQLite datetime('now')
 const isVideo = (n) => /\.(mp4|webm)$/i.test(n);
+// Icons (from Feather, MIT licence): drawn inline so the panel needs no icon font or internet.
+const ICONS = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  edit: '<path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/>',
+  trash: '<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  notice: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  star: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  ticker: '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 12h8M16 10l2 2-2 2"/>',
+  alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+  settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+};
+const KIND_ICON = { notice: "notice", media: "image", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker" };
+const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", emergency: "alert",
+  settings: "settings", users: "users", activity: "activity" };
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "i");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = ICONS[name]; // constant markup above, never user text
+  return svg;
+}
+function navIcons() {
+  document.querySelectorAll("nav a[data-view]").forEach((a) => a.querySelector("svg") || a.prepend(icon(NAV_ICON[a.dataset.view])));
+  for (const [sel, name] of [['a[href="/display"]', "monitor"], ['a[href="/admin/guide.html"]', "book"], ["#logout", "logout"]]) {
+    const a = document.querySelector(".nav-foot " + sel);
+    if (a && !a.querySelector("svg")) a.prepend(icon(name));
+  }
+}
+
 const screenNames = () => (settings.screen_names || "").split(",").filter(Boolean);
 
-function thumb(name, label) {
-  if (!name) return h("div", { class: "thumb" }, label || "Text");
+function thumb(name, label, ic) {
+  if (!name) return h("div", { class: "thumb" }, ic ? icon(ic) : null, label || "Text");
   if (isVideo(name)) return h("div", { class: "thumb" }, h("video", { src: "/media/" + name, muted: true, preload: "metadata" }));
   return h("div", { class: "thumb" }, h("img", { src: "/media/" + name, loading: "lazy", alt: "" }));
 }
@@ -130,7 +172,7 @@ const VIEWS = {
   notices: {
     title: "Notices & media",
     kinds: ["notice", "media", "countdown"],
-    add: [["notice", "+ Text notice"], ["media", "+ Poster / PDF / Video"], ["countdown", "+ Countdown"]],
+    add: [["notice", "Text notice"], ["media", "Poster / PDF / Video"], ["countdown", "Countdown"]],
     sort: (a, b) => a.sort - b.sort || a.id - b.id,
     movable: true,
     empty: "Nothing in the rotation yet. Add a text notice, a countdown, or upload a poster, PDF or video.",
@@ -147,7 +189,7 @@ const VIEWS = {
   events: {
     title: "Upcoming events",
     kinds: ["event"],
-    add: [["event", "+ Event"]],
+    add: [["event", "Event"]],
     importKind: "event",
     sort: (a, b) => (a.event_date < b.event_date ? -1 : 1),
     empty: "No events. Events appear in the sidebar until their date passes.",
@@ -156,7 +198,7 @@ const VIEWS = {
   calendar: {
     title: "Academic calendar",
     kinds: ["calendar"],
-    add: [["calendar", "+ Calendar entry"]],
+    add: [["calendar", "Calendar entry"]],
     importKind: "calendar",
     sort: (a, b) => (a.event_date < b.event_date ? -1 : 1),
     empty: "No calendar entries. Add exams, holidays, registration dates, or import them from a spreadsheet.",
@@ -165,7 +207,7 @@ const VIEWS = {
   ticker: {
     title: "Ticker",
     kinds: ["ticker"],
-    add: [["ticker", "+ Ticker message"]],
+    add: [["ticker", "Ticker message"]],
     sort: (a, b) => a.sort - b.sort || a.id - b.id,
     movable: true,
     empty: "No ticker messages. Short one-line updates scroll along the bottom of the screen.",
@@ -230,26 +272,27 @@ async function render() {
     const st = status(i);
     const where = i.screens && i.screens.length ? "only " + i.screens.join(", ") : "";
     return h("div", { class: "item" + (st === "pending" ? " is-pending" : "") },
-      i.kind === "event" || i.kind === "calendar" || i.kind === "ticker" ? null : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : "Text"),
+      i.kind === "event" || i.kind === "calendar" || i.kind === "ticker" ? h("div", { class: "kind-ic" }, icon(KIND_ICON[i.kind]))
+        : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : "Text", KIND_ICON[i.kind]),
       h("div", { class: "info" },
         h("div", { class: "t", dir: "auto" }, i.title || i.body.slice(0, 80) || "(untitled)"),
         h("div", { class: "s" },
           h("span", { class: "pill " + st }, STATUS_TEXT[st]),
-          i.priority === "urgent" ? h("span", { class: "pill urgent" }, "Urgent") : null,
+          i.priority === "urgent" ? h("span", { class: "pill urgent" }, i.attention ? "Urgent, flashing" : "Urgent") : null,
           [...v.describe(i), where, i.starts_at && "from " + showDate(i.starts_at), i.ends_at && "until " + showDate(i.ends_at),
             i.created_by && "by " + i.created_by].filter(Boolean).join(" · "))),
       h("div", { class: "actions" },
-        st === "pending" && isAdmin() ? h("button", { class: "primary", onclick: () => approve(i) }, "Approve") : null,
-        v.movable ? h("button", { class: "icon", title: "Move up", disabled: n === 0, onclick: () => move(i, "up") }, "↑") : null,
-        v.movable ? h("button", { class: "icon", title: "Move down", disabled: n === list.length - 1, onclick: () => move(i, "down") }, "↓") : null,
-        h("button", { onclick: () => openEditor(i.kind, i) }, "Edit"),
-        h("button", { class: "danger", onclick: () => remove(i) }, "Delete")));
+        st === "pending" && isAdmin() ? h("button", { class: "primary", onclick: () => approve(i) }, icon("check"), "Approve") : null,
+        v.movable ? h("button", { class: "icon", title: "Move up", "aria-label": "Move up", disabled: n === 0, onclick: () => move(i, "up") }, icon("up")) : null,
+        v.movable ? h("button", { class: "icon", title: "Move down", "aria-label": "Move down", disabled: n === list.length - 1, onclick: () => move(i, "down") }, icon("down")) : null,
+        h("button", { onclick: () => openEditor(i.kind, i) }, icon("edit"), "Edit"),
+        h("button", { class: "danger", onclick: () => remove(i) }, icon("trash"), "Delete")));
   });
   main.replaceChildren(
     h("div", { class: "head" }, h("h1", null, v.title),
       h("div", { class: "row" },
-        v.importKind ? h("button", { onclick: () => openImport(v.importKind) }, "Import from Excel / CSV") : null,
-        v.add.map(([k, label]) => h("button", { class: "primary", onclick: () => openEditor(k) }, label)))),
+        v.importKind ? h("button", { onclick: () => openImport(v.importKind) }, icon("upload"), "Import from Excel / CSV") : null,
+        v.add.map(([k, label]) => h("button", { class: "primary", onclick: () => openEditor(k) }, icon("plus"), label)))),
     rows.length ? h("div", { class: "list" }, rows) : h("div", { class: "empty" }, v.empty));
 }
 
@@ -285,7 +328,7 @@ function renderEmergency() {
       h("div", { class: "row end" },
         live ? h("button", { onclick: () => save("") }, "Clear alert") : null,
         h("button", { class: "danger solid", onclick: () => ta.value.trim() ? save(ta.value.trim()) : toast("Write a message first") },
-          live ? "Update alert" : "Show alert now"))));
+          icon("alert"), live ? "Update alert" : "Show alert now"))));
 }
 
 // ---------- settings ----------
@@ -331,6 +374,8 @@ function renderSettings() {
     sleepUntil: h("input", { type: "time", value: settings.sleep_until || "" }),
     language: h("select", null, [["en", "English"], ["ur", "اردو (Urdu)"], ["both", "English and Urdu headings"]].map(([v, l]) =>
       h("option", { value: v, selected: settings.language === v }, l))),
+    motion: h("select", null, [["lively", "Lively"], ["calm", "Calm (slides fade, nothing else moves)"], ["off", "Off (only the ticker moves)"]].map(([v, l]) =>
+      h("option", { value: v, selected: (settings.motion || "lively") === v }, l))),
   };
   const logoInput = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp" });
   logoInput.addEventListener("change", async () => {
@@ -344,7 +389,7 @@ function renderSettings() {
   const saveGeneral = () => {
     if (!f.sleepFrom.value !== !f.sleepUntil.value) return toast("Set both sleep times, or clear both");
     saveSettings({ name: f.name.value, subtitle: f.subtitle.value, slide_seconds: f.slide.value, accent: f.accent.value, logo: logo || "",
-      sleep_from: f.sleepFrom.value, sleep_until: f.sleepUntil.value, language: f.language.value });
+      sleep_from: f.sleepFrom.value, sleep_until: f.sleepUntil.value, language: f.language.value, motion: f.motion.value });
   };
 
   // Prayer times
@@ -399,7 +444,8 @@ function renderSettings() {
       h("div", { class: "row" },
         h("label", null, "Seconds per slide", f.slide),
         h("label", null, "Accent colour", f.accent),
-        h("label", null, "Screen labels", f.language)),
+        h("label", null, "Screen labels", f.language),
+        h("label", null, "Animations", f.motion)),
       h("div", { class: "row" },
         h("label", null, "Screen off at ", h("span", { class: "hint" }, "(optional)"), f.sleepFrom),
         h("label", null, "Screen on at", f.sleepUntil)),
@@ -534,7 +580,7 @@ function openEditor(kind, item) {
   if (kind === "notice") {
     fields.push(text("title", "Title", it.title, { maxlength: 200 }));
     F.body = h("textarea", { dir: "auto", maxlength: 3000 }, it.body || "");
-    fields.push(h("label", null, "Text ", h("span", { class: "hint" }, "(Urdu and English both work. **bold**, and start a line with - for a bullet)"), F.body));
+    fields.push(h("label", null, "Text ", h("span", { class: "hint" }, "(Urdu and English both work. Put ** before and after words to make them bold, like **Monday**. Start a line with - to make a bullet point.)"), F.body));
     fields.push(uploader("Image (optional)", "image/png,image/jpeg,image/webp,image/gif", true));
   }
   if (kind === "media") {
@@ -556,9 +602,13 @@ function openEditor(kind, item) {
   if (kind === "notice" || kind === "media" || kind === "countdown") {
     F.urgent = h("input", { type: "checkbox", checked: it.priority === "urgent" });
     F.duration = h("input", { type: "number", min: 3, max: 600, value: it.duration_s || "", placeholder: settings.slide_seconds });
+    F.attention = h("input", { type: "checkbox", checked: !!it.attention });
+    const flash = h("label", { class: "check" }, F.attention, "Flash to grab attention ", h("span", { class: "hint" }, "(shakes in, red border pulses)"));
+    flash.hidden = !F.urgent.checked;
+    F.urgent.addEventListener("change", () => (flash.hidden = !F.urgent.checked));
     fields.push(h("div", { class: "row" },
       h("label", null, "Seconds on screen ", h("span", { class: "hint" }, "(videos play to the end)"), F.duration),
-      h("label", { class: "check" }, F.urgent, "Urgent (shown first, red)")));
+      h("div", null, h("label", { class: "check" }, F.urgent, "Urgent (shown first, red)"), flash)));
   }
   if (kind === "event") {
     fields.push(text("title", "Event name", it.title, { maxlength: 200, required: true }));
@@ -659,6 +709,7 @@ function collect() {
     link: F.link ? F.link.value.trim() : "",
     media: editing.media,
     priority: F.urgent && F.urgent.checked ? "urgent" : "normal",
+    attention: !!(F.urgent && F.urgent.checked && F.attention.checked),
     duration_s: F.duration ? F.duration.value || null : null,
     category: F.category ? F.category.value : "",
     event_date: F.date ? F.date.value + (F.time && F.time.value ? "T" + F.time.value : "") : null,
@@ -828,6 +879,7 @@ async function start() {
     $("who").textContent = `${me.username} (${me.role})`;
     document.querySelectorAll("[data-admin]").forEach((e) => (e.hidden = !isAdmin()));
     $("nav-settings").textContent = isAdmin() ? "Settings" : "Your account";
+    navIcons();
     await load();
   } catch (e) {
     $("view").textContent = "Cannot reach the server: " + e.message;

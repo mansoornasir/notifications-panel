@@ -154,21 +154,33 @@ body::after { width: 55rem; height: 55rem; right: -16rem; bottom: -24rem; animat
 @keyframes drift1 { to { transform: translate(38rem, 18rem) scale(1.15); } }
 @keyframes drift2 { to { transform: translate(-46rem, -14rem) scale(0.9); } }
 
-/* Header: a shine sweeps across now and then (a moving gradient would repaint the band every frame) */
-header { position: relative; overflow: hidden; background-image: linear-gradient(110deg, var(--accent), var(--accent2) 55%, #db2777); }
+/* Header: slowly shifting gradient and a shine that sweeps across now and then */
+header { position: relative; overflow: hidden; background-size: 220% 100%;
+  background-image: linear-gradient(110deg, var(--accent), var(--accent2), #db2777, var(--accent2), var(--accent));
+  animation: hue-slide 16s ease-in-out infinite alternate; }
+@keyframes hue-slide { to { background-position: 100% 0; } }
+/* Clock colon blinks (display.js wraps it in .colon) */
+#time .colon { animation: blink 1s steps(2, jump-none) infinite; }
 header::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; pointer-events: none;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent); transform: translateX(-120%);
   animation: shine 9s ease-in-out infinite; }
 @keyframes shine { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(420%); } }
 
-/* Slide changes: display.js picks one of five entrances (fx0..fx4) in turn; the old slide shrinks away */
+/* Slide changes: display.js picks one of eight entrances (fx0..fx7) in turn; the old slide shrinks away */
 .slide.in { animation: var(--fx, none) 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
 .slide.fx0 { --fx: fx-pop; }
 .slide.fx1 { --fx: fx-rise; }
 .slide.fx2 { --fx: fx-swing; transform-origin: 0 50%; }
 .slide.fx3 { --fx: fx-reveal; }
 .slide.fx4 { --fx: fx-drop; }
+.slide.fx5 { --fx: fx-flip; transform-origin: 50% 0; }
+.slide.fx6 { --fx: fx-zoom; }
+.slide.fx7 { --fx: fx-skid; }
 .slide.out { animation: fx-out 0.7s ease-in both; }
+@keyframes fx-flip { from { opacity: 0; transform: perspective(120rem) rotateX(-80deg); } to { opacity: 1; transform: none; } }
+@keyframes fx-zoom { from { opacity: 0; transform: scale(1.35); } to { opacity: 1; transform: none; } }
+@keyframes fx-skid { from { opacity: 0; transform: translateX(60%) skewX(-12deg); } 70% { transform: translateX(-2%) skewX(3deg); }
+  to { opacity: 1; transform: none; } }
 @keyframes fx-pop { from { opacity: 0; transform: scale(0.6) rotate(-4deg); } to { opacity: 1; transform: none; } }
 @keyframes fx-rise { from { opacity: 0; transform: translateY(35%) scale(0.95); } to { opacity: 1; transform: none; } }
 @keyframes fx-swing { from { opacity: 0; transform: perspective(120rem) rotateY(60deg); } to { opacity: 1; transform: none; } }
@@ -196,6 +208,22 @@ header::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; 
   background: radial-gradient(circle, var(--tone) 0.22rem, transparent 0.24rem) 0 0 / 1.6rem 1.6rem;
   animation: bob 6s ease-in-out infinite alternate; }
 .notice.has-qr::before { right: auto; left: 55%; }
+/* Titles in a two-colour gradient of the notice's colour */
+.notice h2 { background: linear-gradient(95deg, color-mix(in srgb, var(--tone) 75%, #0b0d12), color-mix(in srgb, var(--tone) 55%, #db2777));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  /* the gradient only paints inside the box: give Nastaliq's overhanging letters room, without moving the text */
+  padding: 0.2em 0.5em; margin: -0.2em -0.5em 0.25em; }
+/* Urdu: Nastaliq strokes rise far above the line and the gradient would cut them off (ک reads as ل) */
+.notice h2:dir(rtl) { background: none; color: color-mix(in srgb, var(--tone) 70%, #0b0d12); }
+
+/* Posters drift and zoom slowly while they are on screen */
+.slide.in.media img { animation: kenburns 16s ease-out both; }
+@keyframes kenburns { from { transform: scale(1); } to { transform: scale(1.12) translate(-2%, -1.5%); } }
+
+/* Sidebar cards float gently, out of step with each other */
+aside section { animation: float 7s ease-in-out infinite alternate; }
+aside section:nth-child(odd) { animation-delay: -3.5s; }
+@keyframes float { to { transform: translateY(-0.45rem); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes bob { to { transform: translate(1.5rem, -1rem); } }
 
@@ -238,15 +266,37 @@ aside li:nth-child(3) .when { animation-delay: 2.8s; }
 aside li:nth-child(4) .when { animation-delay: 4.2s; }
 aside li:nth-child(5) .when { animation-delay: 5.6s; }
 aside li:nth-child(6) .when { animation-delay: 7s; }
-@keyframes spotlight { 0%, 14%, 100% { transform: none; } 6% { transform: scale(1.15) rotate(-4deg); } }
+@keyframes spotlight { 0%, 14%, 100% { transform: none; box-shadow: none; }
+  6% { transform: scale(1.15) rotate(-4deg); box-shadow: 0 0.4rem 1rem color-mix(in srgb, var(--chip) 35%, transparent); } }
 #prayers .p.next { animation: glow 2.5s ease-in-out infinite alternate; }
-@keyframes glow { to { transform: scale(1.06); } }
+@keyframes glow { to { box-shadow: 0 0 1.2rem color-mix(in srgb, var(--accent) 60%, transparent); transform: scale(1.06); } }
 
 /* Ticker: spinning stars between the lines, and a live dot on the label */
 #ticker-track .sep { display: inline-block; animation: spin 3s linear infinite; }
 .ticker-label::before { content: ""; width: 0.65rem; height: 0.65rem; border-radius: 50%; background: #dc2626;
   margin-inline-end: 0.7rem; animation: blink 1.2s steps(2, jump-none) infinite; }
 @keyframes blink { 50% { opacity: 0.2; } }
+
+/* Urgent items with "Flash to grab attention": they shake in, the red frame pulses and the badge throbs.
+   This shows on a calm board too; only "Off" stops it. */
+.alert-frame { position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit;
+  border: 0.8rem solid var(--urgent); animation: alert-pulse 0.9s ease-in-out infinite alternate; }
+@keyframes alert-pulse { from { opacity: 1; } to { opacity: 0.15; } }
+html:not([data-motion=off]) .slide.attention.in { animation: fx-alert 1s ease-out both !important; }
+html:not([data-motion=off]) .attention .badge { animation: alert-badge 0.6s ease-in-out infinite alternate !important; }
+html:not([data-motion=off]) .attention .alert-frame { animation: alert-pulse 0.9s ease-in-out infinite alternate !important; }
+@keyframes fx-alert { 0% { opacity: 0; transform: scale(1.06); } 25% { opacity: 1; transform: translateX(-2.5%); }
+  40% { transform: translateX(2.5%); } 55% { transform: translateX(-1.5%); } 70% { transform: translateX(1.5%); }
+  85% { transform: translateX(-0.5%); } 100% { opacity: 1; transform: none; } }
+@keyframes alert-badge { to { transform: scale(1.15); } }
+
+/* Settings > Display > Animations. Calm: slides cross-fade and the progress dot fills; nothing else moves.
+   Off: only the ticker moves. :where() keeps these rules weak, so the exceptions above and below win. */
+html[data-motion=calm] :where(*:not(#ticker-track)), html[data-motion=calm] ::before, html[data-motion=calm] ::after {
+  animation: none !important; }
+html[data-motion=calm] #dots span.on::after { animation: fill var(--dur, 10s) linear both !important; }
+html[data-motion=off] :where(*:not(#ticker-track)), html[data-motion=off] ::before, html[data-motion=off] ::after {
+  animation: none !important; transition: none !important; }
 
 /* Screens or browsers set to reduce motion keep the colours but drop the movement */
 @media (prefers-reduced-motion: reduce) {

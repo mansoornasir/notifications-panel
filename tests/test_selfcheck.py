@@ -88,6 +88,11 @@ class SelfCheck(unittest.TestCase):
             server.validate_item({"kind": "notice", "title": "x", "starts_at": "not-a-date"})
         with self.assertRaises(server.ApiError):
             server.validate_item({"kind": "media", "media": ["../../etc/passwd"]})
+        # "Flash to grab attention" only sticks to urgent items
+        self.assertEqual(server.validate_item({"kind": "notice", "title": "x", "attention": True})["attention"], 0)
+        self.assertEqual(server.validate_item({"kind": "notice", "title": "x", "priority": "urgent", "attention": True})["attention"], 1)
+        with self.assertRaises(server.ApiError):
+            server.clean_settings({"motion": "wild"})
 
     def test_02_full_flow(self):
         anon = urllib.request.build_opener()
@@ -645,7 +650,8 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(st, 200)
         script = json.loads(body)["script"]
         script.encode("ascii")  # Windows PowerShell 5.1 reads a file without a BOM as ANSI
-        self.assertNotIn("__", script.split("$ErrorActionPreference")[0].split("param(")[1])
+        for ph in ("__BOARD__", "__KEY__", "__PIN__"):  # not a bare "__": the random key may contain one
+            self.assertNotIn(ph, script)
         key = re.search(r"\$Key = '([^']+)'", script)[1]
         self.assertIn(f"$Board = 'http://127.0.0.1:{config.PORT}'", script)  # the board's port, from config
         self.assertIn("$Pin = ''", script)  # plain HTTP: nothing to pin

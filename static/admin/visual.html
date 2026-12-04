@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual editor (experimental) · Notice Board</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/admin/visual.css">
+</head>
+<body>
+<header class="top">
+  <strong>Visual editor</strong> <span class="badge">Experimental</span>
+  <span class="tip">Click any text on the board and type. Changes are saved when you click away.</span>
+  <span class="spacer"></span>
+  <span id="who" class="muted"></span>
+  <a href="/admin">Classic control panel</a>
+</header>
+
+<div id="login" class="note" hidden>
+  <p>Please log in on the <a href="/admin">control panel</a> first, then come back to this page.</p>
+</div>
+
+<div id="narrow" class="note">
+  <p>The visual editor needs a wider screen (a laptop or a desktop computer).</p>
+  <p>On a phone, use the <a href="/admin">control panel</a>.</p>
+</div>
+
+<div id="app" hidden>
+  <section class="work">
+    <div id="board-wrap"><iframe id="board" title="The notice board"></iframe></div>
+    <div class="strip-head">
+      <h2>Slides <span class="muted">(drag to change the order; urgent ones always come first)</span></h2>
+      <span class="spacer"></span>
+      <button data-new="notice">+ Text notice</button>
+      <button data-new="media">+ Poster / PDF / Video</button>
+      <button data-new="countdown">+ Countdown</button>
+      <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.mp4,.webm" hidden>
+    </div>
+    <div id="strip"></div>
+    <progress id="progress" max="1" hidden></progress>
+  </section>
+  <aside id="side">
+    <div id="props"></div>
+    <div id="hidden-box"></div>
+  </aside>
+</div>
+
+<div id="toast" hidden></div>
+<script src="/admin/visual.js"></script>
+</body>
+</html>
