@@ -240,7 +240,8 @@ async function render() {
   const list = items.filter((i) => v.kinds.includes(i.kind)).sort(v.sort);
   const rows = list.map((i, n) => {
     const st = status(i);
-    const where = i.screens && i.screens.length ? "only " + i.screens.join(", ") : "";
+    const where = (i.programmes || []).length ? `only on ${i.programmes.join(", ")} students' card taps`
+      : i.screens && i.screens.length ? "only " + i.screens.join(", ") : "";
     return h("div", { class: "item" + (st === "pending" ? " is-pending" : "") },
       i.kind === "event" || i.kind === "calendar" || i.kind === "ticker" ? h("div", { class: "kind-ic" }, icon(KIND_ICON[i.kind]))
         : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : i.kind === "lostfound" ? "No photo" : "Text", KIND_ICON[i.kind]),
@@ -542,12 +543,12 @@ function iconCard(ic, title, ...kids) {
 const goCards = (page) => h("button", { onclick: () => (location.hash = page) }, icon(NAV_ICON[page]), CARD_PAGES[page]);
 
 async function renderCards(view) {
-  const { available, students } = await api("GET", "cms/students");
+  const res = await api("GET", "cms/students"), { available, students } = res;
   const notes = [];
   if (!available) notes.push(h("div", { class: "banner" }, h("p", null, "Student cards need python3-cryptography on the board: sudo apt-get install python3-cryptography, then restart the board.")));
   if (settings.cms_enabled !== "1") notes.push(h("div", { class: "banner" }, h("p", null, "Taps are switched off: the board ignores cards and roll numbers for now."),
     view === "cards-settings" ? null : goCards("cards-settings")));
-  const body = view === "cards-enrol" ? cardsEnrol() : view === "cards-students" ? cardsStudents(students)
+  const body = view === "cards-enrol" ? cardsEnrol() : view === "cards-students" ? cardsStudents(students, res)
     : view === "cards-return" ? cardsReturn() : cardsSettings();
   return [h("div", { class: "head" }, h("h1", { class: "with-ic" }, h("span", { class: "kind-ic" }, icon(NAV_ICON[view])), CARD_PAGES[view])), ...notes, ...body];
 }
@@ -587,7 +588,53 @@ function cardsEnrol() {
   ];
 }
 
-function cardsStudents(students) {
+// Taps of the last 30 days, without names: how often the summary showed, and why it didn't.
+function cardsUsage(usage) {
+  const day = (n) => { const d = new Date(Date.now() - n * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const sum = (since, ok) => usage.filter((u) => u.day >= day(since) && (u.outcome === "ok") === ok).reduce((a, u) => a + u.n, 0);
+  const why = {};
+  for (const u of usage) if (u.outcome !== "ok") why[u.outcome] = (why[u.outcome] || 0) + u.n;
+  const WHY = { "CMS down": "CMS not answering", "not enrolled": "card or roll number not enrolled", "enrol again": "must enrol again",
+    "lost card": "lost card tapped", typed: "card number typed instead of tapped", busy: "board busy", removed: "removed by the student at the board" };
+  const tile = (count, label, cls) => h("div", { class: "tile " + (cls || "") }, h("b", null, count), h("span", null, label));
+  return iconCard("activity", "Taps",
+    h("div", { class: "tiles" }, tile(sum(0, true), "summaries today"), tile(sum(6, true), "last 7 days"), tile(sum(29, true), "last 30 days"),
+      tile(sum(29, false), "didn't work (30 days)", why["CMS down"] ? "warn" : "")),
+    h("p", { class: "muted" }, Object.keys(why).length
+      ? "Not shown, last 30 days: " + Object.entries(why).map(([k, n]) => `${n} ${WHY[k] || k}`).join(" · ") + "."
+      : "No failed taps in the last 30 days."));
+}
+
+// A graduating batch leaves: remove every student whose roll number starts with the same letters.
+function cardsBatch() {
+  const prefix = h("input", { type: "text", autocomplete: "off", placeholder: "e.g. BSSE-21" });
+  const out = h("div");
+  const find = async () => {
+    try {
+      const { reg_nos } = await api("POST", "cms/remove-batch", { prefix: prefix.value.trim() });
+      if (!reg_nos.length) return out.replaceChildren(h("p", { class: "muted" }, "No enrolled student's roll number starts with that."));
+      const go = async (ev) => {
+        const btn = ev.currentTarget;
+        if (!confirm(`Remove all ${reg_nos.length} students? Their stored CMS passwords are deleted and their cards stop working. Collect the cards so they can go to new students.`)) return;
+        btn.disabled = true;
+        try {
+          const r = await api("POST", "cms/remove-batch", { prefix: prefix.value.trim(), count: reg_nos.length });
+          toast(`Removed ${r.removed} students`);
+          render();
+        } catch (err) { toast(err.message); btn.disabled = false; }
+      };
+      out.replaceChildren(h("p", null, `${reg_nos.length} student${reg_nos.length === 1 ? "" : "s"}: ` + reg_nos.slice(0, 30).join(", ") + (reg_nos.length > 30 ? ", …" : "")),
+        h("div", { class: "row end" }, h("button", { class: "danger solid", onclick: go }, icon("trash"), `Remove ${reg_nos.length}`)));
+    } catch (err) { toast(err.message); }
+  };
+  prefix.addEventListener("keydown", (ev) => { if (ev.key === "Enter") find(); });
+  return iconCard("users", "A batch graduates",
+    h("div", { class: "row" }, h("label", null, "Roll numbers starting with", prefix), h("button", { style: "flex:none", onclick: find }, icon("search"), "Find")),
+    h("p", { class: "muted" }, "You see the list before anything is removed. Without this, they are removed anyway once their cards are unused for the days set in Card settings."),
+    out);
+}
+
+function cardsStudents(students, res) {
   const linkCard = async (s) => {
     const code = prompt(`Card for ${s.reg_no}: tap it on the desk reader, or type the number printed on it. From then on only the card works, not the roll number.`);
     if (!code || !code.trim()) return;
@@ -597,7 +644,7 @@ function cardsStudents(students) {
     if (!confirm(`Remove ${s.reg_no}? Their stored CMS password is deleted, and their card stops working.`)) return;
     try { await api("DELETE", "cms/students/" + encodeURIComponent(s.reg_no)); toast("Removed " + s.reg_no); render(); } catch (err) { toast(err.message); }
   };
-  if (!students.length) return [h("div", { class: "empty" }, h("p", null, "Nobody enrolled yet."), goCards("cards-enrol"))];
+  if (!students.length) return [h("div", { class: "empty" }, h("p", null, "Nobody enrolled yet."), goCards("cards-enrol")), cardsUsage(res.usage)];
   const n = (f) => students.filter(f).length;
   const tile = (ic, count, label, cls) => h("div", { class: "tile " + (cls || "") }, h("span", { class: "kind-ic" }, icon(ic)), h("b", null, count), h("span", null, label));
   const lost = async (s) => {
@@ -607,6 +654,8 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
     try { await api("POST", "cms/students/" + encodeURIComponent(s.reg_no) + "/lost", {}); toast("Card blocked"); render(); } catch (err) { toast(err.message); }
   };
   const noCard = n((s) => !s.card);
+  // Free cards: bought minus linked minus lost. A student who removed themselves at the board may still hold one.
+  const bought = Number(settings.cms_cards_bought) || 0, free = bought - n((s) => s.card === 1) - res.lost_cards;
   const lostCount = n((s) => s.card === 2);
   // card: 0 roll number, 1 card linked, 2 card reported lost
   const CARD_IC = ["hash", "card", "lock"];
@@ -635,10 +684,16 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
       tile("card", n((s) => s.card === 1), "with a card"),
       tile("hash", noCard, "roll number only", noCard ? "warn" : ""),
       lostCount ? tile("lock", lostCount, "card lost", "warn") : null,
-      tile("alert", n((s) => s.status !== "ok"), "must enrol again", n((s) => s.status !== "ok") ? "warn" : "")),
+      tile("alert", n((s) => s.status !== "ok"), "must enrol again", n((s) => s.status !== "ok") ? "warn" : ""),
+      bought ? h("div", { title: "Bought, minus linked and lost cards. A student who removed themselves at the board may still hold one." },
+        tile("card", Math.max(0, free), `free of ${bought} cards`, free < 5 ? "warn" : "")) : null),
     ...(noCard ? [h("p", { class: "muted" }, "Anyone who knows a roll number can type it at the board and see that student's summary, so link a card to each student as soon as cards arrive.")] : []),
-    h("label", { class: "search" }, icon("search"), search),
+    h("div", { class: "row" }, h("label", { class: "search" }, icon("search"), search),
+      h("a", { class: "btn", style: "flex:none", href: "/api/cms/students.csv", download: "", title: "Who enrolled and agreed when, for the college's records. No passwords or card numbers." },
+        icon("book"), "Download list (CSV)")),
     list,
+    cardsUsage(res.usage),
+    cardsBatch(),
   ];
 }
 
@@ -652,7 +707,7 @@ function cardsReturn() {
     try {
       const r = await api("POST", "cms/handover", { card });
       const reset = () => { code.value = ""; out.replaceChildren(); code.focus(); }; // ready for the next card
-      if (r.lost_by) {
+      if (r.lost_by != null) {
         const free = async (ev) => {
           const btn = ev.currentTarget;
           btn.disabled = true;
@@ -661,8 +716,9 @@ function cardsReturn() {
         };
         out.replaceChildren(iconCard("lock", "This card was reported lost",
           h("div", { class: "item" }, h("div", { class: "kind-ic" }, icon("lock")),
-            h("div", { class: "info" }, h("div", { class: "t" }, r.lost_by), h("div", { class: "s" }, "reported lost " + fDate.format(utc(r.lost_at))))),
-          h("p", { class: "muted" }, `It is blocked at the board. If it turned up, give it back to ${r.lost_by} with Link card under Students, or free it here so any student can have it.`),
+            h("div", { class: "info" }, h("div", { class: "t" }, r.lost_by || "A former student"), h("div", { class: "s" }, "reported lost " + fDate.format(utc(r.lost_at))))),
+          h("p", { class: "muted" }, r.lost_by ? `It is blocked at the board. If it turned up, give it back to ${r.lost_by} with Link card under Students, or free it here so any student can have it.`
+            : "It is blocked at the board. Its student has since left: free it here so any student can have it."),
           h("div", { class: "row end" }, h("button", { onclick: reset }, "Cancel"), h("button", { class: "primary", onclick: free }, icon("check"), "Free this card"))));
         return;
       }
@@ -711,9 +767,11 @@ function cardsSettings() {
     prob: h("input", { type: "text", inputmode: "decimal", value: settings.cms_probation, placeholder: "e.g. 2.00" }),
     credits: h("input", { type: "text", value: settings.cms_credits, placeholder: "e.g. BSSE=136, BSCS=133, *=136" }),
     forget: h("input", { type: "number", min: 0, max: 3650, value: settings.cms_forget_days ?? "180" }),
+    bought: h("input", { type: "number", min: 0, value: settings.cms_cards_bought ?? "0" }),
+    reader: h("input", { type: "number", min: 0, max: 1000, value: settings.cms_reader_ms ?? "80" }),
   };
   const save = () => saveSettings({ cms_enabled: f.on.checked ? "1" : "0", cms_seconds: f.secs.value, cms_probation: f.prob.value.trim(),
-    cms_credits: f.credits.value.trim(), cms_forget_days: f.forget.value });
+    cms_credits: f.credits.value.trim(), cms_forget_days: f.forget.value, cms_cards_bought: f.bought.value, cms_reader_ms: f.reader.value });
   return [
     h("p", { class: "muted" }, "A student taps their card at the board and sees their CMS summary (CGPA, credit hours, fee and registration status, requests) for a few seconds."),
     iconCard("monitor", "At the board",
@@ -722,6 +780,10 @@ function cardsSettings() {
     iconCard("notice", "What the summary shows",
       h("div", { class: "row" }, h("label", null, "Probation warning below CGPA", f.prob),
         h("label", null, "Credit hours per degree ", h("span", { class: "hint" }, "(roll number prefix = hours; * for the rest)"), f.credits))),
+    iconCard("card", "Cards and reader",
+      h("div", { class: "row" }, h("label", null, "Cards the college has bought ", h("span", { class: "hint" }, "(for the free cards count)"), f.bought),
+        h("label", null, "Reader speed, ms between keys ", h("span", { class: "hint" }, "(0 = also accept typed card numbers)"), f.reader)),
+      h("p", { class: "muted" }, "Anyone can read a card's number with an NFC phone, so the board accepts a linked card only when the reader types it: no two keys more than this far apart. People type far slower. If real taps are refused with \u201cPlease tap your card on the reader\u201d, raise this number.")),
     iconCard("clock", "Leavers",
       h("div", { class: "row" }, h("label", null, "Remove students whose card is unused for (days) ", h("span", { class: "hint" }, "(0 = never)"), f.forget)),
       h("p", { class: "muted" }, "Checked every hour while taps are on. Each removal is in the Activity log.")),
@@ -872,6 +934,12 @@ function openEditor(kind, item) {
       F.screens.map((c) => h("label", { class: "check" }, c, c.value))));
   }
 
+  if (kind === "notice" && (settings.cms_enabled === "1" || (it.programmes || []).length)) {
+    F.programmes = h("input", { type: "text", value: (it.programmes || []).join(", "), placeholder: "e.g. BSSE, BSCS", autocomplete: "off" });
+    more.push(h("label", null, "Only for students of ", h("span", { class: "hint" }, "(roll number letters; empty = everyone)"), F.programmes),
+      h("p", { class: "muted" }, "With programmes filled in, the notice leaves the screens and shows only when one of their students taps a card."));
+  }
+
   F.starts = h("input", { type: "datetime-local", value: dtValue(it.starts_at) });
   // A new gallery promotes a recent event: it ends by itself after a week unless changed.
   F.ends = h("input", { type: "datetime-local", value: !item && kind === "gallery" ? weekFromNow()
@@ -880,7 +948,7 @@ function openEditor(kind, item) {
   if (kind === "gallery") fields.push(h("p", { class: "muted" }, "Shown between these times. An empty Show from means now."), schedule);
   else if (kind === "lostfound") fields.push(h("p", { class: "muted" }, "Leaves the screen by itself after Show until. Press Returned (or Found) in the list once the owner has it."), schedule);
   else more.push(h("p", { class: "muted" }, "Schedule: show only between these times (empty: from now, until deleted)"), schedule);
-  if (more.length) fields.push(h("details", { class: "more", open: !!((kind !== "gallery" && (it.starts_at || it.ends_at)) || it.link || it.duration_s || (it.screens || []).length) },
+  if (more.length) fields.push(h("details", { class: "more", open: !!((kind !== "gallery" && (it.starts_at || it.ends_at)) || it.link || it.duration_s || (it.screens || []).length || (it.programmes || []).length) },
     h("summary", null, "More options ", h("span", { class: "hint" },
       kind === "notice" || kind === "media" ? "(QR code link, seconds on screen, schedule)" : kind === "gallery" ? "(seconds per photo)" : "(schedule)")), more));
 
@@ -1001,6 +1069,7 @@ function collect() {
     starts_at: F.starts.value || null,
     ends_at: F.ends.value || null,
     screens: F.screens && !F.allScreens.checked ? F.screens.filter((c) => c.checked).map((c) => c.value) : [],
+    programmes: F.programmes ? F.programmes.value.split(/[\s,]+/).filter(Boolean) : editing.item ? editing.item.programmes || [] : [],
   };
 }
 

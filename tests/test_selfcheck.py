@@ -723,7 +723,7 @@ class SelfCheck(unittest.TestCase):
         today = time.strftime("%Y-%m-%d")
         tomorrow = time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400))
         item = lambda **kw: {"kind": "notice", "title": "", "body": "", "starts_at": None, "ends_at": None,
-                             "event_date": None, "screens": [], "status": "published", **kw}
+                             "event_date": None, "screens": [], "programmes": [], "status": "published", **kw}
         fake = [item(title="Fee deadline", ends_at=tomorrow, screens=["lab"]), item(title="Lab only", screens=["lab"]),
                 item(title="Old", ends_at="2020-01-01"), item(kind="countdown", title="Done", event_date="2020-05-01"),
                 item(title="Pending", status="pending")]
@@ -1066,10 +1066,10 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-000000", {"card": "12345678"})[0], 404)
             self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-990001", {"card": "0004571234"})[0], 200)
             self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 404)
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234", "gap_ms": 10})[0], 200)
             self.assertEqual(self.req("POST", "/api/cms/students", enrol)[0], 200)
             self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 404)
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234", "gap_ms": 10})[0], 200)
             self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "reg_no": "BSSE-990002", "card": "0004571234"})[0], 409)
             self.assertEqual(json.loads(self.req("GET", "/api/cms/students")[1])["students"][0]["card"], 1)
             self.assertNotIn("0004571234", json.dumps([dict(r) for r in con.execute("SELECT * FROM activity")]))
@@ -1085,18 +1085,18 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(handover({"card": "0004571234", "reg_no": "BSSE-990001"})[0], 200)
             self.assertIsNone(con.execute("SELECT 1 FROM cms_students").fetchone())
             self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'card handed back'").fetchone()[0], "BSSE-990001")
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 404)  # no cached summary either
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234", "gap_ms": 10})[0], 404)  # no cached summary either
             self.assertIsNone(json.loads(handover({"card": "0004571234"})[1])["reg_no"])
             self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "reg_no": "BSSE-990002", "card": "0004571234"})[0], 200)
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234", "gap_ms": 10})[0], 200)
 
             # Lost or stolen: blocked at once, taps logged, the student stays but nothing opens their summary.
             lost = lambda reg: self.req("POST", f"/api/cms/students/{reg}/lost", {})
             self.assertEqual(lost("BSSE-000000")[0], 404)
             self.assertEqual(lost("BSSE-990002")[0], 200)
             self.assertEqual(lost("BSSE-990002")[0], 404)  # no card left to lose
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 410)
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 410)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234", "gap_ms": 10})[0], 410)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234", "gap_ms": 10})[0], 410)
             self.assertEqual(con.execute("SELECT COUNT(*), MAX(detail) FROM activity WHERE action = 'lost card tapped'").fetchone()[:],
                              (1, "BSSE-990002"))  # repeat taps within 30 s: logged once
             self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990002"})[0], 404)  # nor the roll number
@@ -1109,22 +1109,28 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "reg_no": "BSSE-990005", "card": "0004571234"})[0], 409)
             # A new card works; the old one stays blocked, then turns up and is freed for anyone.
             self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-990002", {"card": "55556666"})[0], 200)
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "55556666"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "55556666", "gap_ms": 10})[0], 200)
             cms.RECENT.clear()
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 410)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234", "gap_ms": 10})[0], 410)
             self.assertEqual(json.loads(handover({"card": "0004571234"})[1])["lost_by"], "BSSE-990002")
             self.assertEqual(handover({"card": "0004571234", "found": True})[0], 200)
             self.assertEqual(json.loads(handover({"card": "0004571234"})[1]), {"reg_no": None, "lost_by": None, "lost_at": None})
             # Their own lost card can be linked back to them.
             self.assertEqual(lost("BSSE-990002")[0], 200)
             self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-990002", {"card": "55556666"})[0], 200)
-            self.assertEqual(self.req("POST", "/api/tap", {"code": "55556666"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "55556666", "gap_ms": 10})[0], 200)
             self.assertIsNone(con.execute("SELECT 1 FROM cms_lost_cards").fetchone())
             self.assertEqual(lost("BSSE-990002")[0], 200)
 
             self.assertEqual(self.req("DELETE", "/api/cms/students/BSSE-990002")[0], 200)
             self.assertIsNone(con.execute("SELECT 1 FROM cms_students").fetchone())
-            self.assertIsNone(con.execute("SELECT 1 FROM cms_lost_cards").fetchone())  # a leaver leaves nothing behind
+            # A leaver's roll number is not kept, but their lost card stays blocked.
+            self.assertEqual(con.execute("SELECT reg_no FROM cms_lost_cards").fetchall()[0][0], "")
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "55556666", "gap_ms": 10})[0], 410)
+            self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'lost card tapped' ORDER BY id DESC").fetchone()[0],
+                             "(a former student's card)")
+            self.assertIn("a former student", json.loads(self.req("POST", "/api/cms/students", {**enrol, "card": "55556666"})[1])["error"])
+            con.execute("DELETE FROM cms_lost_cards")
 
             # Leavers: removed after the set days unused, but never everyone at once (a clock set ahead).
             con.execute("INSERT INTO cms_students(reg_no, card_hash, secret, enrolled_at) "
@@ -1176,6 +1182,100 @@ class SelfCheck(unittest.TestCase):
         finally:
             cms.Session.login, cms.Session.page, cms.Session.logout = real
             cms.SESSIONS.clear()
+
+    def test_21_card_extras(self):
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        pages = {"dashboard": "<h3>Sara Ahmed BSSE_21-990007 Faculty</h3><p>CGPA: 3.10</p>"}
+        real = (cms.Session.login, cms.Session.logout, cms.fetch)
+        tap = lambda code, **kw: self.req("POST", "/api/tap", {"code": code, **kw})
+        con = db.connect()
+        try:
+            cms.Session.login, cms.Session.logout = (lambda sess, reg_no, pw: None), (lambda sess: None)
+            cms.fetch = lambda reg_no, pw: pages
+            con.execute("DELETE FROM cms_tap_counts")  # test 19's taps
+            self.req("PUT", "/api/settings", {"cms_enabled": "1", "cms_reader_ms": "80"})
+            self.assertEqual(self.req("PUT", "/api/settings", {"cms_reader_ms": "fast"})[0], 400)
+            enrol = lambda reg, **kw: self.req("POST", "/api/cms/students", {"reg_no": reg, "password": "pw", "consent": True, **kw})
+            self.assertEqual(enrol("BSSE_21-990007", card="99887766")[0], 200)
+            self.assertEqual(enrol("BSSE-210008")[0], 200)
+            self.assertEqual(enrol("BSCS-210009")[0], 200)
+
+            # 1. A linked card's number typed by hand is refused, even right after a real tap (cached answer).
+            st, body, _ = tap("99887766", gap_ms=12)
+            self.assertEqual(st, 200)
+            self.assertTrue(json.loads(body)["can_remove"])
+            self.assertEqual(tap("99887766", gap_ms=400)[0], 403)
+            self.assertEqual(tap("99887766")[0], 403)  # no timing at all: typed
+            self.assertEqual(con.execute("SELECT COUNT(*), MAX(detail) FROM activity WHERE action = 'card number typed'").fetchone()[:],
+                             (1, "BSSE_21-990007 (400 ms)"))
+            st, body, _ = tap("BSSE-210008", gap_ms=400)  # a roll number may still be typed
+            self.assertEqual(st, 200)
+            self.assertFalse(json.loads(body)["can_remove"])
+
+            # 8. A programme notice is hidden from the screens and shown on that programme's taps only.
+            self.assertEqual(self.req("POST", "/api/items", {"kind": "event", "title": "x", "event_date": "2030-01-01",
+                                                             "programmes": ["BSSE"]})[0], 400)
+            self.assertEqual(self.req("POST", "/api/items", {"kind": "notice", "title": "x", "programmes": ["BS SE"]})[0], 400)
+            self.assertEqual(self.req("POST", "/api/items", {"kind": "notice", "title": "BSSE viva list", "body": "Room 4",
+                                                             "programmes": ["bsse"]})[0], 200)
+            feed = json.loads(self.req("GET", "/api/display")[1])["items"]
+            self.assertNotIn("BSSE viva list", [i["title"] for i in feed])
+            cms.RECENT.clear()
+            self.assertEqual(json.loads(tap("BSSE-210008")[1])["notices"], [{"title": "BSSE viva list", "body": "Room 4"}])
+            self.assertEqual(json.loads(tap("BSCS-210009")[1])["notices"], [])
+            self.assertEqual(json.loads(tap("BSSE-210008")[1])["notices"], [{"title": "BSSE viva list", "body": "Room 4"}])  # cached: not doubled
+
+            # 2. Removing yourself at the board: only with a linked card read by the reader.
+            self.assertEqual(tap("BSSE-210008", gap_ms=10, remove=True)[0], 404)
+            self.assertEqual(tap("99887766", gap_ms=400, remove=True)[0], 403)
+            self.assertEqual(self.req("PUT", "/api/cms/students/BSCS-210009", {"card": "11223344"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/cms/students/BSCS-210009/lost", {})[0], 200)
+            self.assertEqual(tap("11223344", gap_ms=10, remove=True)[0], 410)
+            self.assertIsNotNone(con.execute("SELECT 1 FROM cms_students WHERE reg_no = 'BSCS-210009'").fetchone())
+            self.req("PUT", "/api/settings", {"cms_reader_ms": "0"})  # check off: a typed number could remove someone
+            cms.RECENT.clear()
+            self.assertFalse(json.loads(tap("99887766", gap_ms=10)[1])["can_remove"])
+            self.assertEqual(tap("99887766", gap_ms=10, remove=True)[0], 404)
+            self.req("PUT", "/api/settings", {"cms_reader_ms": "80"})
+            self.assertEqual(tap("99887766", gap_ms=10, remove=True)[0], 200)
+            self.assertIsNone(con.execute("SELECT 1 FROM cms_students WHERE reg_no = 'BSSE_21-990007'").fetchone())
+            self.assertEqual(tap("99887766", gap_ms=10)[0], 404)  # no cached summary afterwards
+            self.assertEqual(enrol("BSSE_21-990007", card="99887766")[0], 200)
+
+            # 5 and 4. Usage per day and outcome, with no names or cards; lost cards counted for the stock.
+            got = json.loads(self.req("GET", "/api/cms/students")[1])
+            outcomes = {u["outcome"]: u["n"] for u in got["usage"]}
+            self.assertEqual((outcomes["typed"], outcomes["removed"], outcomes["lost card"], outcomes["not enrolled"]), (3, 1, 1, 3))
+            self.assertEqual(got["lost_cards"], 1)
+            dump = json.dumps([list(r) for r in con.execute("SELECT * FROM cms_tap_counts")])
+            self.assertNotIn("BSSE", dump)
+            self.assertNotIn("9988", dump)
+
+            # 6. The enrolment list: who agreed when, and who watched; never a password or card.
+            st, body, headers = self.req("GET", "/api/cms/students.csv")
+            text = body.decode("utf-8-sig")
+            self.assertEqual(st, 200)
+            self.assertIn("BSSE_21-990007,", text)
+            self.assertIn(",admin,linked,yes,", text)
+            self.assertNotIn("99887766", text)
+            self.assertNotIn(cms.card_hash("99887766"), text)
+
+            # 7. A batch: listed first, removed only with the same count; "_" is a plain character.
+            batch = lambda **kw: self.req("POST", "/api/cms/remove-batch", kw)
+            self.assertEqual(batch(prefix="BS")[0], 400)
+            self.assertEqual(json.loads(batch(prefix="bsse_")[1])["reg_nos"], ["BSSE_21-990007"])  # not BSSE-210008
+            self.assertEqual(json.loads(batch(prefix="BSSE")[1])["reg_nos"], ["BSSE-210008", "BSSE_21-990007"])
+            self.assertEqual(batch(prefix="BSSE", count=1)[0], 409)
+            self.assertEqual(json.loads(batch(prefix="BSSE", count=2)[1])["removed"], 2)
+            self.assertEqual([r[0] for r in con.execute("SELECT reg_no FROM cms_students")], ["BSCS-210009"])
+        finally:
+            cms.Session.login, cms.Session.logout, cms.fetch = real
+            cms.RECENT.clear()
+            con.execute("DELETE FROM cms_students")
+            con.execute("DELETE FROM cms_lost_cards")
+            con.execute("DELETE FROM items WHERE title = 'BSSE viva list'")
+            con.close()
+            self.req("PUT", "/api/settings", {"cms_enabled": "0"})
 
 
 if __name__ == "__main__":

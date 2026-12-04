@@ -734,17 +734,21 @@ window.addEventListener("error", () => {
 // ---------- student card ----------
 // A card reader types the card's code followed by Enter, like a keyboard (until there is one: a roll number
 // typed on a keyboard). The summary lives only in this overlay, never in localStorage, and is cleared on hide.
-let tapBuf = "", tapLast = 0, tapTimer = 0, tapBusy = false;
+let tapKeys = [], tapTimer = 0, tapBusy = false;
+// Same card again: tap 2 closes the summary; taps 3 and 4 (a prompt, then a confirm) remove the student.
+let tapState = "", tapCode = "", tapAt = 0, tapCanRemove = false; // tapState: "" | summary | closed | confirm
 function tapHide() {
   clearTimeout(tapTimer);
   $("tap").hidden = true;
   $("tap").replaceChildren();
+  tapState = "";
 }
-function tapShow(nodes, seconds) {
+function tapShow(nodes, seconds, state = "") {
   const box = el("div", "tap-card");
   box.append(...nodes);
   $("tap").replaceChildren(box);
   $("tap").hidden = false;
+  tapState = state;
   clearTimeout(tapTimer);
   tapTimer = setTimeout(tapHide, seconds * 1000);
 }
@@ -787,21 +791,31 @@ function tapSummary(d) {
   if (d.scholarship) add("Scholarship", d.scholarship + "%", "ok");
   if (d.registration) add("Registration", d.registration, /denied|blocked|not allowed/i.test(d.registration) ? "warn" : "");
   for (const q of d.requests) add("Request", `${q.what}: ${q.status}`);
+  for (const n of d.notices || []) {
+    const text = [n.title, n.body].filter(Boolean).join(": ");
+    add("For you", text.length > 160 ? text.slice(0, 159) + "…" : text);
+  }
   if (!rows.length) rows.push(el("p", "tap-msg", "Nothing needs your attention."));
+  rows.push(el("p", "tap-foot", "Tap your card again to close." +
+    (d.can_remove ? " To stop using your card here, tap it twice more after that." : "")));
   return [head, ...rows];
 }
-async function tap(code) {
+async function tap(code, gap, removeMe) {
   if (tapBusy) return;
   tapBusy = true;
-  tapShow([el("p", "tap-msg", "Reading your card…")], 40);
+  tapShow([el("p", "tap-msg", removeMe ? "Removing you…" : "Reading your card…")], 40);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 35000); // the server gives up on the CMS well before this
-  let nodes, secs = Math.min(60, Math.max(5, Number(data.settings.cms_seconds) || 15));
+  let nodes, state = "", secs = Math.min(60, Math.max(5, Number(data.settings.cms_seconds) || 15));
+  tapCanRemove = false;
   try {
     const r = await fetch("/api/tap", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code }), cache: "no-store", signal: ctrl.signal });
+      body: JSON.stringify({ code, gap_ms: gap, remove: !!removeMe }), cache: "no-store", signal: ctrl.signal });
     const j = await r.json();
-    if (r.ok) nodes = tapSummary(j);
+    if (r.ok && j.removed) {
+      nodes = [el("p", "tap-msg", "Done: your card no longer opens your CMS summary. Please hand it in at the office.")];
+      secs = 12;
+    } else if (r.ok) { nodes = tapSummary(j); state = "summary"; tapCanRemove = !!j.can_remove; }
     else { nodes = [el("p", "tap-msg err", j.error || "Something went wrong. Please try again.")]; secs = 7; }
   } catch (e) {
     nodes = [el("p", "tap-msg err", "Something went wrong. Please try again.")];
@@ -809,24 +823,46 @@ async function tap(code) {
   }
   clearTimeout(timer);
   tapBusy = false;
-  tapShow(nodes, secs);
+  tapShow(nodes, secs, state);
+}
+function onCard(code, gap) {
+  const now = Date.now(), same = code.toUpperCase() === tapCode.toUpperCase(), since = now - tapAt;
+  tapAt = now;
+  // shortcut: 1 s guess; some readers repeat a card left on them. Check with the real reader: if it repeats
+  // more slowly than this, a card left on it would step through close / prompt / remove.
+  if (same && since < 1000) return;
+  tapCode = code;
+  if (same && tapState === "summary") {
+    tapHide();
+    tapState = "closed";
+  } else if (same && tapState === "closed" && since < 6000 && tapCanRemove) {
+    tapShow([el("p", "tap-msg", "Remove yourself from the board?"),
+      el("p", "tap-foot", "Tap your card once more to confirm. Do nothing to cancel.")], 10, "confirm");
+  } else if (same && tapState === "confirm") tap(code, gap, true);
+  else tap(code, gap);
 }
 if (!PREVIEW) {
   addEventListener("keydown", (e) => {
     if (data.settings.cms_enabled !== "1" || asleep()) return; // screen dark: nobody would see the answer
-    const now = Date.now();
-    // shortcut: keys up to 10 s apart join one code, for typing a roll number by hand; a card reader types in
-    // milliseconds, so shorten this once the board has one (a stray key then can't prefix the next card).
-    if (now - tapLast > 10000) tapBuf = "";
-    tapLast = now;
+    const now = e.timeStamp; // when the key arrived, not when this handler ran: a busy page must not look like slow typing
+    // Keys up to 10 s apart join one code, for typing a roll number by hand.
+    if (tapKeys.length && now - tapKeys[tapKeys.length - 1][1] > 10000) tapKeys = [];
     if (e.key === "Enter") {
-      const code = tapBuf.trim();
-      tapBuf = "";
-      if (code.length >= 3) tap(code);
+      const keys = tapKeys, ms = Number(data.settings.cms_reader_ms) || 80;
+      tapKeys = [];
+      // A reader types the whole number in one burst. Keep only that burst (8 keys or more: a card number),
+      // so a stray key pressed a few seconds earlier is not glued to the front of it.
+      let i = keys.length, t = now;
+      while (i > 0 && t - keys[i - 1][1] <= ms) t = keys[--i][1];
+      const start = keys.length - i >= 8 ? i : 0;
+      let gap = keys.length ? now - keys[keys.length - 1][1] : 0; // the longest pause, sent so the server can tell
+      for (let j = start + 1; j < keys.length; j++) gap = Math.max(gap, keys[j][1] - keys[j - 1][1]);
+      const code = keys.slice(start).map((k) => k[0]).join("").trim();
+      if (code.length >= 3) onCard(code, Math.round(gap));
     } else if (e.key === "Escape") {
-      tapBuf = "";
+      tapKeys = [];
       tapHide();
-    } else if (e.key.length === 1 && tapBuf.length < 40) tapBuf += e.key;
+    } else if (e.key.length === 1 && tapKeys.length < 40) tapKeys.push([e.key, now]);
   });
 }
 

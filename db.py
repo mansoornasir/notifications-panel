@@ -55,8 +55,14 @@ CREATE TABLE IF NOT EXISTS cms_students (  -- student card (cms.py)
 );
 CREATE TABLE IF NOT EXISTS cms_lost_cards (  -- cards reported lost or stolen: refused at the board until found
   card_hash TEXT PRIMARY KEY,
-  reg_no TEXT NOT NULL COLLATE NOCASE,     -- whose card it was
+  reg_no TEXT NOT NULL COLLATE NOCASE,     -- whose card it was ('' once that student was removed)
   reported_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS cms_tap_counts (  -- taps per day and outcome (ok, CMS down...): no names, no cards
+  day TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, outcome)
 );
 """
 
@@ -68,15 +74,17 @@ ADDED_COLUMNS = {
         "status": "TEXT NOT NULL DEFAULT 'published'",  # published | pending (waiting for an admin)
         "created_by": "TEXT NOT NULL DEFAULT ''",
         "attention": "INTEGER NOT NULL DEFAULT 0",      # 1: urgent item flashes to grab attention
+        "programmes": "TEXT NOT NULL DEFAULT '[]'",     # JSON list, e.g. ["BSSE"]: a notice shown only on those students' card taps
     },
     "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
-    "cms_students": {"card": "INTEGER NOT NULL DEFAULT 0"},
+    "cms_students": {"card": "INTEGER NOT NULL DEFAULT 0",
+                     "enrolled_by": "TEXT NOT NULL DEFAULT ''"},  # staff user who watched the student enrol
 }
 
 FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",
           "category", "starts_at", "ends_at", "priority", "duration_s", "link", "screens",
-          "attention"]
-JSON_FIELDS = ("media", "screens")
+          "attention", "programmes"]
+JSON_FIELDS = ("media", "screens", "programmes")
 ACTIVITY_KEEP = 2000
 
 DEFAULT_SETTINGS = {
@@ -100,6 +108,8 @@ DEFAULT_SETTINGS = {
     "jamaat_fajr": "", "jamaat_zuhr": "", "jamaat_asr": "", "jamaat_maghrib": "", "jamaat_isha": "",
     "cms_enabled": "0",   # 1 = students can tap a card (for now: type their roll number) to see their CMS summary
     "cms_seconds": "15",  # how long the summary stays on screen
+    # shortcut: 80 ms is a guess until the reader arrives; set it from a real reader's timing (Card settings).
+    "cms_reader_ms": "80",  # a linked card's number counts as read by the reader only when no two keys are further apart; 0 = typed numbers allowed
 }
 PUBLIC_SETTINGS = list(DEFAULT_SETTINGS)
 PRIVATE_SETTINGS = {
@@ -108,6 +118,7 @@ PRIVATE_SETTINGS = {
     "cms_probation": "2.00",  # placeholder until the college confirms: CGPA below this shows a probation warning
     "cms_credits": "*=136",   # placeholder: credit hours per degree, by roll-number prefix, e.g. BSSE=136, BSCS=133, *=136
     "cms_forget_days": "180",  # students whose card has not worked for this many days are removed (leavers); 0 = never
+    "cms_cards_bought": "0",  # cards the college has bought, for the "free cards" count; 0 = not counted
 }
 ROTATION = ("notice", "media", "gallery", "countdown")
 

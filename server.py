@@ -1,6 +1,8 @@
 """Notice board server: display page, control panel and JSON API. Python stdlib only."""
+import csv
 import hashlib
 import hmac
+import io
 import ipaddress
 import json
 import os
@@ -238,6 +240,13 @@ def validate_item(data):
             isinstance(n, str) and SCREEN_NAME.match(n) for n in screens):
         raise ApiError(400, "Bad screen list")
     out["screens"] = sorted(set(screens))
+    progs = data.get("programmes") or []
+    if not isinstance(progs, list) or len(progs) > 20 or not all(
+            isinstance(p, str) and re.fullmatch(r"[A-Za-z]{1,10}", p) for p in progs):
+        raise ApiError(400, "Programmes: letters only, e.g. BSSE, BSCS")
+    if progs and kind != "notice":
+        raise ApiError(400, "Only a notice can be meant for some programmes")
+    out["programmes"] = sorted({p.upper() for p in progs})
     if out["category"] not in CATEGORIES:
         raise ApiError(400, "Unknown category")
     if out["priority"] not in ("normal", "urgent"):
@@ -344,6 +353,10 @@ def clean_settings(data):
             cms.parse_credits(new["cms_credits"])
         except ValueError as e:
             raise ApiError(400, f"Credit hours not understood near \"{e}\". Write e.g. BSSE=136, BSCS=133, *=136")
+    if "cms_reader_ms" in new and not (new["cms_reader_ms"].isdigit() and int(new["cms_reader_ms"]) <= 1000):
+        raise ApiError(400, "Reader speed: a number of milliseconds up to 1000 (0 = off)")
+    if "cms_cards_bought" in new and not (new["cms_cards_bought"].isdigit() and int(new["cms_cards_bought"]) <= 100000):
+        raise ApiError(400, "Cards bought must be a number")
     if "cms_forget_days" in new and not (new["cms_forget_days"].isdigit() and int(new["cms_forget_days"]) <= 3650):
         raise ApiError(400, "Days before an unused card is removed: 0 (never) to 3650")
     return new
@@ -504,7 +517,7 @@ def panel_warnings(con, admin):
     live = [i for i in db.list_items(con) if i["status"] == "published" and is_live(i, now)]
 
     s = db.get_settings(con)
-    rotation = [i for i in live if i["kind"] in ("notice", "media", "gallery")
+    rotation = [i for i in live if not i["programmes"] and i["kind"] in ("notice", "media", "gallery")
                 or (i["kind"] == "countdown" and i["event_date"] and minute(i["event_date"], True) >= now)]
     names = [n for n in s.get("screen_names", "").split(",") if n]
     # The unnamed screen only counts if there is one: with every Pi named, it would warn for ever.
@@ -988,8 +1001,15 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(409, f"This card is already linked to {owner}")
         lost = card and cms.lost_card(self.db, card)
         if lost and lost["reg_no"].upper() != reg_no.upper():  # its owner may have it back; anyone else: free it first
-            raise ApiError(409, f"This card was reported lost by {lost['reg_no']}. If it turned up, free it under Card handed back first.")
+            raise ApiError(409, f"This card was reported lost by {lost['reg_no'] or 'a former student'}. If it turned up, free it under Card handed back first.")
         return card
+
+    def programme_notices(self, reg_no):
+        """Live notices meant for this student's programme (title and text only), for their tap screen."""
+        prog = cms.programme(reg_no)
+        now = time.strftime("%Y-%m-%dT%H:%M") if clock_ok(self.db) else None
+        return [{"title": i["title"], "body": i["body"]} for i in db.list_items(self.db)
+                if i["status"] == "published" and prog in i["programmes"] and (not now or is_live(i, now))][:3]
 
     def new_session_cookie(self, user_id):
         tok = secrets.token_urlsafe(32)
@@ -1064,8 +1084,8 @@ class Handler(BaseHTTPRequestHandler):
             # everything rather than nothing). The screen picks up an item within 30 s of its start time.
             now = time.strftime("%Y-%m-%dT%H:%M") if clock_ok(self.db) else None
             for it in db.list_items(self.db):
-                if it["status"] != "published" or (it["screens"] and screen not in it["screens"]):
-                    continue
+                if it["status"] != "published" or (it["screens"] and screen not in it["screens"]) or it["programmes"]:
+                    continue  # programme notices show only on those students' card taps
                 if now and not is_live(it, now):
                     continue
                 del it["created_by"]  # staff user names are not for the public
@@ -1104,10 +1124,15 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(403, "Cards work only on the board itself")
             if db.get_settings(self.db).get("cms_enabled") != "1":
                 raise ApiError(404, "Student cards are off")
-            code = str(self.read_json().get("code") or "").strip()  # in the body: request paths can reach the log
+            data = self.read_json()
+            code = str(data.get("code") or "").strip()  # in the body: request paths can reach the log
             if not 3 <= len(code) <= 40:
                 raise ApiError(400, "Bad card")
-            st, result = cms.tap(self.db, code)
+            gap = data.get("gap_ms")
+            gap = gap if isinstance(gap, int) and not isinstance(gap, bool) and gap >= 0 else None
+            st, result = cms.tap(self.db, code, gap, data.get("remove") is True)
+            if st == 200 and "reg_no" in result:
+                result = {**result, "notices": self.programme_notices(result["reg_no"])}  # a copy: RECENT keeps the original
             return self.send_json(result, st)
 
         # Everything below is the control panel.
@@ -1348,7 +1373,49 @@ class Handler(BaseHTTPRequestHandler):
             rows = self.db.execute("SELECT reg_no, card, show_grades, status, enrolled_at, last_ok_at, "
                                    "(SELECT MAX(reported_at) FROM cms_lost_cards l WHERE l.reg_no = s.reg_no) AS lost_at "
                                    "FROM cms_students s ORDER BY reg_no").fetchall()
-            return self.send_json({"available": cms.available(), "students": [dict(r) for r in rows]})
+            usage = self.db.execute("SELECT day, outcome, n FROM cms_tap_counts WHERE day >= date('now', 'localtime', '-29 days') "
+                                    "ORDER BY day DESC").fetchall()
+            lost = self.db.execute("SELECT COUNT(*) FROM cms_lost_cards").fetchone()[0]
+            return self.send_json({"available": cms.available(), "students": [dict(r) for r in rows],
+                                   "usage": [dict(r) for r in usage], "lost_cards": lost})
+
+        if route == ("GET", "cms/students.csv"):
+            # Proof for the college that each student opted in: who, when, who watched. Never a password or card.
+            out = io.StringIO()
+            w = csv.writer(out)
+            w.writerow(["Roll number", "Enrolled and agreed (UTC)", "Enrolled by", "Card", "Grades shown", "Last tap (UTC)", "Status"])
+            for r in self.db.execute("SELECT reg_no, enrolled_at, enrolled_by, card, show_grades, last_ok_at, status "
+                                     "FROM cms_students ORDER BY reg_no"):
+                w.writerow([r["reg_no"], r["enrolled_at"], r["enrolled_by"], ["roll number", "linked", "lost"][r["card"]],
+                            "yes" if r["show_grades"] else "no", r["last_ok_at"] or "", r["status"]])
+            body = out.getvalue().encode("utf-8-sig")  # the BOM makes Excel read it as UTF-8
+            self.log("exported the enrolment list")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="student-cards-{time.strftime("%Y-%m-%d")}.csv"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
+
+        if route == ("POST", "cms/remove-batch"):
+            # A graduating batch: every roll number starting with the prefix. Without count: only lists them.
+            # With count: removes them, if the list still has that many (else someone enrolled in between).
+            data = self.read_json()
+            prefix = str(data.get("prefix") or "").strip().upper()
+            if not re.fullmatch(r"[A-Z0-9][A-Z0-9/_-]{2,30}", prefix):
+                raise ApiError(400, "Type the start of the roll numbers, at least 3 characters, e.g. BSSE-21")
+            # startswith in Python: in SQL LIKE, the "_" that roll numbers may contain would match any character
+            regs = [r[0] for r in self.db.execute("SELECT reg_no FROM cms_students ORDER BY reg_no") if r[0].upper().startswith(prefix)]
+            if data.get("count") is None:
+                return self.send_json({"reg_nos": regs})
+            if data["count"] != len(regs):
+                raise ApiError(409, "The list changed. Look it up again.")
+            for reg_no in regs:
+                cms.remove(self.db, reg_no)
+            self.log("removed students", f"{prefix}*: {len(regs)}")
+            return self.send_json({"ok": True, "removed": len(regs)})
 
         if route == ("POST", "cms/students"):
             # The student types their own password here while staff are logged in; it is never shown or logged.
@@ -1365,6 +1432,7 @@ class Handler(BaseHTTPRequestHandler):
             card = self.card_code(data, reg_no)
             try:
                 cms.enrol(self.db, reg_no, pw, bool(data.get("show_grades", True)), card)
+                self.db.execute("UPDATE cms_students SET enrolled_by = ? WHERE reg_no = ?", (self.user["username"], reg_no))
             except cms.WrongPassword:
                 raise ApiError(400, "The CMS refused this roll number and password")
             except cms.Unreachable:
@@ -1603,6 +1671,7 @@ def housekeeping():
         try:
             con.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
             cms.expire_sessions()
+            con.execute("DELETE FROM cms_tap_counts WHERE day < date('now', 'localtime', '-400 days')")
             s = db.get_settings(con)
             days = int(s.get("cms_forget_days") or 0)
             # Not while taps are off: nobody could have used their card. A clock set years ahead would make

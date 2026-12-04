@@ -381,8 +381,12 @@ def credits_total(spec, reg_no):
     """Credit hours a degree needs, from the setting "BSSE=136, BSCS=133, *=136" (key: the roll number's
     letters before the dash; * for every other programme)."""
     table = parse_credits(spec)
-    prefix = reg_no.split("-")[0].upper()
-    return table.get(prefix) or table.get("*")
+    return table.get(programme(reg_no)) or table.get("*")
+
+
+def programme(reg_no):
+    """The degree programme: the roll number's letters before the dash (BSSE-210123: BSSE)."""
+    return reg_no.split("-")[0].upper()
 
 
 def parse_credits(spec):
@@ -401,13 +405,54 @@ def parse_credits(spec):
 TAP_LOCK = threading.Lock()  # one CMS visit at a time: the Pi is small and repeated logins could lock an account
 RECENT = {}  # card hash -> (time, result): a second tap within RECENT_S shows the same answer, no new login
 RECENT_S = 30
+TYPED = {}  # card hash -> time a typed copy of it was last logged (once per RECENT_S)
+OUTCOMES = {200: "ok", 403: "typed", 404: "not enrolled", 409: "enrol again", 410: "lost card", 429: "busy",
+            503: "CMS down"}
 
 
-def tap(con, code):
-    """(http status, result) for a tap with this card code."""
+def reader_check(con):
+    return int(db.get_settings(con).get("cms_reader_ms") or 0) > 0
+
+
+def typed_card(con, h, gap_ms):
+    """True when a card's number was typed by a person instead of read by the reader. A card number is not
+    secret (any NFC phone reads it), but only a reader types it this fast. Roll numbers (no card yet) may
+    still be typed. Off when cms_reader_ms is 0."""
+    limit = int(db.get_settings(con).get("cms_reader_ms") or 0)
+    if not limit or (gap_ms is not None and gap_ms <= limit):
+        return False
+    who = con.execute("SELECT reg_no FROM cms_students WHERE card_hash = ? AND card = 1 "
+                      "UNION ALL SELECT reg_no FROM cms_lost_cards WHERE card_hash = ?", (h, h)).fetchone()
+    if who and time.time() - TYPED.get(h, 0) > RECENT_S:
+        TYPED[h] = time.time()
+        # The pause is logged so a real reader refused here can be measured, and Reader speed set from it.
+        db.log(con, "board", "card number typed", f"{who[0] or '(a former student lost card)'} ({gap_ms} ms)")
+    return bool(who)
+
+
+def count(con, outcome):
+    """Taps per day and outcome, for the panel. No roll number or card: only how often."""
+    con.execute("INSERT INTO cms_tap_counts(day, outcome, n) VALUES (date('now', 'localtime'), ?, 1) "
+                "ON CONFLICT(day, outcome) DO UPDATE SET n = n + 1", (outcome,))
+
+
+def tap(con, code, gap_ms=None, remove_me=False):
+    """(http status, result) for a tap with this card code. gap_ms: the longest pause between the keys that
+    typed it (None: unknown). remove_me: the student confirmed at the board that they want to be removed."""
     if not available():
         return 503, {"error": "Student cards need python3-cryptography on the board"}
     h = card_hash(code)
+    if typed_card(con, h, gap_ms):  # before RECENT: a typed copy must not get the real card's cached answer
+        res = 403, {"error": "Please tap your card on the reader."}
+    elif remove_me:
+        res = _remove_me(con, h)
+    else:
+        res = _cached_tap(con, h)
+    count(con, "removed" if remove_me and res[0] == 200 else OUTCOMES.get(res[0], str(res[0])))
+    return res
+
+
+def _cached_tap(con, h):
     now = time.time()
     for k in [k for k, (t, _) in RECENT.items() if now - t > RECENT_S]:
         RECENT.pop(k, None)
@@ -424,10 +469,33 @@ def tap(con, code):
         TAP_LOCK.release()
 
 
-def _tap(con, h):
+def _remove_me(con, h):
+    """A student removes themselves at the board (tapped 3 times, then confirmed). Only with a linked card:
+    a roll number is no proof, as anyone may know it."""
+    if not TAP_LOCK.acquire(blocking=False):
+        return 429, {"error": "One moment, the board is busy. Tap again."}
+    try:
+        if _lost(con, h):
+            return 410, {"error": "This card was reported lost or stolen. Please hand it in at the office."}
+        row = con.execute("SELECT reg_no FROM cms_students WHERE card_hash = ? AND card = 1", (h,)).fetchone()
+        if not row or not reader_check(con):  # without the check a typed card number could remove its student
+            return 404, {"error": "Only a linked card can do this. Ask at the office."}
+        remove(con, row[0])
+        db.log(con, "board", "student removed themselves", row[0])
+        return 200, {"removed": True}
+    finally:
+        TAP_LOCK.release()
+
+
+def _lost(con, h):
     lost = con.execute("SELECT reg_no FROM cms_lost_cards WHERE card_hash = ?", (h,)).fetchone()
     if lost:  # logged with the time, so the office can follow up a stolen card (repeat taps within RECENT_S: once)
-        db.log(con, "board", "lost card tapped", lost[0])
+        db.log(con, "board", "lost card tapped", lost[0] or "(a former student's card)")
+    return bool(lost)
+
+
+def _tap(con, h):
+    if _lost(con, h):
         return 410, {"error": "This card was reported lost or stolen. Please hand it in at the office."}
     row = con.execute("SELECT * FROM cms_students WHERE card_hash = ?", (h,)).fetchone()
     if not row:
@@ -447,7 +515,9 @@ def _tap(con, h):
     except Unreachable:
         return 503, {"error": "The CMS is not answering right now. Please try again later."}
     con.execute("UPDATE cms_students SET last_ok_at = datetime('now') WHERE reg_no = ?", (row["reg_no"],))
-    return 200, summarise(pages, row["reg_no"], bool(row["show_grades"]), db.get_settings(con))
+    out = summarise(pages, row["reg_no"], bool(row["show_grades"]), db.get_settings(con))
+    out["can_remove"] = row["card"] == 1 and reader_check(con)  # the board offers "remove me" only to a real card (see _remove_me)
+    return 200, out
 
 
 def card_owner(con, code):
@@ -529,7 +599,8 @@ def remove(con, reg_no):
     """Delete the student: their stored password goes, and their card is free to link to another student.
     False when they were not enrolled."""
     ok = con.execute("DELETE FROM cms_students WHERE reg_no = ?", (reg_no,)).rowcount
-    con.execute("DELETE FROM cms_lost_cards WHERE reg_no = ?", (reg_no,))  # a leaver's roll number is not kept anywhere
+    # A leaver's roll number is not kept anywhere, but their lost card stays blocked (and counted as gone)
+    con.execute("UPDATE cms_lost_cards SET reg_no = '' WHERE reg_no = ?", (reg_no,))
     RECENT.clear()  # a returned card tapped again must not show the cached summary
     forget(reg_no)
     return bool(ok)

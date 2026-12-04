@@ -364,6 +364,7 @@ html[data-motion=off] :where(*:not(#ticker-track, .tk-txt)), html[data-motion=of
 .tap-bar > i { display: block; height: 100%; background: var(--accent); }
 .tap-msg { padding: 2rem 0; font-size: 2.2rem; font-weight: 600; text-align: center; }
 .tap-msg.err { color: var(--urgent); }
+.tap-foot { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--bg); font-size: 1.4rem; color: var(--muted); text-align: center; }
 
 /* Portrait TV (1080x1920): events and calendar move below the main area */
 @media (orientation: portrait) {
