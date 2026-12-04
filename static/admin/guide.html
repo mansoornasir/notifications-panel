@@ -44,17 +44,17 @@
 <section>
 <h2>Post a text notice</h2>
 <ol>
-  <li><b>Notices &amp; media</b> → <b>+ Text notice</b>.</li>
+  <li><b>Notices &amp; media</b> → <b>+ New</b> → <b>Text notice</b>.</li>
   <li>Write a <b>Title</b> and the <b>Text</b>. Urdu works: just type it. To make words bold, put <b>**</b> before and after them, like <b>**Monday**</b>. Start a line with <b>-</b> to make a bullet point.</li>
-  <li>Optional: an image, a <b>Link</b> (shown as a QR code students can scan), <b>Urgent</b> (shown first, in red).</li>
-  <li>Set <b>Show from</b> / <b>Show until</b> so it appears and disappears by itself. Empty means from now, and forever.</li>
+  <li>Optional: an image, and <b>Urgent</b> (shown first, in red).</li>
+  <li>Under <b>More options</b>: a <b>Link</b> (shown as a QR code students can scan), how many seconds it stays on screen, and <b>Show from</b> / <b>Show until</b> so it appears and disappears by itself. Empty means from now, and forever.</li>
   <li><b>Preview</b> shows how it will look. Then <b>Save</b>.</li>
 </ol>
 </section>
 
 <section>
 <h2>Poster, PDF or video</h2>
-<p><b>Notices &amp; media</b> → <b>+ Poster / PDF / Video</b>, choose the file, set the dates, <b>Save</b>.</p>
+<p><b>Notices &amp; media</b> → <b>+ New</b> → <b>Poster / PDF / Video</b>, choose the file, <b>Save</b>.</p>
 <ul>
   <li><b>Photos and posters:</b> JPG, PNG, WEBP or GIF, up to 20 MB. Big phone photos are made smaller automatically.</li>
   <li><b>PDF:</b> up to 20 MB; each page (first 10) becomes its own slide. Landscape pages fill the screen best.</li>
@@ -65,16 +65,45 @@
 </section>
 
 <section>
+<h2>Photo gallery of an event</h2>
+<ol>
+  <li><b>Notices &amp; media</b> → <b>+ New</b> → <b>Photo gallery</b>.</li>
+  <li>Write the <b>Event name</b>, then choose the photos: up to 60 at once (hold <b>Ctrl</b> to pick several, or select several on a phone). Big photos are made smaller first.</li>
+  <li><b>Show until</b> is set a week ahead, so the gallery stops by itself. Change it if you want it longer or shorter.</li>
+  <li><b>Save</b>. The photos show one after another, 6 seconds each, with the event name and "3 / 24". All of them show each time the gallery comes up, so 20 photos take 2 minutes: choose the best ones.</li>
+</ol>
+</section>
+
+<section>
+<h2>Lost &amp; found</h2>
+<p><b>Lost &amp; found</b> → <b>+ Lost or found item</b>: choose <b>Found</b> or <b>Lost</b>, write what it is, where, and where
+  to collect it or whom to tell. A photo helps. It shows in a small box at the bottom right of the screen and goes away by
+  itself after two weeks. Items show one at a time, in the order of the list: use the arrows to move one up, and
+  <b>Seconds on screen</b> to keep an important one up longer. Once the owner has it, press <b>Returned</b> (or <b>Found</b>
+  for a lost item) and it leaves the screen and the list.</p>
+</section>
+
+<section>
 <h2>Events, academic calendar, countdowns, ticker</h2>
 <ul>
   <li><b>Events</b> → <b>+ Event</b>: shown in “Upcoming events” until the event is over.</li>
-  <li><b>Academic calendar</b> → <b>+ Calendar entry</b>: exams, holidays, registration, with a start and end date.</li>
+  <li><b>Academic calendar</b> → <b>+ Calendar entry</b>: exams, holidays, registration, with a start and end date.
+    On a <b>Holiday</b> the screens stay off all day (an admin can change this in <b>Settings</b>).</li>
   <li>Many at once: <b>Import from Excel / CSV</b>. Download the template from that window, fill it in, then import it.
     The panel checks every row before anything is added.</li>
-  <li><b>+ Countdown</b> (in Notices &amp; media): “12 days to go” until a date.</li>
-  <li><b>Ticker</b> → <b>+ Ticker message</b>: one short line scrolling along the bottom.</li>
+  <li><b>+ New</b> → <b>Countdown</b> (in Notices &amp; media): “12 days to go” until a date.</li>
+  <li><b>Ticker</b> → <b>+ Ticker message</b>: one short line along the bottom. An admin chooses <b>Show as</b>: one scrolling
+    line, or one message at a time standing still.</li>
+  <li>When there are more events or calendar entries than fit, the screen shows the soonest first and the others in turn.</li>
   <li>The order of slides: <b>↑</b> / <b>↓</b>. Urgent items always come first.</li>
 </ul>
+</section>
+
+<section>
+<h2>Screen hours and prayer times (admins)</h2>
+<p><b>Settings → Display</b>: the screen is off outside college hours (17:00 to 07:30), all day on the ticked days (Saturday
+  and Sunday) and on holidays in the Academic calendar. <b>Settings → Prayer times</b>: tick <b>Show prayer times on the
+  screens</b> to show them (off at first; the location is Peshawar).</p>
 </section>
 
 <section>
@@ -105,7 +134,7 @@
 <section>
 <h2>If something looks wrong</h2>
 <ul>
-  <li><b>Screen black:</b> check the TV is on and on the right input. During the night sleep hours (<b>Settings</b>) it is dark on purpose.</li>
+  <li><b>Screen black:</b> check the TV is on and on the right input. It is dark on purpose outside college hours, on Saturday and Sunday, and on holidays in the Academic calendar (all set in <b>Settings</b>).</li>
   <li><b>Power cut:</b> nothing to do. The board starts again by itself and shows the same content (give it 2 minutes).</li>
   <li><b>An item doesn't show:</b> check its status in the list: <i>Scheduled</i> (starts later), <i>Expired</i>, or <i>Waiting for approval</i>.</li>
   <li><b>Still stuck:</b> pull the Pi's power plug, wait 10 seconds, plug it back in. This is safe.</li>

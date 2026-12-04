@@ -23,6 +23,7 @@ TMP = tempfile.mkdtemp(prefix="nb-test-")
 os.environ["DATA_DIR"] = TMP
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import cms  # noqa: E402
 import config  # noqa: E402
 import db  # noqa: E402
 import server  # noqa: E402
@@ -90,6 +91,9 @@ class SelfCheck(unittest.TestCase):
             server.validate_item({"kind": "media", "media": ["../../etc/passwd"]})
         # "Flash to grab attention" only sticks to urgent items
         self.assertEqual(server.validate_item({"kind": "notice", "title": "x", "attention": True})["attention"], 0)
+        for bad in ([], ["a.mp4"], ["x.jpg"] * (server.GALLERY_MAX + 1)):  # empty, a video, too many
+            with self.assertRaises(server.ApiError):
+                server.validate_item({"kind": "gallery", "title": "x", "media": bad})
         self.assertEqual(server.validate_item({"kind": "notice", "title": "x", "priority": "urgent", "attention": True})["attention"], 1)
         with self.assertRaises(server.ApiError):
             server.clean_settings({"motion": "wild"})
@@ -275,6 +279,7 @@ class SelfCheck(unittest.TestCase):
         self.req("POST", "/api/items", {"kind": "ticker", "title": "t"})  # gives the clock check a reference
         self.assertEqual(self.req("PUT", "/api/settings", {"sleep_from": "25:00", "sleep_until": "07:00"})[0], 400)
         screen = lambda: json.loads(self.req("GET", "/api/screen")[1])["on"]  # noqa: E731
+        self.req("PUT", "/api/settings", {"sleep_from": "", "sleep_until": "", "off_days": ""})  # the defaults may cover now
         self.assertTrue(screen())
         hm = lambda dt: time.strftime("%H:%M", time.localtime(time.time() + dt))  # noqa: E731
         # Window around now (crosses midnight if run at 23:59); one in the past for the "awake" case.
@@ -287,6 +292,36 @@ class SelfCheck(unittest.TestCase):
         self.assertTrue(screen())
         self.assertEqual(json.loads(self.req("GET", "/api/display")[1])["settings"]["sleep_from"], past)
         self.req("PUT", "/api/settings", {"sleep_from": "", "sleep_until": ""})
+        # Weekly off days and calendar holidays
+        today_name = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[time.localtime().tm_wday]
+        self.assertEqual(self.req("PUT", "/api/settings", {"off_days": "mon,funday"})[0], 400)
+        self.req("PUT", "/api/settings", {"off_days": today_name, "holiday_off": "1"})
+        self.assertFalse(screen())
+        self.req("PUT", "/api/settings", {"off_days": ""})
+        self.assertTrue(screen())
+        today = time.strftime("%Y-%m-%d")
+        hol = json.loads(self.req("POST", "/api/items", {"kind": "calendar", "category": "holiday", "title": "Holiday",
+                                                         "event_date": today, "end_date": today})[1])["id"]
+        self.assertFalse(screen())
+        self.req("PUT", "/api/settings", {"holiday_off": "0"})
+        self.assertTrue(screen())
+        self.req("DELETE", f"/api/items/{hol}")
+        # Ticker style and the prayer times switch: off by default, only known values
+        shown = json.loads(self.req("GET", "/api/display")[1])["settings"]
+        self.assertEqual((shown["prayers"], shown["ticker_style"]), ("0", "scroll"))
+        for bad in ({"ticker_style": "bounce"}, {"prayers": "yes"}, {"holiday_off": "maybe"}):
+            self.assertEqual(self.req("PUT", "/api/settings", bad)[0], 400)
+        self.assertEqual(self.req("PUT", "/api/settings", {"ticker_style": "static", "prayers": "1"})[0], 200)
+        self.req("PUT", "/api/settings", {"ticker_style": "scroll", "prayers": "0"})
+        # Lost & found: lost or found only, at most one photo, and the categories stay its own
+        self.assertEqual(self.req("POST", "/api/items", {"kind": "lostfound", "title": "Wallet"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/items", {"kind": "calendar", "title": "x", "event_date": "2030-01-01",
+                                                         "category": "lost"})[0], 400)
+        code, body = self.req("POST", "/api/items", {"kind": "lostfound", "category": "found", "title": "Wallet",
+                                                     "location": "Library", "body": "Student Affairs"})[:2]
+        self.assertEqual(code, 200)
+        self.assertIn("Wallet", [i["title"] for i in json.loads(self.req("GET", "/api/display")[1])["items"]])
+        self.req("DELETE", f"/api/items/{json.loads(body)['id']}")
 
     def test_08_restore_from_backup(self):
         self.req("POST", "/api/login", {"password": "s3cret-pass"})
@@ -900,6 +935,247 @@ class SelfCheck(unittest.TestCase):
         sheet = (f'<worksheet {ns}><sheetData><row><c r="A1" t="inlineStr"><is><t>Title</t></is></c>'
                  '<c r="ZZZZZZZZZZ1" t="inlineStr"><is><t>far</t></is></c></row></sheetData></worksheet>')
         self.assertEqual(importer.read_table(xlsx(wb, sheet), "c.xlsx"), [["Title"]])
+
+    @unittest.skipUnless(cms.available(), "python3-cryptography not installed")
+    def test_19_student_cards(self):
+        # Page layouts as seen on the college CMS (synthetic people and numbers).
+        tr = lambda *cells: "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+        pages = {
+            "dashboard": "<h3>Academics</h3><h3>Ali Khan BSSE-990001 Faculty of Numerical Sciences</h3>"
+                         "<p>Academic Standings: CGPA: 1.95 Earned Cr : 100.0 Total Cr : 0.0</p><script>var CGPA = 9;</script>",
+            "results": "<table>" + tr("Term", "Grade Points", "Cumulative GP", "Attempted CH", "Earned CH", "Cumulative CH", "SGPA", "CGPA")
+                       + tr("Fall 2024", "50", "50", "18", "18", "18", "2.10", "2.10")
+                       + tr("Course", "Credit Hours", "Grade Pts", "Final Grade", "Obtained Marks", "GPA")
+                       + tr("Calculus", "3.0", "0", "F", "40", "0") + tr("Physics", "3.0", "9", "B", "75", "3")
+                       + tr("Spring 2025", "50", "100", "18", "18", "36", "1.80", "1.95")
+                       + tr("Course", "Credit Hours", "Grade Pts", "Final Grade", "Obtained Marks", "GPA")
+                       + tr("Statistics", "3.0", "0", "F", "45", "0")
+                       + tr("Fall 2025", "", "", "15", "", "", "", "") + "</table>",
+            "invoices": "<table>" + tr("Invoice Date", "Due Date", "Term", "Semester", "Challan Type", "Challan ID", "Scholarship %",
+                                       "Payable Amount", "Status", "Print/Save", "Action", "Paid Date")
+                        + tr("2026-01-01", "2026-01-30", "Fall 2025", "-", "Main", "1", "0.0", "40,000", "Cancel", "", "", "")
+                        + tr("2026-02-01", "2026-03-01", "Fall 2025", "-", "Main", "2", "25.0", "30,000", "Unpaid", "", "", "") + "</table>",
+            "reg_cards": "<h3>Main Registration access denied due to Fall 2025 Result awaiting!</h3>",
+            "requests": "<table>" + tr("Reference No", "Category", "Subcategory", "Processing Type", "Subject", "Request Date", "Status", "Action", "")
+                        + tr("R1", "Academic", "-", "Normal", "Transcript", "2026-02-02", "Approved", "", "") + "</table>",
+        }
+        s = cms.summarise(pages, "BSSE-990001", True, {"cms_probation": "2.00", "cms_credits": "BSSE=136, *=130"},
+                          today=__import__("datetime").date(2026, 2, 20))
+        self.assertEqual(s["name"], "Ali Khan")
+        self.assertEqual(s["grades"], {"cgpa": 1.95, "sgpa": 1.8, "term": "Spring 2025", "trend": "down", "probation": True})
+        self.assertEqual(s["credits"], {"earned": 100.0, "total": 136})
+        self.assertEqual(s["repeat"], ["Calculus", "Statistics"])
+        self.assertEqual(s["fee"], {"due": "2026-03-01", "overdue": False})
+        self.assertEqual(s["scholarship"], 25.0)
+        self.assertIn("access denied", s["registration"])
+        self.assertEqual(s["requests"], [{"what": "Transcript", "status": "Approved"}])
+        hidden = cms.summarise(pages, "BSSE-990001", False, {"cms_probation": "2.00", "cms_credits": "*=130"})
+        self.assertIsNone(hidden["grades"])
+        self.assertEqual(hidden["repeat"], [])
+        self.assertEqual(hidden["credits"]["total"], 130)
+        only_dash = cms.summarise({"dashboard": pages["dashboard"]}, "BSSE-990001", True, {"cms_credits": ""})
+        self.assertIsNone(only_dash["credits"])
+        self.assertEqual(only_dash["grades"]["cgpa"], 1.95)
+        with self.assertRaises(ValueError):
+            cms.parse_credits("BSSE=lots")
+
+        # Settings: validated, and the private ones never reach the public display feed.
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        for bad in ({"cms_probation": "5"}, {"cms_credits": "BSSE"}, {"cms_seconds": "2"}, {"cms_enabled": "yes"},
+                    {"cms_forget_days": "-1"}, {"cms_forget_days": "4000"}):
+            self.assertEqual(self.req("PUT", "/api/settings", bad)[0], 400, bad)
+        self.assertEqual(self.req("PUT", "/api/settings", {"cms_credits": "BSSE=136, *=130", "cms_probation": "2.00"})[0], 200)
+        feed = json.loads(self.req("GET", "/api/display")[1])["settings"]
+        self.assertIn("cms_enabled", feed)
+        self.assertNotIn("cms_credits", feed)
+        self.assertNotIn("cms_probation", feed)
+        self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 404)  # feature off
+
+        # Enrolment checks the password with the CMS (stubbed here) and stores it only encrypted.
+        real = (cms.Session.login, cms.Session.logout, cms.fetch)
+        calls = []
+
+        def fake_login(sess, reg_no, pw):
+            if pw != "good-pass":
+                raise cms.WrongPassword()
+        try:
+            cms.Session.login, cms.Session.logout = fake_login, lambda sess: None
+            cms.fetch = lambda reg_no, pw: calls.append(pw) or pages
+            enrol = {"reg_no": "BSSE-990001", "password": "good-pass", "consent": True}
+            self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "consent": False})[0], 400)
+            self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "password": "bad"})[0], 400)
+            self.assertEqual(self.req("POST", "/api/cms/students", enrol)[0], 200)
+            con = db.connect()
+            row = con.execute("SELECT * FROM cms_students").fetchone()
+            self.assertNotIn(b"good-pass", bytes(row["secret"]))
+            self.assertNotIn("BSSE-990001", row["card_hash"])
+            self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'enrolled student'").fetchone()[0], "BSSE-990001")
+            self.assertNotIn("good-pass", json.dumps([dict(r) for r in con.execute("SELECT * FROM activity")]))
+            listed = json.loads(self.req("GET", "/api/cms/students")[1])["students"]
+            self.assertEqual([s["reg_no"] for s in listed], ["BSSE-990001"])
+            self.assertNotIn("secret", listed[0])
+
+            # A tap works only from the board itself, and only while the feature is on.
+            self.req("PUT", "/api/settings", {"cms_enabled": "1"})
+            real_on_pi = server.on_pi
+            server.on_pi = lambda addr: False
+            try:
+                self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 403)
+            finally:
+                server.on_pi = real_on_pi
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-000000"})[0], 404)
+            st, body, _ = self.req("POST", "/api/tap", {"code": "bsse-990001 "})
+            self.assertEqual(st, 200, body)
+            self.assertEqual(json.loads(body)["grades"]["cgpa"], 1.95)
+            self.assertEqual(calls, ["good-pass"])
+            self.req("POST", "/api/tap", {"code": "BSSE-990001"})
+            self.assertEqual(len(calls), 1)  # a second tap within 30 s shows the same answer without a new login
+
+            # CMS down: a message, nothing changes. Wrong password: marked, and never tried again.
+            cms.RECENT.clear()
+            cms.fetch = lambda reg_no, pw: (_ for _ in ()).throw(cms.Unreachable("down"))
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 503)
+            self.assertEqual(con.execute("SELECT status FROM cms_students").fetchone()[0], "ok")
+            cms.fetch = lambda reg_no, pw: (_ for _ in ()).throw(cms.WrongPassword())
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 409)
+            self.assertEqual(con.execute("SELECT status FROM cms_students").fetchone()[0], "wrong-password")
+            cms.RECENT.clear()
+            cms.fetch = lambda reg_no, pw: calls.append(pw) or pages
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 409)
+            self.assertEqual(len(calls), 1)
+
+            # Enrolling again fixes it. A different key (new SD card, restored backup) asks to enrol again.
+            self.assertEqual(self.req("POST", "/api/cms/students", enrol)[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 200)
+            cms.RECENT.clear()
+            old_key = cms.KEY_PATH.read_bytes()
+            cms.KEY_PATH.write_bytes(b"\x01" * 32)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 404)  # card no longer matches
+            listed = json.loads(self.req("GET", "/api/cms/students")[1])["students"]
+            self.assertEqual(listed[0]["status"], "re-enrol")  # the panel says so, not "Active"
+            cms.KEY_PATH.write_bytes(old_key)
+
+            # The key never leaves the board in a backup.
+            st, body, _ = self.req("GET", "/api/backup")
+            self.assertEqual(st, 200)
+            self.assertFalse([n for n in zipfile.ZipFile(io.BytesIO(body)).namelist() if "cms.key" in n])
+
+            # A linked card replaces the roll number; enrolling again (new password) keeps the card.
+            self.assertEqual(self.req("POST", "/api/cms/students", enrol)[0], 200)
+            self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-990001", {"card": "bad card!"})[0], 400)
+            self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-000000", {"card": "12345678"})[0], 404)
+            self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-990001", {"card": "0004571234"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 404)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/cms/students", enrol)[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 404)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "reg_no": "BSSE-990002", "card": "0004571234"})[0], 409)
+            self.assertEqual(json.loads(self.req("GET", "/api/cms/students")[1])["students"][0]["card"], 1)
+            self.assertNotIn("0004571234", json.dumps([dict(r) for r in con.execute("SELECT * FROM activity")]))
+
+            # A leaver hands the card back: look-up first (nothing deleted), then deregister, then reuse.
+            handover = lambda body: self.req("POST", "/api/cms/handover", body)
+            self.assertEqual(handover({"card": "BSSE-990001"})[0], 400)  # a roll number is not a card
+            self.assertIsNone(json.loads(handover({"card": "11112222"})[1])["reg_no"])
+            st, body, _ = handover({"card": "0004571234"})
+            self.assertEqual((st, json.loads(body)["reg_no"]), (200, "BSSE-990001"))
+            self.assertIsNotNone(con.execute("SELECT 1 FROM cms_students").fetchone())
+            self.assertEqual(handover({"card": "0004571234", "reg_no": "BSSE-990002"})[0], 409)
+            self.assertEqual(handover({"card": "0004571234", "reg_no": "BSSE-990001"})[0], 200)
+            self.assertIsNone(con.execute("SELECT 1 FROM cms_students").fetchone())
+            self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'card handed back'").fetchone()[0], "BSSE-990001")
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 404)  # no cached summary either
+            self.assertIsNone(json.loads(handover({"card": "0004571234"})[1])["reg_no"])
+            self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "reg_no": "BSSE-990002", "card": "0004571234"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 200)
+
+            # Lost or stolen: blocked at once, taps logged, the student stays but nothing opens their summary.
+            lost = lambda reg: self.req("POST", f"/api/cms/students/{reg}/lost", {})
+            self.assertEqual(lost("BSSE-000000")[0], 404)
+            self.assertEqual(lost("BSSE-990002")[0], 200)
+            self.assertEqual(lost("BSSE-990002")[0], 404)  # no card left to lose
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 410)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 410)
+            self.assertEqual(con.execute("SELECT COUNT(*), MAX(detail) FROM activity WHERE action = 'lost card tapped'").fetchone()[:],
+                             (1, "BSSE-990002"))  # repeat taps within 30 s: logged once
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990002"})[0], 404)  # nor the roll number
+            st, body, _ = self.req("GET", "/api/cms/students")
+            self.assertEqual(json.loads(body)["students"][0]["card"], 2)
+            self.assertTrue(json.loads(body)["students"][0]["lost_at"])
+            # Enrolling again (new password) keeps the block; nobody else may take the lost card.
+            self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "reg_no": "BSSE-990002"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990002"})[0], 404)
+            self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "reg_no": "BSSE-990005", "card": "0004571234"})[0], 409)
+            # A new card works; the old one stays blocked, then turns up and is freed for anyone.
+            self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-990002", {"card": "55556666"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "55556666"})[0], 200)
+            cms.RECENT.clear()
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234"})[0], 410)
+            self.assertEqual(json.loads(handover({"card": "0004571234"})[1])["lost_by"], "BSSE-990002")
+            self.assertEqual(handover({"card": "0004571234", "found": True})[0], 200)
+            self.assertEqual(json.loads(handover({"card": "0004571234"})[1]), {"reg_no": None, "lost_by": None, "lost_at": None})
+            # Their own lost card can be linked back to them.
+            self.assertEqual(lost("BSSE-990002")[0], 200)
+            self.assertEqual(self.req("PUT", "/api/cms/students/BSSE-990002", {"card": "55556666"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "55556666"})[0], 200)
+            self.assertIsNone(con.execute("SELECT 1 FROM cms_lost_cards").fetchone())
+            self.assertEqual(lost("BSSE-990002")[0], 200)
+
+            self.assertEqual(self.req("DELETE", "/api/cms/students/BSSE-990002")[0], 200)
+            self.assertIsNone(con.execute("SELECT 1 FROM cms_students").fetchone())
+            self.assertIsNone(con.execute("SELECT 1 FROM cms_lost_cards").fetchone())  # a leaver leaves nothing behind
+
+            # Leavers: removed after the set days unused, but never everyone at once (a clock set ahead).
+            con.execute("INSERT INTO cms_students(reg_no, card_hash, secret, enrolled_at) "
+                        "VALUES ('BSSE-990002', 'h2', x'00', datetime('now', '-200 days'))")
+            self.assertEqual(cms.forget_unused(con, 180), [])
+            con.execute("INSERT INTO cms_students(reg_no, card_hash, secret) VALUES ('BSSE-990003', 'h3', x'00')")
+            self.assertEqual(cms.forget_unused(con, 180), ["BSSE-990002"])
+            con.execute("DELETE FROM cms_students")
+            con.close()
+        finally:
+            cms.Session.login, cms.Session.logout, cms.fetch = real
+            cms.RECENT.clear()
+            self.req("PUT", "/api/settings", {"cms_enabled": "0"})
+
+    def test_20_cms_session_reuse(self):
+        real = (cms.Session.login, cms.Session.page, cms.Session.logout)
+        log, expired = [], set()
+
+        def page(sess, path):
+            if id(sess) in expired:
+                raise cms.Expired("back to the login page")
+            return "<h1>x</h1>"
+        try:
+            cms.SESSIONS.clear()
+            cms.Session.login = lambda sess, reg_no, pw: log.append("login")
+            cms.Session.page, cms.Session.logout = page, lambda sess: log.append("logout")
+            cms.fetch("BSSE-1", "pw")
+            cms.fetch("bsse-1", "pw")
+            self.assertEqual(log, ["login"])  # the second tap reuses the session
+            expired.add(id(cms.SESSIONS["BSSE-1"][1]))
+            cms.fetch("BSSE-1", "pw")
+            self.assertEqual(log, ["login", "logout", "login"])  # the CMS ended it: one new login
+            t, s = cms.SESSIONS["BSSE-1"]
+            cms.SESSIONS["BSSE-1"] = (t - cms.SESSION_S - 1, s)
+            cms.fetch("BSSE-2", "pw")
+            self.assertNotIn("BSSE-1", cms.SESSIONS)  # older than SESSION_S: logged out
+            self.assertEqual(log.count("logout"), 2)
+            cms.forget("BSSE-2")
+            self.assertEqual((cms.SESSIONS, log.count("logout")), ({}, 3))
+            cms.Session.page = lambda sess, path: "<h1>x</h1>" if path == cms.PAGES["dashboard"] else (
+                (_ for _ in ()).throw(cms.Expired("this page sends students to the login page")))
+            self.assertEqual(list(cms.fetch("BSSE-4", "pw")), ["dashboard"])  # only that page is left out
+            self.assertEqual(log.count("login"), 4)
+            cms.forget("BSSE-4")
+            cms.Session.page = lambda sess, path: (_ for _ in ()).throw(cms.Unreachable("down"))
+            with self.assertRaises(cms.Unreachable):
+                cms.fetch("BSSE-3", "pw")
+            self.assertEqual((cms.SESSIONS, log.count("logout")), ({}, 5))  # CMS down: nothing kept open
+        finally:
+            cms.Session.login, cms.Session.page, cms.Session.logout = real
+            cms.SESSIONS.clear()
 
 
 if __name__ == "__main__":

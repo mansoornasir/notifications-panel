@@ -12,7 +12,7 @@ import config
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
   id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL,              -- notice | media | countdown | event | calendar | ticker
+  kind TEXT NOT NULL,              -- notice | media | gallery | countdown | event | calendar | ticker
   title TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
   media TEXT NOT NULL DEFAULT '[]',-- JSON list of file names in MEDIA_DIR
@@ -43,6 +43,21 @@ CREATE TABLE IF NOT EXISTS activity (
   action TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS cms_students (  -- student card (cms.py)
+  reg_no TEXT PRIMARY KEY COLLATE NOCASE,  -- CMS login, as the student typed it
+  card_hash TEXT NOT NULL UNIQUE,          -- keyed hash of the card code (the roll number until a card is linked)
+  card INTEGER NOT NULL DEFAULT 0,         -- 0 roll number, 1 card linked, 2 card reported lost (nothing works until a new card)
+  secret BLOB NOT NULL,                    -- nonce + AES-GCM of the CMS password; the key (DATA_DIR/cms.key) is never backed up
+  show_grades INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'ok',       -- ok | wrong-password | re-enrol
+  enrolled_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_ok_at TEXT
+);
+CREATE TABLE IF NOT EXISTS cms_lost_cards (  -- cards reported lost or stolen: refused at the board until found
+  card_hash TEXT PRIMARY KEY,
+  reg_no TEXT NOT NULL COLLATE NOCASE,     -- whose card it was
+  reported_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 # Columns added after the first release. prepare() adds them to older databases and backups.
@@ -55,6 +70,7 @@ ADDED_COLUMNS = {
         "attention": "INTEGER NOT NULL DEFAULT 0",      # 1: urgent item flashes to grab attention
     },
     "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
+    "cms_students": {"card": "INTEGER NOT NULL DEFAULT 0"},
 }
 
 FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",
@@ -64,27 +80,36 @@ JSON_FIELDS = ("media", "screens")
 ACTIVITY_KEEP = 2000
 
 DEFAULT_SETTINGS = {
-    "name": "University Notice Board",
-    "subtitle": "",
+    "name": "Islamia College Peshawar",
+    "subtitle": "اسلامیہ کالج پشاور",
     "logo": "",
     "slide_seconds": "10",
-    "accent": "#1f6feb",
+    "accent": "#29166f",  # Islamia College navy (its crest); display.css adds the college red as a stripe
     "emergency": "",
-    "motion": "lively",  # display animations: lively | calm | off
-    "sleep_from": "",   # HH:MM screen goes dark each night ("" = never)
-    "sleep_until": "",  # HH:MM it wakes again
+    "ticker_style": "scroll",  # updates bar: scroll (one moving line) | static (one message at a time, standing still)
+    "motion": "calm",  # display animations: lively | calm | off (calm: about a fifth of the CPU, so a cooler Pi)
+    "sleep_from": "17:00",   # HH:MM screen goes dark each night ("" = never); college hours are 8 to 4
+    "sleep_until": "07:30",  # HH:MM it wakes again
+    "off_days": "sat,sun",  # screen off all day on these weekdays (mon..sun, comma-separated)
+    "holiday_off": "1",  # 1 = screen off all day on Academic calendar entries of type holiday
     "language": "en",   # display labels: en | ur | both
-    "prayer_lat": "",   # prayer times panel is shown when a location is set
-    "prayer_lon": "",
+    "prayers": "0",  # prayer times panel on the screens: 1 = shown, off by default
+    "prayer_lat": "34.0151",   # Peshawar; the prayer times panel is hidden when the location is cleared
+    "prayer_lon": "71.5249",
     "prayer_asr": "hanafi",  # hanafi | standard
     "jamaat_fajr": "", "jamaat_zuhr": "", "jamaat_asr": "", "jamaat_maghrib": "", "jamaat_isha": "",
+    "cms_enabled": "0",   # 1 = students can tap a card (for now: type their roll number) to see their CMS summary
+    "cms_seconds": "15",  # how long the summary stays on screen
 }
 PUBLIC_SETTINGS = list(DEFAULT_SETTINGS)
 PRIVATE_SETTINGS = {
     "require_approval": "0",  # "1": editors' changes wait for an admin before they show
     "screen_names": "",       # comma-separated names, for /display?screen=<name>
+    "cms_probation": "2.00",  # placeholder until the college confirms: CGPA below this shows a probation warning
+    "cms_credits": "*=136",   # placeholder: credit hours per degree, by roll-number prefix, e.g. BSSE=136, BSCS=133, *=136
+    "cms_forget_days": "180",  # students whose card has not worked for this many days are removed (leavers); 0 = never
 }
-ROTATION = ("notice", "media", "countdown")
+ROTATION = ("notice", "media", "gallery", "countdown")
 
 
 def group(kind):

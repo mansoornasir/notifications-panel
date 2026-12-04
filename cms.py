@@ -1,0 +1,542 @@
+"""Student card: a student taps their card (until one is linked: types their roll number) at the board, which logs in to the
+college CMS (Odoo 15 with the AARSOL student portal) as that student and summarises a few portal pages.
+
+The CMS password of each enrolled student is stored encrypted (AES-GCM, python3-cryptography). The key is
+DATA_DIR/cms.key, which no backup copies (write_backup_zip takes only app.db and media), so a backup alone
+reveals no password; a board restored onto a new SD card asks students to enrol again. Without
+python3-cryptography the board runs as usual and this feature reports itself unavailable."""
+import hashlib
+import hmac
+import http.cookiejar
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from html.parser import HTMLParser
+
+import config
+import db
+
+BASE = os.environ.get("CMS_URL", "https://cms.icp.edu.pk")
+DB_NAME = os.environ.get("CMS_DB", "icp_cms")
+TIMEOUT = 8  # seconds per request: a slow CMS must never stall the board
+KEY_PATH = config.DATA_DIR / "cms.key"
+KEY_LOCK = threading.Lock()
+REG_NO = re.compile(r"[A-Za-z0-9][A-Za-z0-9/_-]{2,30}")
+CARD = re.compile(r"[A-Za-z0-9]{4,32}")  # what a USB card reader types, e.g. the 10 digits printed on an EM4100 card
+PAGES = {  # name -> portal path; fetched in parallel on every tap
+    "dashboard": "/student/dashboard",
+    "results": "/student/results",
+    "invoices": "/student/invoices",
+    "reg_cards": "/student/enrollment/cards",
+    "reg_schedule": "/student/enrollment/schedule",
+    "requests": "/student/request/general",
+    "card_requests": "/request/student/card/",
+}
+
+
+class WrongPassword(Exception):
+    """The CMS refused the roll number and password."""
+
+
+class Unreachable(Exception):
+    """The CMS did not answer as expected (offline, timeout, Cloudflare page, changed layout)."""
+
+
+class Expired(Unreachable):
+    """The CMS sent a page request back to its login page: the session ended (timeout, password changed)."""
+
+
+# ---------- secrets ----------
+
+def available():
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def key():
+    """The 32-byte key, created on first use. Written like setup-code: temp file, fsync, rename, so a power cut
+    leaves either no key or a whole one, never half."""
+    with KEY_LOCK:
+        if KEY_PATH.is_file():
+            k = KEY_PATH.read_bytes()
+            if len(k) == 32:
+                return k
+        k = secrets.token_bytes(32)
+        tmp = config.TMP_DIR / ("cms-key-" + secrets.token_hex(4))
+        tmp.write_bytes(k)
+        if os.name == "posix":
+            os.chmod(tmp, 0o600)
+        db.fsync_file(tmp)
+        os.replace(tmp, KEY_PATH)
+        db.fsync_dir(config.DATA_DIR)
+        return k
+
+
+def card_hash(code):
+    """Cards are stored as a keyed hash, so a copy of the database does not link card numbers to students."""
+    return hmac.new(key(), code.strip().upper().encode(), hashlib.sha256).hexdigest()
+
+
+def seal(password, reg_no):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    nonce = secrets.token_bytes(12)
+    return nonce + AESGCM(key()).encrypt(nonce, password.encode(), reg_no.upper().encode())
+
+
+def unseal(blob, reg_no):
+    """The password, or None when it cannot be decrypted (other key: a restored backup or a new SD card)."""
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    try:
+        return AESGCM(key()).decrypt(blob[:12], blob[12:], reg_no.upper().encode()).decode()
+    except (InvalidTag, ValueError):
+        return None
+
+
+# ---------- CMS session ----------
+
+class Session:
+    """One student's CMS login. Each has its own cookie jar, so no session ever carries over to another student."""
+
+    def __init__(self):
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.opener.addheaders = [("User-Agent", "Mozilla/5.0 (notice board)")]
+
+    def login(self, reg_no, password):
+        body = json.dumps({"jsonrpc": "2.0", "method": "call",
+                           "params": {"db": DB_NAME, "login": reg_no, "password": password}}).encode()
+        req = urllib.request.Request(BASE + "/web/session/authenticate", body, {"Content-Type": "application/json"})
+        try:
+            with self.opener.open(req, timeout=TIMEOUT) as r:
+                out = json.load(r)
+        except (OSError, ValueError) as e:  # network errors, timeouts, HTTP errors, a non-JSON (Cloudflare) page
+            raise Unreachable(str(e)) from None
+        err = out.get("error") if isinstance(out, dict) else None
+        if err:
+            if (err.get("data") or {}).get("name") == "odoo.exceptions.AccessDenied":
+                raise WrongPassword()
+            raise Unreachable(str(err.get("message")))
+        if not (out.get("result") or {}).get("uid"):
+            raise Unreachable("no uid in login answer")
+
+    def page(self, path):
+        try:
+            with self.opener.open(BASE + path, timeout=TIMEOUT) as r:
+                if "/web/login" in r.geturl():
+                    raise Expired("session not accepted")
+                return r.read(2 * 1024 * 1024).decode("utf-8", "replace")
+        except OSError as e:
+            raise Unreachable(str(e)) from None
+
+    def logout(self):
+        """Ends the CMS session (else each tap leaves one open for 90 days). In the background: the CMS takes
+        about 3 s, because it answers with its login page, and nobody needs to wait for that."""
+        def run():
+            try:
+                self.opener.open(BASE + "/web/session/logout", timeout=TIMEOUT).close()
+            except OSError:
+                pass
+        threading.Thread(target=run, daemon=True).start()
+
+
+SESSIONS = {}  # reg_no (upper case) -> (login time, Session). Memory only: a restart logs everyone in afresh.
+SESSION_S = 3600  # a session is reused this long after its login, so repeat taps skip the login (~1.4 s)
+
+
+def _pages(s):
+    """{page name: html}. A page that fails is left out; the summary then skips its sections."""
+    def get(item):
+        try:
+            return item[0], s.page(item[1])
+        except Expired:
+            if item[0] == "dashboard":  # only the dashboard decides: one page may send students to the login page anyway
+                raise
+            return item[0], None
+        except Unreachable:
+            return item[0], None
+    with ThreadPoolExecutor(len(PAGES)) as ex:
+        pages = {k: v for k, v in ex.map(get, PAGES.items()) if v is not None}
+    if "dashboard" not in pages:
+        raise Unreachable("dashboard did not load")
+    return pages
+
+
+def fetch(reg_no, password):
+    """The student's portal pages, through their open session if they have one, else after a fresh login."""
+    expire_sessions()
+    t, s = SESSIONS.pop(reg_no.upper(), (0, None))
+    if s:
+        try:
+            pages = _pages(s)
+            SESSIONS[reg_no.upper()] = (t, s)
+            return pages
+        except Expired:  # the CMS ended it: log in again below
+            s.logout()
+        except Unreachable:  # the CMS is down: a login now would only wait for the timeout again
+            s.logout()
+            raise
+    s = Session()
+    s.login(reg_no, password)
+    try:
+        pages = _pages(s)
+    except Unreachable:
+        s.logout()
+        raise
+    SESSIONS[reg_no.upper()] = (time.time(), s)
+    return pages
+
+
+def forget(reg_no):
+    """Close the student's open session (removed, enrolled again)."""
+    _, s = SESSIONS.pop(reg_no.upper(), (0, None))
+    if s:
+        s.logout()
+
+
+def expire_sessions():
+    """Log out sessions older than SESSION_S; else each would stay open on the CMS for 90 days."""
+    now = time.time()
+    for k in [k for k, (t, _) in list(SESSIONS.items()) if now - t > SESSION_S]:
+        forget(k)
+
+
+# ---------- parsing ----------
+
+class _Page(HTMLParser):
+    """Tables (rows of cell text), headings and the visible text of a portal page."""
+
+    def __init__(self):
+        super().__init__()
+        self.tables, self.heads, self.text = [], [], []
+        self.row = self.cell = self.head = None
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skip += 1
+        elif tag == "table":
+            self.tables.append([])
+        elif tag == "tr" and self.tables:
+            self.row = []
+        elif tag in ("td", "th") and self.row is not None:
+            self.cell = []
+        elif tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self.head = []
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self.skip = max(0, self.skip - 1)
+        elif tag in ("td", "th") and self.cell is not None:
+            self.row.append(" ".join("".join(self.cell).split()))
+            self.cell = None
+        elif tag == "tr" and self.row is not None:
+            if any(self.row):
+                self.tables[-1].append(self.row)
+            self.row = None
+        elif tag in ("h1", "h2", "h3", "h4", "h5", "h6") and self.head is not None:
+            t = " ".join("".join(self.head).split())
+            if t:
+                self.heads.append(t)
+            self.head = None
+
+    def handle_data(self, d):
+        if self.skip:
+            return
+        self.text.append(d)
+        if self.cell is not None:
+            self.cell.append(d)
+        if self.head is not None:
+            self.head.append(d)
+
+
+def parse(html):
+    p = _Page()
+    p.feed(html)
+    p.text = " ".join(" ".join(p.text).split())
+    return p
+
+
+def table_with(page, *columns):
+    """(header, rows as dicts) of the first table whose header has all the columns, else (None, [])."""
+    for t in page.tables:
+        if t and all(c in t[0] for c in columns):
+            return t[0], [dict(zip(t[0], r)) for r in t[1:] if len(r) == len(t[0])]
+    return None, []
+
+
+def num(s):
+    try:
+        return float(str(s).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def iso(s):
+    s = (s or "").strip()[:10]
+    try:
+        return date.fromisoformat(s)
+    except ValueError:
+        return None
+
+
+TERM = re.compile(r"(Spring|Summer|Fall|Winter) \d{4}")
+FAIL_GRADES = {"F"}  # shortcut: only F counts as "to repeat"; add codes like I/W once the college confirms them
+
+
+def summarise(pages, reg_no, show_grades, settings, today=None):
+    """The tap screen's content, from the portal pages. Only layouts seen on the real CMS are parsed; a section
+    whose page is missing or looks different is left out rather than guessed."""
+    today = today or date.today()
+    out = {"reg_no": reg_no.upper(), "name": "", "grades": None, "credits": None, "repeat": [],
+           "fee": None, "scholarship": None, "registration": None, "requests": []}
+
+    dash = parse(pages["dashboard"])
+    for h in dash.heads:  # "<name> <roll no> Faculty of ..."
+        i = h.upper().find(reg_no.upper())
+        if i > 0:
+            out["name"] = h[:i].strip()
+            break
+    m = re.search(r"CGPA\s*:\s*([\d.]+)", dash.text)
+    cgpa = num(m[1]) if m else None
+    m = re.search(r"Earned Cr\s*:\s*([\d.]+)", dash.text)
+    earned = num(m[1]) if m else None
+    total = credits_total(settings.get("cms_credits", ""), reg_no)
+    if earned is not None and total:
+        out["credits"] = {"earned": earned, "total": total}
+
+    if "results" in pages:
+        res = parse(pages["results"])
+        terms, latest = [], {}  # terms: (name, SGPA, CGPA) in page order; latest: course -> its last grade
+        for t in res.tables:
+            if not t or t[0][:1] != ["Term"]:
+                continue
+            for r in t[1:]:
+                if len(r) == 8 and TERM.fullmatch(r[0]):
+                    terms.append((r[0], num(r[6]), num(r[7])))
+                elif len(r) == 6 and r[0] != "Course":
+                    latest[r[0]] = r[3].strip().upper()
+        graded = [t for t in terms if t[1] is not None]
+        if cgpa is None and graded:
+            cgpa = graded[-1][2]
+        if show_grades:
+            out["repeat"] = sorted(c for c, g in latest.items() if g in FAIL_GRADES)
+            if graded:
+                prev = graded[-2][1] if len(graded) > 1 else None
+                trend = None if prev is None else "up" if graded[-1][1] > prev else "down" if graded[-1][1] < prev else "same"
+                out["grades"] = {"cgpa": cgpa, "sgpa": graded[-1][1], "term": graded[-1][0], "trend": trend}
+    if show_grades and cgpa is not None:
+        out["grades"] = out["grades"] or {"cgpa": cgpa, "sgpa": None, "term": "", "trend": None}
+        probation = num(settings.get("cms_probation", ""))
+        out["grades"]["probation"] = probation is not None and cgpa < probation
+
+    if "invoices" in pages:
+        _, rows = table_with(parse(pages["invoices"]), "Due Date", "Status", "Payable Amount")
+        live = [r for r in rows if not r["Status"].lower().startswith("cancel")]
+        due = sorted(d for d in (iso(r["Due Date"]) for r in live if r["Status"].lower() != "paid") if d)
+        if due:
+            out["fee"] = {"due": due[0].isoformat(), "overdue": due[0] < today}
+        elif live:
+            out["fee"] = {"clear": True}
+        if live and "Scholarship %" in live[-1] and (num(live[-1]["Scholarship %"]) or 0) > 0:
+            out["scholarship"] = num(live[-1]["Scholarship %"])
+
+    if "reg_cards" in pages:
+        for h in parse(pages["reg_cards"]).heads:
+            if re.search(r"denied|blocked|not allowed", h, re.I):
+                out["registration"] = h.rstrip("!. ")
+                break
+    if not out["registration"] and "reg_schedule" in pages:
+        _, rows = table_with(parse(pages["reg_schedule"]), "Name", "Start Date", "End Date")
+        for r in rows:
+            start, end = iso(r["Start Date"]), iso(r["End Date"])
+            if start and end and start <= today <= end:
+                out["registration"] = f"{r['Name']} open until {end.isoformat()}"
+                break
+
+    # Requests: newest entries' status. shortcut: rows of these tables not seen yet (no request on the test
+    # account), so this reads the column names only; check against a student who has made a request.
+    for key_, what in (("requests", ("Subject", "Category")), ("card_requests", ("Card Type",))):
+        if key_ not in pages:
+            continue
+        _, rows = table_with(parse(pages[key_]), "Status")
+        for r in rows[-3:]:
+            label = next((r[c] for c in what if r.get(c)), "")
+            if label and r["Status"]:
+                out["requests"].append({"what": label, "status": r["Status"]})
+    out["requests"] = out["requests"][-3:]
+    return out
+
+
+def credits_total(spec, reg_no):
+    """Credit hours a degree needs, from the setting "BSSE=136, BSCS=133, *=136" (key: the roll number's
+    letters before the dash; * for every other programme)."""
+    table = parse_credits(spec)
+    prefix = reg_no.split("-")[0].upper()
+    return table.get(prefix) or table.get("*")
+
+
+def parse_credits(spec):
+    """{"BSSE": 136, "*": 136}; ValueError when the text is not in that form."""
+    out = {}
+    for part in filter(None, (p.strip() for p in spec.split(","))):
+        m = re.fullmatch(r"([A-Za-z]{1,10}|\*)\s*=\s*(\d{1,3})", part)
+        if not m or not 1 <= int(m[2]) <= 400:
+            raise ValueError(part)
+        out[m[1].upper()] = int(m[2])
+    return out
+
+
+# ---------- taps ----------
+
+TAP_LOCK = threading.Lock()  # one CMS visit at a time: the Pi is small and repeated logins could lock an account
+RECENT = {}  # card hash -> (time, result): a second tap within RECENT_S shows the same answer, no new login
+RECENT_S = 30
+
+
+def tap(con, code):
+    """(http status, result) for a tap with this card code."""
+    if not available():
+        return 503, {"error": "Student cards need python3-cryptography on the board"}
+    h = card_hash(code)
+    now = time.time()
+    for k in [k for k, (t, _) in RECENT.items() if now - t > RECENT_S]:
+        RECENT.pop(k, None)
+    if h in RECENT:
+        return RECENT[h][1]
+    if not TAP_LOCK.acquire(blocking=False):
+        return 429, {"error": "One moment, the board is busy. Tap again."}
+    try:
+        res = _tap(con, h)
+        if res[0] in (200, 404, 409, 410):  # not the "CMS down" answer: that one may work on the next tap
+            RECENT[h] = (time.time(), res)
+        return res
+    finally:
+        TAP_LOCK.release()
+
+
+def _tap(con, h):
+    lost = con.execute("SELECT reg_no FROM cms_lost_cards WHERE card_hash = ?", (h,)).fetchone()
+    if lost:  # logged with the time, so the office can follow up a stolen card (repeat taps within RECENT_S: once)
+        db.log(con, "board", "lost card tapped", lost[0])
+        return 410, {"error": "This card was reported lost or stolen. Please hand it in at the office."}
+    row = con.execute("SELECT * FROM cms_students WHERE card_hash = ?", (h,)).fetchone()
+    if not row:
+        return 404, {"error": "This card is not registered. Ask at the office to enrol it."}
+    if row["status"] != "ok":
+        return 409, {"error": "Your CMS password changed or the board was reset. Please enrol again at the office."}
+    password = unseal(row["secret"], row["reg_no"])
+    if password is None:
+        con.execute("UPDATE cms_students SET status = 're-enrol' WHERE reg_no = ?", (row["reg_no"],))
+        return 409, {"error": "Your CMS password changed or the board was reset. Please enrol again at the office."}
+    try:
+        pages = fetch(row["reg_no"], password)
+    except WrongPassword:
+        # Never retried: logging in again and again with a wrong password could lock the student's account.
+        con.execute("UPDATE cms_students SET status = 'wrong-password' WHERE reg_no = ?", (row["reg_no"],))
+        return 409, {"error": "Your CMS password changed or the board was reset. Please enrol again at the office."}
+    except Unreachable:
+        return 503, {"error": "The CMS is not answering right now. Please try again later."}
+    con.execute("UPDATE cms_students SET last_ok_at = datetime('now') WHERE reg_no = ?", (row["reg_no"],))
+    return 200, summarise(pages, row["reg_no"], bool(row["show_grades"]), db.get_settings(con))
+
+
+def card_owner(con, code):
+    """Roll number of the student this card (or roll number) code opens, or None."""
+    row = con.execute("SELECT reg_no FROM cms_students WHERE card_hash = ?", (card_hash(code),)).fetchone()
+    return row and row[0]
+
+
+def enrol(con, reg_no, password, show_grades, card=""):
+    """Check the password with the CMS, then store it encrypted. The roll number is kept as typed (it is the CMS
+    login). Without a card the roll number is the code typed at the board, except that enrolling again (new
+    password) keeps a card linked earlier. Raises WrongPassword or Unreachable."""
+    s = Session()
+    s.login(reg_no, password)
+    s.logout()
+    forget(reg_no)
+    con.execute("INSERT INTO cms_students(reg_no, card_hash, card, secret, show_grades) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(reg_no) DO UPDATE SET "
+                "card_hash = CASE WHEN excluded.card OR NOT cms_students.card THEN excluded.card_hash "
+                "ELSE cms_students.card_hash END, card = CASE WHEN excluded.card THEN 1 ELSE cms_students.card END, "
+                "secret = excluded.secret, show_grades = excluded.show_grades, status = 'ok', "
+                "enrolled_at = datetime('now')",
+                (reg_no, card_hash(card or reg_no), int(bool(card)), seal(password, reg_no), int(show_grades)))
+    RECENT.clear()  # an old "please enrol again" must not linger
+
+
+def link(con, reg_no, card):
+    """Link a card: from now on only the card opens this student's summary, no longer their roll number.
+    Raises sqlite3.IntegrityError when another student has this card. False when the student is not enrolled."""
+    ok = con.execute("UPDATE cms_students SET card_hash = ?, card = 1 WHERE reg_no = ?",
+                     (card_hash(card), reg_no)).rowcount
+    if ok:  # their own lost card turned up again
+        con.execute("DELETE FROM cms_lost_cards WHERE card_hash = ? AND reg_no = ?", (card_hash(card), reg_no))
+    RECENT.clear()  # the roll number's cached answer must stop working at once
+    return bool(ok)
+
+
+def report_lost(con, reg_no):
+    """Block the student's card (lost or stolen): it stops working at once and its taps are logged. The student
+    stays enrolled, and nothing opens their summary (not even the roll number) until a new card is linked.
+    False when they have no linked card."""
+    row = con.execute("SELECT card_hash FROM cms_students WHERE reg_no = ? AND card = 1", (reg_no,)).fetchone()
+    if not row:
+        return False
+    con.execute("INSERT OR REPLACE INTO cms_lost_cards(card_hash, reg_no) VALUES (?, ?)", (row[0], reg_no))
+    con.execute("UPDATE cms_students SET card_hash = ?, card = 2 WHERE reg_no = ?", ("none:" + secrets.token_hex(16), reg_no))
+    RECENT.clear()
+    forget(reg_no)
+    return True
+
+
+def lost_card(con, code):
+    """(reg_no, reported_at) when this card was reported lost, else None."""
+    return con.execute("SELECT reg_no, reported_at FROM cms_lost_cards WHERE card_hash = ?", (card_hash(code),)).fetchone()
+
+
+def card_found(con, code):
+    """A lost card turned up: unblock it, free for any student. False when it was not on the lost list."""
+    ok = con.execute("DELETE FROM cms_lost_cards WHERE card_hash = ?", (card_hash(code),)).rowcount
+    RECENT.clear()
+    return bool(ok)
+
+
+def forget_unused(con, days):
+    """Remove students whose card has not worked for `days` days: leavers, lost cards, passwords never fixed.
+    Returns their roll numbers. Removes nobody when that would be everyone: more likely a clock set ahead (or a
+    board nobody used for months) than a whole college leaving."""
+    stale = "COALESCE(last_ok_at, enrolled_at) < datetime('now', ?)"
+    since = (f"-{int(days)} days",)
+    if not con.execute(f"SELECT 1 FROM cms_students WHERE NOT ({stale})", since).fetchone():
+        return []
+    gone = [r[0] for r in con.execute(f"SELECT reg_no FROM cms_students WHERE {stale}", since)]
+    for reg_no in gone:
+        remove(con, reg_no)
+    return gone
+
+
+def remove(con, reg_no):
+    """Delete the student: their stored password goes, and their card is free to link to another student.
+    False when they were not enrolled."""
+    ok = con.execute("DELETE FROM cms_students WHERE reg_no = ?", (reg_no,)).rowcount
+    con.execute("DELETE FROM cms_lost_cards WHERE reg_no = ?", (reg_no,))  # a leaver's roll number is not kept anywhere
+    RECENT.clear()  # a returned card tapped again must not show the cached summary
+    forget(reg_no)
+    return bool(ok)
+
+
+def card_holder(con, code):
+    """The student a linked card belongs to (reg_no, enrolled_at, last_ok_at), or None. A roll number never
+    matches here: only a real card can be handed back."""
+    return con.execute("SELECT reg_no, enrolled_at, last_ok_at FROM cms_students WHERE card_hash = ? AND card = 1",
+                       (card_hash(code),)).fetchone()

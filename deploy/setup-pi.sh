@@ -4,7 +4,7 @@
 #   bash /data/notice-board/app/deploy/setup-pi.sh --screen-only http://192.168.1.50:8080
 #                                                                        extra screen showing the main board
 #   add  --rotate 90  (or 270) for a TV mounted in portrait
-#   add  --screen-name library  to show only that screen's items (names are set in Settings > Screens)
+#   add  --screen-name library  to show only that screen's items (names are set in Settings > Advanced > Screens)
 # Main board only:
 #   add  --admin-allow 10.0.5.0/24  to allow the control panel only from these addresses (comma-separated)
 #   add  --https                   to serve the control panel encrypted on port 8443 (self-signed certificate)
@@ -47,12 +47,12 @@ APP=/data/notice-board/app
 ME="$(id -un)"
 
 echo "== Packages"
-PKGS=(chromium fake-hwclock curl unzip wlr-randr openssl)   # recent Pi OS images ship without Chromium
-[ -n "$SERVER" ] || PKGS+=(poppler-utils)   # PDF conversion
+PKGS=(chromium fake-hwclock curl unzip wlr-randr openssl v4l-utils)   # recent Pi OS images ship without Chromium; v4l-utils: cec-ctl (TV standby)
+[ -n "$SERVER" ] || PKGS+=(poppler-utils python3-cryptography)   # PDF conversion; student cards (cms.py)
 MISSING=()
 for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p"); done
 # Without internet (e.g. rebuilding after a power cut took the network down too) carry on: the board
-# works without them, except PDF uploads without poppler-utils.
+# works without them, except PDF uploads without poppler-utils and student cards without python3-cryptography.
 if [ ${#MISSING[@]} -gt 0 ]; then
   { sudo apt-get update && sudo apt-get install -y "${MISSING[@]}"; } \
     || echo "WARNING: could not install ${MISSING[*]}. Later, with internet: sudo apt-get install ${MISSING[*]}"

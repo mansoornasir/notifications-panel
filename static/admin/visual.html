@@ -12,6 +12,7 @@
   <strong>Visual editor</strong> <span class="badge">Experimental</span>
   <span class="tip">Click any text on the board and type. Changes are saved when you click away.</span>
   <span class="spacer"></span>
+  <button id="undo" hidden title="Ctrl+Z"></button>
   <span id="who" class="muted"></span>
   <a href="/admin">Classic control panel</a>
 </header>
@@ -33,8 +34,10 @@
       <span class="spacer"></span>
       <button data-new="notice">+ Text notice</button>
       <button data-new="media">+ Poster / PDF / Video</button>
+      <button data-new="gallery">+ Photo gallery</button>
       <button data-new="countdown">+ Countdown</button>
       <input type="file" id="file" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.mp4,.webm" hidden>
+      <input type="file" id="photos" accept=".jpg,.jpeg,.png,.webp,.gif" multiple hidden>
     </div>
     <div id="strip"></div>
     <progress id="progress" max="1" hidden></progress>
@@ -46,6 +49,7 @@
 </div>
 
 <div id="toast" hidden></div>
+<script src="/admin/upload.js"></script>
 <script src="/admin/visual.js"></script>
 </body>
 </html>

@@ -20,6 +20,9 @@
     #ticker-track { animation: none !important; padding-inline-start: 1.5rem !important; }
     .ticker-window { overflow-x: auto; scrollbar-width: thin; }
     #ticker-track > span[data-id] { padding: 0.2rem 0.4rem; }
+    #ticker-track.static { display: flex !important; inset: 0 auto 0 0 !important; gap: 2rem; }
+    #ticker-track.static > span { display: inline-block !important; height: auto !important; animation: none !important; }
+    #ticker-track.static .tk-txt { animation: none !important; }
     #emergency, #sleep { display: none !important; }
     .is-pending { opacity: 0.6; }
   `;
@@ -94,7 +97,7 @@
     };
     const slide = $("stage").querySelector(".slide[data-id]");
     if (slide) {
-      mark(slide.querySelector(".notice h2, .caption, .cd-title"), "title");
+      mark(slide.querySelector(".notice h2, .media:not(.gallery) .caption, .gallery .g-title, .cd-title"), "title"); // not the "3 / 24"
       mark(slide.querySelector(".notice .body"), "body");
     }
     document.querySelectorAll("aside li[data-id] .t, #ticker-track > span[data-id]").forEach((n) => mark(n, "title"));
@@ -157,6 +160,7 @@
 
   document.addEventListener("keydown", (e) => {
     const n = e.target.closest && e.target.closest(".ed");
+    if (!n && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") { e.preventDefault(); V.undo(); return; }
     if (!n) return;
     if (e.key === "Escape") {
       n.dataset.cancel = "1";

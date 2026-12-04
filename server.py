@@ -21,9 +21,10 @@ from datetime import datetime
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 import urllib.request
 
+import cms
 import config
 import db
 import importer
@@ -39,9 +40,10 @@ TYPES = {
 UPLOAD_KIND = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", ".gif": "image",
                ".pdf": "pdf", ".mp4": "video", ".webm": "video"}
 MEDIA_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp|gif|mp4|webm)$")
-KINDS = {"notice", "media", "countdown", "event", "calendar", "ticker"}
+KINDS = {"notice", "media", "gallery", "countdown", "event", "calendar", "ticker", "lostfound"}
+GALLERY_MAX = 60  # photos in one gallery (admin.js has the same number)
 STARTED = secrets.token_hex(4)  # new on every start: screens reload to pick up updated pages
-CATEGORIES = {"", "exam", "holiday", "registration", "event", "other"}
+CATEGORIES = {"", "exam", "holiday", "registration", "event", "other", "lost", "found"}
 STATIC_ROOTS = {"display", "admin", "fonts"}
 SEEN = {}  # (screen IP, screen name) -> last time it fetched /api/display (memory only)
 SEEN_SINCE = {}  # same key -> first time seen
@@ -252,15 +254,22 @@ def validate_item(data):
             raise ApiError(400, "Seconds must be between 3 and 600")
         out["duration_s"] = d
     media = data.get("media") or []
-    if not isinstance(media, list) or len(media) > 20:
-        raise ApiError(400, "Bad media list")
+    if not isinstance(media, list) or len(media) > (GALLERY_MAX if kind == "gallery" else 20):
+        raise ApiError(400, f"A gallery holds up to {GALLERY_MAX} photos" if kind == "gallery" else "Bad media list")
     for name in media:
         if not isinstance(name, str) or not MEDIA_NAME.match(name):
             raise ApiError(400, "Bad media file name")
         if not (config.MEDIA_DIR / name).is_file():
             raise ApiError(400, "An uploaded file is missing (server restarted?). Please upload it again.")
     out["media"] = media
-    if kind in ("event", "calendar", "ticker", "countdown") and not out["title"]:
+    if kind == "lostfound":
+        if out["category"] not in ("lost", "found"):
+            raise ApiError(400, "Choose lost or found")
+        if len(media) > 1 or any(not re.search(r"\.(jpe?g|png|webp|gif)$", m, re.I) for m in media):
+            raise ApiError(400, "A lost or found item can have one photo")
+    elif out["category"] in ("lost", "found"):
+        raise ApiError(400, "Unknown category")
+    if kind in ("event", "calendar", "ticker", "countdown", "lostfound") and not out["title"]:
         raise ApiError(400, "Title is required")
     if kind in ("event", "calendar", "countdown") and not out["event_date"]:
         raise ApiError(400, "Date is required")
@@ -268,6 +277,10 @@ def validate_item(data):
         raise ApiError(400, "Write a title or some text")
     if kind == "media" and not media:
         raise ApiError(400, "Upload a file first")
+    if kind == "gallery" and not media:
+        raise ApiError(400, "Add at least one photo")
+    if kind == "gallery" and any(not re.search(r"\.(jpe?g|png|webp|gif)$", m, re.I) for m in media):
+        raise ApiError(400, "A gallery holds photos only (upload a PDF or video as a poster instead)")
     if out["end_date"] and out["event_date"] and out["end_date"] < out["event_date"]:
         raise ApiError(400, "End date is before start date")
     if out["ends_at"] and out["starts_at"] and out["ends_at"] < out["starts_at"]:
@@ -290,10 +303,18 @@ def clean_settings(data):
         raise ApiError(400, "Accent must be a colour like #1f6feb")
     if new.get("logo") and not (MEDIA_NAME.match(new["logo"]) and (config.MEDIA_DIR / new["logo"]).is_file()):
         raise ApiError(400, "Logo file missing. Upload it again.")
+    if "ticker_style" in new and new["ticker_style"] not in ("scroll", "static"):
+        raise ApiError(400, "Unknown ticker style")
     if "motion" in new and new["motion"] not in ("lively", "calm", "off"):
         raise ApiError(400, "Unknown animation setting")
     if "language" in new and new["language"] not in ("en", "ur", "both"):
         raise ApiError(400, "Unknown language")
+    if "off_days" in new and not set(filter(None, new["off_days"].split(","))) <= set(WEEKDAYS):
+        raise ApiError(400, "Unknown day")
+    if "holiday_off" in new and new["holiday_off"] not in ("0", "1"):
+        raise ApiError(400, "Unknown holiday setting")
+    if "prayers" in new and new["prayers"] not in ("0", "1"):
+        raise ApiError(400, "Unknown prayer times setting")
     if "prayer_asr" in new and new["prayer_asr"] not in ("hanafi", "standard"):
         raise ApiError(400, "Unknown Asr method")
     for k, lim in (("prayer_lat", 90), ("prayer_lon", 180)):
@@ -311,6 +332,20 @@ def clean_settings(data):
         if len(names) > 20 or not all(SCREEN_NAME.match(n) for n in names):
             raise ApiError(400, "Screen names: up to 20, lower-case letters, digits and dashes, e.g. library")
         new["screen_names"] = ",".join(dict.fromkeys(names))
+    if "cms_enabled" in new and new["cms_enabled"] not in ("0", "1"):
+        raise ApiError(400, "Bad student card setting")
+    if "cms_seconds" in new and not (new["cms_seconds"].isdigit() and 5 <= int(new["cms_seconds"]) <= 60):
+        raise ApiError(400, "Student card seconds must be between 5 and 60")
+    if "cms_probation" in new and not (re.fullmatch(r"[0-4](\.\d{1,2})?", new["cms_probation"])
+                                       and float(new["cms_probation"]) <= 4):
+        raise ApiError(400, "Probation CGPA must be a number from 0 to 4, e.g. 2.00")
+    if "cms_credits" in new:
+        try:
+            cms.parse_credits(new["cms_credits"])
+        except ValueError as e:
+            raise ApiError(400, f"Credit hours not understood near \"{e}\". Write e.g. BSSE=136, BSCS=133, *=136")
+    if "cms_forget_days" in new and not (new["cms_forget_days"].isdigit() and int(new["cms_forget_days"]) <= 3650):
+        raise ApiError(400, "Days before an unused card is removed: 0 (never) to 3650")
     return new
 
 
@@ -418,11 +453,29 @@ def clock_ok(con):
             and newest <= time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() + 300)))
 
 
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # time.tm_wday order
+
+
+def holiday_today(con):
+    """A published Academic calendar holiday covers today (display.js holidayToday applies the same rule)."""
+    now = time.strftime("%Y-%m-%dT%H:%M")
+    today = now[:10]
+    rows = con.execute("SELECT * FROM items WHERE kind = 'calendar' AND category = 'holiday' AND status = 'published'")
+    return any(r["event_date"][:10] <= today <= (r["end_date"] or r["event_date"])[:10] and is_live(r, now) for r in rows)
+
+
 def screen_awake(con):
-    """False during the nightly sleep hours. Stays on with an emergency alert or a doubtful clock."""
+    """False during the nightly sleep hours, on weekly off days and on calendar holidays.
+    Stays on with an emergency alert or a doubtful clock."""
     s = db.get_settings(con)
+    if s.get("emergency", "").strip() or not clock_ok(con):
+        return True
+    if WEEKDAYS[time.localtime().tm_wday] in s.get("off_days", "").split(","):
+        return False
+    if s.get("holiday_off") == "1" and holiday_today(con):
+        return False
     start, end = s.get("sleep_from", ""), s.get("sleep_until", "")
-    if not start or not end or start == end or s.get("emergency", "").strip() or not clock_ok(con):
+    if not start or not end or start == end:
         return True
     now = time.strftime("%H:%M")
     asleep = start <= now < end if start < end else (now >= start or now < end)
@@ -451,7 +504,7 @@ def panel_warnings(con, admin):
     live = [i for i in db.list_items(con) if i["status"] == "published" and is_live(i, now)]
 
     s = db.get_settings(con)
-    rotation = [i for i in live if i["kind"] in ("notice", "media")
+    rotation = [i for i in live if i["kind"] in ("notice", "media", "gallery")
                 or (i["kind"] == "countdown" and i["event_date"] and minute(i["event_date"], True) >= now)]
     names = [n for n in s.get("screen_names", "").split(",") if n]
     # The unnamed screen only counts if there is one: with every Pi named, it would warn for ever.
@@ -511,8 +564,8 @@ def set_clock(epoch):
 
 def describe(item):
     """Short label of an item for the activity log."""
-    label = {"notice": "notice", "media": "poster/PDF/video", "countdown": "countdown", "event": "event",
-             "calendar": "calendar entry", "ticker": "ticker message"}.get(item["kind"], item["kind"])
+    label = {"notice": "notice", "media": "poster/PDF/video", "gallery": "photo gallery", "countdown": "countdown", "event": "event",
+             "calendar": "calendar entry", "ticker": "ticker message", "lostfound": "lost & found"}.get(item["kind"], item["kind"])
     title = item.get("title") or (item.get("body") or "")[:60]
     return f"{label}: {title}" if title else label
 
@@ -924,6 +977,20 @@ class Handler(BaseHTTPRequestHandler):
     def log(self, action, detail=""):
         db.log(self.db, self.user["username"], action, detail)
 
+    def card_code(self, data, reg_no):
+        """The card code sent with an enrolment or link ('' = none), refused when it opens another student
+        (without a card: when this roll number is another student's card number)."""
+        card = re.sub(r"\s", "", str(data.get("card") or ""))
+        if card and not cms.CARD.fullmatch(card):
+            raise ApiError(400, "Card number: 4 to 32 letters and digits")
+        owner = cms.card_owner(self.db, card or reg_no)
+        if owner and owner.upper() != reg_no.upper():
+            raise ApiError(409, f"This card is already linked to {owner}")
+        lost = card and cms.lost_card(self.db, card)
+        if lost and lost["reg_no"].upper() != reg_no.upper():  # its owner may have it back; anyone else: free it first
+            raise ApiError(409, f"This card was reported lost by {lost['reg_no']}. If it turned up, free it under Card handed back first.")
+        return card
+
     def new_session_cookie(self, user_id):
         tok = secrets.token_urlsafe(32)
         self.db.execute("INSERT INTO sessions(token_hash, expires_at, user_id) VALUES (?, ?, ?)",
@@ -1003,7 +1070,7 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 del it["created_by"]  # staff user names are not for the public
                 it["media"] = [m for m in it["media"] if m in have]  # a restored backup may miss files
-                if it["kind"] != "media" or it["media"]:
+                if it["kind"] not in ("media", "gallery") or it["media"]:
                     items.append(it)
             return self.send_json({"settings": s, "items": items}, etag=True)
 
@@ -1028,6 +1095,20 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("GET", "screen"):  # polled by deploy/kiosk.sh to switch the HDMI output
             return self.send_json({"on": screen_awake(self.db)})
+
+        # A card tap from the display on the Pi itself (the kiosk browser types the card code). Before
+        # require_staff: the kiosk uses plain HTTP even when the panel is HTTPS-only. From any other
+        # address it is refused, or anyone on the network could read a student's summary by roll number.
+        if route == ("POST", "tap"):
+            if not on_pi(self.client_address[0]):
+                raise ApiError(403, "Cards work only on the board itself")
+            if db.get_settings(self.db).get("cms_enabled") != "1":
+                raise ApiError(404, "Student cards are off")
+            code = str(self.read_json().get("code") or "").strip()  # in the body: request paths can reach the log
+            if not 3 <= len(code) <= 40:
+                raise ApiError(400, "Bad card")
+            st, result = cms.tap(self.db, code)
+            return self.send_json(result, st)
 
         # Everything below is the control panel.
         self.require_staff()
@@ -1259,6 +1340,85 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True}, extra_headers=[
                 ("Set-Cookie", "sid=; Path=/; Max-Age=0" + ("; Secure" if self.tls else ""))])
 
+        if route == ("GET", "cms/students"):
+            if cms.available():  # after a new SD card or a restore the key differs: their cards no longer match
+                for r in self.db.execute("SELECT reg_no, secret FROM cms_students WHERE status = 'ok'").fetchall():
+                    if cms.unseal(r["secret"], r["reg_no"]) is None:
+                        self.db.execute("UPDATE cms_students SET status = 're-enrol' WHERE reg_no = ?", (r["reg_no"],))
+            rows = self.db.execute("SELECT reg_no, card, show_grades, status, enrolled_at, last_ok_at, "
+                                   "(SELECT MAX(reported_at) FROM cms_lost_cards l WHERE l.reg_no = s.reg_no) AS lost_at "
+                                   "FROM cms_students s ORDER BY reg_no").fetchall()
+            return self.send_json({"available": cms.available(), "students": [dict(r) for r in rows]})
+
+        if route == ("POST", "cms/students"):
+            # The student types their own password here while staff are logged in; it is never shown or logged.
+            data = self.read_json()
+            reg_no, pw = str(data.get("reg_no") or "").strip(), str(data.get("password") or "")
+            if not cms.available():
+                raise ApiError(503, "Install python3-cryptography on the board first")
+            if not cms.REG_NO.fullmatch(reg_no):
+                raise ApiError(400, "Roll number looks wrong, e.g. BSSE-210123")
+            if not pw or len(pw) > 200:
+                raise ApiError(400, "Enter the student's CMS password")
+            if data.get("consent") is not True:
+                raise ApiError(400, "The student must agree first")
+            card = self.card_code(data, reg_no)
+            try:
+                cms.enrol(self.db, reg_no, pw, bool(data.get("show_grades", True)), card)
+            except cms.WrongPassword:
+                raise ApiError(400, "The CMS refused this roll number and password")
+            except cms.Unreachable:
+                raise ApiError(503, "The CMS is not answering. Try again later.")
+            self.log("enrolled student", reg_no + (" with a card" if card else ""))
+            return self.send_json({"ok": True})
+
+        m = re.fullmatch(r"cms/students/([^/]+)", api)
+        if m and method == "PUT":
+            reg_no = unquote(m[1])
+            card = self.card_code(self.read_json(), reg_no)
+            if not card:
+                raise ApiError(400, "Tap the card on the reader, or type the number printed on it")
+            if not cms.link(self.db, reg_no, card):
+                raise ApiError(404, "Student not found")
+            self.log("linked a card", reg_no)  # never the card number: it opens the student's summary
+            return self.send_json({"ok": True})
+        m2 = re.fullmatch(r"cms/students/([^/]+)/lost", api)
+        if m2 and method == "POST":
+            reg_no = unquote(m2[1])
+            if not cms.report_lost(self.db, reg_no):
+                raise ApiError(404, "This student has no card linked")
+            self.log("card reported lost", reg_no)
+            return self.send_json({"ok": True})
+        if m and method == "DELETE":
+            reg_no = unquote(m[1])
+            if not cms.remove(self.db, reg_no):
+                raise ApiError(404, "Student not found")
+            self.log("removed student", reg_no)
+            return self.send_json({"ok": True})
+
+        if route == ("POST", "cms/handover"):
+            # A leaver hands their card back. Without reg_no: only says whose card it is, so staff can check
+            # before anything is deleted. With reg_no: removes that student and frees the card for reuse.
+            data = self.read_json()
+            card = re.sub(r"\s", "", str(data.get("card") or ""))
+            if not cms.CARD.fullmatch(card):
+                raise ApiError(400, "Tap the card on the reader, or type the number printed on it")
+            row = cms.card_holder(self.db, card)
+            if not row:
+                lost = cms.lost_card(self.db, card)
+                if lost and data.get("found") is True:
+                    cms.card_found(self.db, card)
+                    self.log("lost card found", lost["reg_no"])
+                    return self.send_json({"ok": True})
+                return self.send_json({"reg_no": None, "lost_by": lost and lost["reg_no"], "lost_at": lost and lost["reported_at"]})
+            if data.get("reg_no") is None:
+                return self.send_json(dict(row))
+            if str(data["reg_no"]).upper() != row["reg_no"].upper():
+                raise ApiError(409, "This card belongs to someone else now. Look it up again.")
+            cms.remove(self.db, row["reg_no"])
+            self.log("card handed back", row["reg_no"])
+            return self.send_json({"ok": True, "reg_no": row["reg_no"]})
+
         if route == ("PUT", "settings"):
             old = db.get_settings(self.db)
             new = clean_settings(self.read_json())
@@ -1442,6 +1602,14 @@ def housekeeping():
         con = db.connect()
         try:
             con.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
+            cms.expire_sessions()
+            s = db.get_settings(con)
+            days = int(s.get("cms_forget_days") or 0)
+            # Not while taps are off: nobody could have used their card. A clock set years ahead would make
+            # every card look unused: forget_unused never removes everyone.
+            if days and s.get("cms_enabled") == "1" and clock_ok(con):
+                for reg_no in cms.forget_unused(con, days):
+                    db.log(con, "board", "removed student", f"{reg_no} (card not used for {days} days)")
         finally:
             con.close()
     except Exception:

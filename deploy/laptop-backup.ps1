@@ -1,5 +1,5 @@
 # Notice board: copy the board's full backup to this laptop once a day, whenever the laptop is on
-# and can reach the board. Made by Settings > Backup > "Set up laptop backup" (which fills in the
+# and can reach the board. Also warns on this laptop when the board stops answering (and when it is back). Made by Settings > Backup > "Set up laptop backup" (which fills in the
 # three values below), so download it from there rather than using this template.
 #
 # Install: right-click this file > Run with PowerShell. It asks where to keep the copies (a folder
@@ -15,6 +15,7 @@ $Pin = '__PIN__'       # SHA-256 of the board's HTTPS certificate (empty for pla
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # the progress bar makes large downloads many times slower
 $TaskName = 'Notice board backup'
+$StateFile = Join-Path $PSScriptRoot 'board-watch.txt'   # installed copy: next to the script, in AppData
 
 function Write-Log($Dir, $Text) {
     $log = Join-Path $Dir 'backup-log.txt'
@@ -25,9 +26,7 @@ function Write-Log($Dir, $Text) {
     Write-Host $line
 }
 
-function Get-Backup($Dir, $Count) {
-    $name = 'notice-board-backup-' + (Get-Date -Format 'yyyy-MM-dd') + '.zip'
-    if (Test-Path (Join-Path $Dir $name)) { return }   # one copy a day
+function Use-Pin {
     if ($Board.StartsWith('https:')) {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         # The board's certificate is self-signed: trust exactly that certificate and nothing else.
@@ -55,6 +54,69 @@ public static class NoticeBoardPin {
 '@
         [NoticeBoardPin]::Use($Pin)
     }
+}
+
+# The network this laptop is on: default gateway and its hardware address, so a home router that
+# happens to use the campus router's address doesn't count as campus.
+function Get-Network {
+    try {
+        $gw = (Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction Stop | Sort-Object RouteMetric |
+            Select-Object -First 1).NextHop
+        $mac = (Get-NetNeighbor -IPAddress $gw -ErrorAction SilentlyContinue | Select-Object -First 1).LinkLayerAddress
+        return "$gw $mac"
+    } catch { return '' }
+}
+
+function Show-Alert($Text) {
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $n = New-Object System.Windows.Forms.NotifyIcon
+    $n.Icon = [System.Drawing.SystemIcons]::Warning
+    $n.Visible = $true
+    $n.ShowBalloonTip(30000, 'Notice board', $Text, 'Warning')   # a notification, not a window to click away
+    Start-Sleep -Seconds 10   # Windows shows the notification only while its icon exists
+    $n.Dispose()
+}
+
+# Every run: says once when the board stops answering, and once when it is back. Only on the network
+# where the board last answered, and only after two failed checks in a row, so a laptop at home or a
+# board rebooting after a power cut raises no alarm.
+function Watch-Board($Dir) {
+    $s = @{ net = ''; fails = '0'; alerted = '0' }
+    if (Test-Path $StateFile) {
+        Get-Content $StateFile | ForEach-Object { $k, $v = $_ -split '=', 2; if ($k) { $s[$k] = $v } }
+    }
+    $net = Get-Network
+    $up = $false
+    try {
+        if ($Board.StartsWith('https:')) { [NoticeBoardPin]::Bad = $false }
+        Invoke-WebRequest -UseBasicParsing -Uri "$Board/api/screen" -TimeoutSec 20 | Out-Null
+        $up = $true
+    } catch {}
+    if ($up) {
+        if ($s.alerted -eq '1') {
+            Show-Alert 'The notice board is answering again.'
+            if ($Dir) { Write-Log $Dir 'Board answering again' }
+        }
+        $s = @{ net = $net; fails = '0'; alerted = '0' }
+    } elseif ($net -and $net -eq $s.net) {
+        $s.fails = [string]([int]$s.fails + 1)
+        if ([int]$s.fails -ge 2 -and $s.alerted -ne '1') {
+            $why = "The notice board at $Board is not answering. Its Pi may be off, unplugged from the network or stuck: check the screen, and switch the Pi off and on if needed."
+            if ($Board.StartsWith('https:') -and [NoticeBoardPin]::Bad) {
+                $why = 'The board''s certificate changed (rebuilt board, or another device at its address). If the board was rebuilt, download a new laptop script from Settings > Backup.'
+            }
+            Show-Alert $why
+            if ($Dir) { Write-Log $Dir "ALERT  $why" }
+            $s.alerted = '1'
+        }
+    }
+    Set-Content -Path $StateFile -Value @($s.Keys | ForEach-Object { "$_=$($s[$_])" }) -Encoding ASCII
+    return $up
+}
+
+function Get-Backup($Dir, $Count) {
+    $name = 'notice-board-backup-' + (Get-Date -Format 'yyyy-MM-dd') + '.zip'
+    if (Test-Path (Join-Path $Dir $name)) { return }   # one copy a day
     $tmp = Join-Path $Dir ('.nb-tmp-' + [guid]::NewGuid().ToString('N') + '.zip')
     try {
         Invoke-WebRequest -UseBasicParsing -Uri "$Board/api/backup" -Headers @{ Authorization = "Bearer $Key" } `
@@ -93,8 +155,10 @@ public static class NoticeBoardPin {
 }
 
 if ($Run) {
-    if (-not (Test-Path $Folder)) { exit 1 }   # e.g. Google Drive not started yet: try again next time
-    Get-Backup $Folder $Keep
+    Use-Pin
+    $dir = $null
+    if (Test-Path $Folder) { $dir = $Folder }   # e.g. Google Drive not started yet: no backup this time
+    if ((Watch-Board $dir) -and $dir) { Get-Backup $dir $Keep }
     exit 0
 }
 
@@ -115,11 +179,16 @@ $script = Join-Path $home2 'laptop-backup.ps1'
 Copy-Item -LiteralPath $PSCommandPath -Destination $script -Force
 Unblock-File $script
 
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument (
-    "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`" -Run -Folder `"$dir`" -Keep $n")
-# At logon and every 2 hours; only the first successful run of each day downloads anything.
+$psArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`" -Run -Folder `"$dir`" -Keep $n"
+# conhost --headless: no console window flashing up every 15 minutes (Windows 10 1809 and later).
+if ([Environment]::OSVersion.Version.Build -ge 17763) {
+    $action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument "--headless powershell.exe $psArgs"
+} else {
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $psArgs
+}
+# At logon and every 15 minutes (the board check); only the first successful run of each day downloads anything.
 $triggers = @((New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME),
-              (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 2)))
+              (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 15)))
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -ExecutionTimeLimit (New-TimeSpan -Hours 3)
 # Runs as the logged-in user, so a Google Drive folder (only there while you are logged in) works.
@@ -128,7 +197,8 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -S
     -Principal $principal -Force | Out-Null
 
 Write-Host "Scheduled task '$TaskName' added. Making the first copy now..."
-Get-Backup $dir ([int]$n)
+Use-Pin
+if (Watch-Board $dir) { Get-Backup $dir ([int]$n) } else { Write-Host "The board did not answer at $Board. The copy will be made when it does." }
 Write-Host "Copies and backup-log.txt are in: $dir"
 Write-Host 'You can delete this downloaded file now (an installed copy is kept).'
 Read-Host 'Press Enter to close'

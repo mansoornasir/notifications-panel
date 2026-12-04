@@ -144,6 +144,7 @@ if [ -n "$MAIN" ]; then
   if [ "$(stat -c %U "$H" 2>/dev/null)" = root ] && sudo -n -l "$H" >/dev/null 2>&1; then ok "Clock button can set the time"
   else fail "Clock button won't work: $H missing or not allowed through sudo (run setup-pi.sh)"; fi
   has pdftoppm && ok "PDF uploads (pdftoppm)" || warn "PDF uploads won't work: sudo apt-get install poppler-utils"
+  python3 -c "import cryptography" 2>/dev/null && ok "Student cards can store passwords (python3-cryptography)" \n    || warn "Student cards won't work: sudo apt-get install python3-cryptography"
   [ -f "$NB/data/setup-code" ] && info "No account yet. The control panel asks for this setup code: $(cat "$NB/data/setup-code")"
 
   echo "== USB backup"
@@ -160,6 +161,9 @@ if [ -n "$MAIN" ]; then
     if [ "$(findmnt -n -o FSTYPE --target "$USB")" = vfat ] && [ "${SIZE:-0}" -gt 3500 ]; then
       warn "The stick is FAT32, which holds files up to 4 GB, and the data is already $SIZE MB: format it as exFAT"
     fi
+    case "$(findmnt -n -o FSTYPE --target "$USB")" in
+      ntfs*|fuseblk) warn "The stick is NTFS: after a power cut Linux may stop writing to it until Windows repairs it. A stick formatted exFAT is safer" ;;
+    esac
   elif [ -n "$STICKS" ]; then
     warn "A drive is plugged in ($STICKS) but has no folder named notice-board-backups at its top"
   else

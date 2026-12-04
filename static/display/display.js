@@ -11,7 +11,8 @@ const SCREEN = /^[a-z0-9][a-z0-9-]{0,29}$/.test(params.get("screen") || "") ? pa
 const PREVIEW = params.has("preview");
 const EDIT = PREVIEW && params.get("edit") === "1";
 const CACHE_KEY = "nb-display-cache" + (SCREEN ? ":" + SCREEN : "");
-const ROTATION = ["notice", "media", "countdown"];
+const ROTATION = ["notice", "media", "gallery", "countdown"];
+const GALLERY_SECONDS = 6; // per photo, unless the gallery sets its own
 
 let data = { settings: {}, items: [] };
 let serverData = data;
@@ -20,6 +21,8 @@ let slideIdx = -1;
 let slideTimer = null;
 let currentKey = null;
 let tickerText = null;
+let tickerTimer = 0;
+const TICKER_STATIC_SECONDS = 8; // standing-still updates: how long each message stays
 const startedAt = Date.now();
 // Screens follow the main board's clock: staff can set that one from the control panel, and an extra
 // screen's Pi may have no network time after a power cut. Differences under a minute are ignored.
@@ -43,16 +46,16 @@ async function syncClock(signal) {
 const LABELS = {
   en: {
     events: "Upcoming events", calendar: "Academic calendar", updates: "Updates", prayers: "Prayer times",
-    alert: "Important alert", scan: "Scan for details", noEvents: "No upcoming events", noCal: "Nothing scheduled",
-    noNotices: "No new notices", urgent: "Urgent", now: "Now", today: "Today", tomorrow: "Tomorrow",
+    alert: "Important alert", scan: "Scan for details", noEvents: "No upcoming events", noCal: "Nothing scheduled", more: "more", lostFound: "Lost & found", lost: "Lost", found: "Found",
+    noNotices: "No new notices", gallery: "Photo gallery", urgent: "Urgent", now: "Now", today: "Today", tomorrow: "Tomorrow",
     days: "days to go", hours: "hours to go", hour: "hour to go",
     exam: "Exam", holiday: "Holiday", registration: "Registration", event: "Event",
     fajr: "Fajr", zuhr: "Zuhr", jumuah: "Jumu'ah", asr: "Asr", maghrib: "Maghrib", isha: "Isha",
   },
   ur: {
     events: "آنے والی تقریبات", calendar: "تعلیمی کیلنڈر", updates: "تازہ ترین", prayers: "اوقاتِ نماز",
-    alert: "اہم اطلاع", scan: "تفصیلات کے لیے اسکین کریں", noEvents: "کوئی آنے والی تقریب نہیں", noCal: "کچھ شیڈول نہیں",
-    noNotices: "کوئی نیا نوٹس نہیں", urgent: "فوری", now: "جاری", today: "آج", tomorrow: "کل",
+    alert: "اہم اطلاع", scan: "تفصیلات کے لیے اسکین کریں", noEvents: "کوئی آنے والی تقریب نہیں", noCal: "کچھ شیڈول نہیں", more: "مزید", lostFound: "گمشدہ و یافتہ", lost: "گمشدہ", found: "ملا ہے",
+    noNotices: "کوئی نیا نوٹس نہیں", gallery: "تصویری جھلکیاں", urgent: "فوری", now: "جاری", today: "آج", tomorrow: "کل",
     days: "دن باقی", hours: "گھنٹے باقی", hour: "گھنٹہ باقی",
     exam: "امتحان", holiday: "چھٹی", registration: "رجسٹریشن", event: "تقریب",
     fajr: "فجر", zuhr: "ظہر", jumuah: "جمعہ", asr: "عصر", maghrib: "مغرب", isha: "عشاء",
@@ -182,8 +185,8 @@ function buildSlides() {
   items.sort((a, b) => (a.priority === "urgent" ? 0 : 1) - (b.priority === "urgent" ? 0 : 1) || a.sort - b.sort || a.id - b.id);
   const slides = [];
   for (const item of items) {
-    if (item.kind === "media") {
-      item.media.forEach((file, page) => slides.push({ item, file, key: item.id + ":" + file + ":" + page }));
+    if (item.kind === "media" || item.kind === "gallery") { // each PDF page or gallery photo is its own slide
+      item.media.forEach((file, page) => slides.push({ item, file, page, key: item.id + ":" + file + ":" + page }));
     } else {
       slides.push({ item, file: null, key: item.id + ":" + item.kind + ":" + (item.media[0] || "") });
     }
@@ -236,6 +239,20 @@ function renderSlide(s) {
       img.src = mediaUrl(item.media[0]);
       box.append(img);
     }
+  } else if (item.kind === "gallery") {
+    // The whole photo over a blurred copy of itself (no black bars), with the event's name and "3 / 24".
+    box = el("div", "slide media gallery");
+    const bg = el("img", "bg");
+    bg.src = mediaUrl(file);
+    bg.alt = "";
+    const photo = el("img", "photo");
+    photo.src = mediaUrl(file);
+    box.append(bg, photo, el("span", "g-chip", t("gallery")));
+    if (item.priority === "urgent") box.append(el("span", "badge", t("urgent")));
+    const cap = el("div", "caption");
+    if (item.title) cap.append(el("span", "g-title", item.title));
+    cap.append(el("span", "g-count", `${s.page + 1} / ${item.media.length}`));
+    box.append(cap);
   } else {
     box = el("div", "slide media");
     let m;
@@ -287,7 +304,7 @@ function nextSlide() {
   slideIdx = (slideIdx + 1) % slides.length;
   const s = slides[slideIdx];
   renderDots(slides.length, slideIdx);
-  const seconds = s.item.duration_s || parseInt(data.settings.slide_seconds, 10) || 10;
+  const seconds = s.item.duration_s || (s.item.kind === "gallery" ? GALLERY_SECONDS : parseInt(data.settings.slide_seconds, 10) || 10);
   $("dots").style.setProperty("--dur", isVideo(s.file || "") ? "0s" : seconds + "s"); // progress fill (display.css)
 
   if (s.key === currentKey && slides.length === 1 && !isVideo(s.file || "") && s.item.kind !== "countdown") {
@@ -343,6 +360,55 @@ function dateChip(d) {
   return w;
 }
 
+const listStart = {}; // per sidebar list: the first row shown, to page through rows that don't fit
+const LIST_PAGE_SECONDS = 20;
+
+// Show the rows that fit in their box from listStart on, and say how many others there are.
+function fitList(ul, head) {
+  const rows = [...ul.children];
+  const box = ul.closest("section");
+  const fit = (start) => {
+    rows.forEach((li, k) => (li.hidden = k < start));
+    const bottom = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom);
+    let last = rows.length - 1;
+    for (; last > start && rows[last].getBoundingClientRect().bottom > bottom + 1; last--) rows[last].hidden = true;
+    return last;
+  };
+  let start = listStart[ul.id] < rows.length ? listStart[ul.id] : 0;
+  let last = fit(start);
+  const p = rows.findIndex((li) => li.classList.contains("preview"));
+  if (p >= 0 && (p < start || p > last)) last = fit((start = p)); // the item being edited is always on screen
+  listStart[ul.id] = start;
+  ul.dataset.last = last;
+  const others = rows.length - (last - start + 1);
+  head.dataset.more = others ? `+${others} ${t("more")}` : "";
+}
+
+// Events and calendar share the sidebar: a short list keeps the room it needs and the other gets the rest.
+function fitAside() {
+  const lists = [$("events"), $("calendar")];
+  const secs = lists.map((ul) => ul.closest("section"));
+  lists.forEach((ul) => [...ul.children].forEach((li) => (li.hidden = false)));
+  secs.forEach((s) => (s.style.flex = ""));
+  if (getComputedStyle(secs[0].parentElement).display === "flex") { // stacked (landscape); portrait puts them side by side
+    const room = secs[0].offsetHeight + secs[1].offsetHeight;
+    const need = secs.map((s, k) => lists[k].lastElementChild.getBoundingClientRect().bottom - s.getBoundingClientRect().top
+      + parseFloat(getComputedStyle(s).paddingBottom));
+    const small = need[0] <= need[1] ? 0 : 1;
+    if (need[0] + need[1] > room && need[small] < room / 2) secs[small].style.flex = `0 0 ${Math.ceil(need[small])}px`;
+  }
+  fitList(lists[0], $("h-events"));
+  fitList(lists[1], $("h-calendar"));
+}
+
+function pageLists() {
+  for (const ul of [$("events"), $("calendar")]) {
+    const next = +ul.dataset.last + 1;
+    listStart[ul.id] = next < ul.children.length ? next : 0;
+  }
+  fitAside();
+}
+
 function renderEvents() {
   $("h-events").textContent = t("events");
   const today = startOfToday();
@@ -351,8 +417,9 @@ function renderEvents() {
     .map((i) => ({ i, d: parseDate(i.event_date, false) }))
     .filter((x) => x.d && (!clockOk() || x.d >= today || x.i === previewItem))
     .sort((a, b) => a.d - b.d)
-    .slice(0, 6);
+    .filter((x, k) => k < 6 || x.i === previewItem); // the item being edited shows even if it is 7th or later
   const ul = $("events");
+  $("h-events").dataset.more = "";
   if (!list.length) return ul.replaceChildren(el("li", "none", t("noEvents")));
   ul.replaceChildren(...list.map(({ i, d }) => {
     const li = el("li", i === previewItem ? "preview" : null);
@@ -380,8 +447,9 @@ function renderCalendar() {
     .map((i) => ({ i, d: parseDate(i.event_date, false), e: parseDate(i.end_date || i.event_date, true) }))
     .filter((x) => x.d && (!clockOk() || x.e >= today || x.i === previewItem))
     .sort((a, b) => a.d - b.d)
-    .slice(0, 6);
+    .filter((x, k) => k < 6 || x.i === previewItem); // the item being edited shows even if it is 7th or later
   const ul = $("calendar");
+  $("h-calendar").dataset.more = "";
   if (!list.length) return ul.replaceChildren(el("li", "none", t("noCal")));
   ul.replaceChildren(...list.map(({ i, d, e }) => {
     const li = el("li", i === previewItem ? "preview" : null);
@@ -399,12 +467,47 @@ function renderCalendar() {
   }));
 }
 
+// Lost & found: a small box at the bottom of the sidebar while there is something, one item at a time.
+let lfKey = null, lfTimer = 0;
+const LF_SECONDS = 8;
+function renderLostFound() {
+  // In the order set in the panel; each item stays for its own seconds (empty: LF_SECONDS)
+  const items = data.items.filter((i) => i.kind === "lostfound" && isLive(i)).sort((a, b) => (a.sort ?? 1e9) - (b.sort ?? 1e9) || a.id - b.id);
+  const box = $("lf-box");
+  $("h-lf").textContent = t("lostFound");
+  const key = JSON.stringify(items.map((i) => [i.id, i.title, i.category, i.location, i.body, i.media[0], i.duration_s]));
+  box.hidden = !items.length;
+  if (key === lfKey) return; // unchanged: keep the rotation going
+  lfKey = key;
+  clearTimeout(lfTimer);
+  const cards = items.map((i) => {
+    const c = el("div", "lf-item");
+    if (i.media[0]) { const img = document.createElement("img"); img.src = mediaUrl(i.media[0]); img.alt = ""; c.append(img); }
+    const what = el("div", "what");
+    const tl = el("div", "t");
+    tl.append(el("span", "tag " + i.category, t(i.category)), el("bdi", null, i.title));
+    what.append(tl);
+    if (i.location) what.append(el("div", "s", i.location));
+    if (i.body) what.append(el("div", "s lf-body", i.body));
+    c.append(what);
+    return c;
+  });
+  $("lf").replaceChildren(...cards);
+  let n = Math.max(0, items.indexOf(previewItem)); // the item being edited shows first
+  const show = () => {
+    cards.forEach((c, k) => c.classList.toggle("on", k === n));
+    $("h-lf").dataset.more = cards.length > 1 ? `${n + 1} / ${cards.length}` : "";
+    if (cards.length > 1) lfTimer = setTimeout(() => { n = (n + 1) % cards.length; show(); }, (items[n].duration_s || LF_SECONDS) * 1000);
+  };
+  if (cards.length) show();
+}
+
 // Prayer times for the configured location; a fixed jamaat time replaces the calculated start time.
 function renderPrayers() {
   const s = data.settings;
   const lat = parseFloat(s.prayer_lat), lon = parseFloat(s.prayer_lon);
   const box = $("prayers-box");
-  box.hidden = !(isFinite(lat) && isFinite(lon) && clockOk());
+  box.hidden = !(s.prayers === "1" && isFinite(lat) && isFinite(lon) && clockOk());
   if (box.hidden) return;
   $("h-prayers").textContent = t("prayers");
   const now = new Date(nowMs());
@@ -431,18 +534,56 @@ function renderPrayers() {
 function renderTicker() {
   $("h-updates").textContent = t("updates");
   const items = data.items.filter((i) => i.kind === "ticker" && isLive(i)).sort((a, b) => a.sort - b.sort);
-  const text = items.map((i) => i.title).join("\u0000");
+  const still = data.settings.ticker_style === "static";
+  const text = (still ? "static" : "scroll") + "\u0000" + items.map((i) => i.title).join("\u0000");
   if (text === tickerText) return; // unchanged: don't restart the scroll
   tickerText = text;
   $("ticker").hidden = !items.length;
   const track = $("ticker-track");
   track.replaceChildren();
+  clearTimeout(tickerTimer);
+  track.classList.toggle("static", still);
   items.forEach((i, n) => {
-    if (n) track.append(el("span", "sep", "✦"));
-    const line = el("span", null, i.title);
+    if (n && !still) track.append(el("span", "sep", "✦"));
+    let line = el("span", null, i.title);
+    if (still) { // the text in its own box, so a long message can slide inside the line
+      line = document.createElement("span");
+      line.dir = "auto";
+      const txt = document.createElement("span");
+      txt.className = "tk-txt";
+      txt.textContent = i.title;
+      line.append(txt);
+    }
     line.dataset.id = i.id;
     track.append(line);
   });
+  if (still) {
+    // One message at a time, standing still, the next one every few seconds. One too long for the bar
+    // slides through at the scrolling speed and stays up longer.
+    const lines = [...track.children];
+    const show = (n) => {
+      const line = lines[n];
+      if (!line) return;
+      line.classList.remove("long");
+      line.classList.add("on");
+      const over = line.firstChild.offsetWidth - line.clientWidth;
+      let secs = TICKER_STATIC_SECONDS;
+      if (over > 0) {
+        const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        secs = Math.max(secs, over / (remPx * 9) + 4);
+        line.style.setProperty("--shift", (getComputedStyle(line).direction === "rtl" ? over : -over) + "px");
+        line.style.setProperty("--slide", secs + "s");
+        void line.offsetWidth; // restart the slide when the same message shows again
+        line.classList.add("long");
+      }
+      if (lines.length > 1 || over > 0) tickerTimer = setTimeout(() => {
+        line.classList.remove("on", "long");
+        show((n + 1) % lines.length);
+      }, secs * 1000);
+    };
+    show(0);
+    return;
+  }
   track.style.animation = "none";
   requestAnimationFrame(() => {
     const remPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -461,7 +602,7 @@ function renderHeader() {
   else logo.hidden = true;
   if (/^#[0-9a-f]{6}$/i.test(s.accent || "")) document.documentElement.style.setProperty("--accent", s.accent);
   document.title = s.name || "Notice Board";
-  document.documentElement.dataset.motion = ["calm", "off"].includes(s.motion) ? s.motion : "lively";
+  document.documentElement.dataset.motion = ["lively", "off"].includes(s.motion) ? s.motion : "calm";
 }
 
 function renderEmergency() {
@@ -476,11 +617,24 @@ function renderEmergency() {
 }
 
 // Nightly sleep hours from Settings. Never with an emergency alert, a doubtful clock, or in the preview.
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]; // getDay() order
+
+// An Academic calendar holiday covers today (server.py holiday_today applies the same rule)
+function holidayToday(d) {
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return data.items.some((i) => i.kind === "calendar" && i.category === "holiday" && isLive(i)
+    && i.event_date.slice(0, 10) <= day && day <= (i.end_date || i.event_date).slice(0, 10));
+}
+
+// Dark at night, on weekly off days and on calendar holidays (the Pi also switches the HDMI signal off: server.py screen_awake)
 function asleep() {
   const s = data.settings;
-  const from = s.sleep_from, until = s.sleep_until;
-  if (PREVIEW || !from || !until || from === until || (s.emergency || "").trim() || !clockOk()) return false;
+  if (PREVIEW || (s.emergency || "").trim() || !clockOk()) return false;
   const d = new Date(nowMs());
+  if ((s.off_days || "").split(",").includes(WEEKDAYS[d.getDay()])) return true;
+  if (s.holiday_off === "1" && holidayToday(d)) return true;
+  const from = s.sleep_from, until = s.sleep_until;
+  if (!from || !until || from === until) return false;
   const now = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   return from < until ? from <= now && now < until : now >= from || now < until;
 }
@@ -516,6 +670,8 @@ function renderAll() {
   renderEvents();
   renderCalendar();
   renderPrayers();
+  renderLostFound();
+  fitAside();
   renderTicker();
   renderEmergency();
 }
@@ -575,6 +731,105 @@ window.addEventListener("error", () => {
   }, 60000);
 });
 
+// ---------- student card ----------
+// A card reader types the card's code followed by Enter, like a keyboard (until there is one: a roll number
+// typed on a keyboard). The summary lives only in this overlay, never in localStorage, and is cleared on hide.
+let tapBuf = "", tapLast = 0, tapTimer = 0, tapBusy = false;
+function tapHide() {
+  clearTimeout(tapTimer);
+  $("tap").hidden = true;
+  $("tap").replaceChildren();
+}
+function tapShow(nodes, seconds) {
+  const box = el("div", "tap-card");
+  box.append(...nodes);
+  $("tap").replaceChildren(box);
+  $("tap").hidden = false;
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(tapHide, seconds * 1000);
+}
+function tapRow(label, value, cls) {
+  const r = el("div", "tap-row" + (cls ? " " + cls : ""));
+  const v = el("div", "tap-value", value);
+  r.append(el("span", "tap-label", label), v);
+  return [r, v];
+}
+function tapSummary(d) {
+  const head = el("div", "tap-head");
+  head.append(el("div", "tap-name", d.name || d.reg_no), el("div", "tap-reg", d.reg_no));
+  const rows = [];
+  const add = (...a) => rows.push(tapRow(...a)[0]);
+  const g = d.grades;
+  if (g) {
+    if (g.cgpa != null) add("CGPA", g.cgpa.toFixed(2), g.probation ? "warn" : "");
+    if (g.sgpa != null) add(`SGPA ${g.term}`, g.sgpa.toFixed(2) + ({ up: " ▲", down: " ▼" }[g.trend] || ""), g.trend);
+    if (g.probation) add("Probation", "Your CGPA is below the minimum. Please see your advisor.", "warn");
+  }
+  if (d.credits) {
+    const { earned, total } = d.credits, left = Math.max(0, total - earned);
+    const [r, v] = tapRow("Degree", `${earned} of ${total} credit hours` + (left ? ` · ${left} to go` : " · complete"));
+    const bar = el("div", "tap-bar"), fill = el("i");
+    fill.style.width = Math.min(100, (100 * earned) / total) + "%";
+    bar.append(fill);
+    v.append(bar);
+    rows.push(r);
+  }
+  if (d.repeat.length) add("To repeat", d.repeat.join(", "), "warn");
+  if (d.fee) {
+    if (d.fee.clear) add("Fee", "No dues", "ok");
+    else {
+      const days = Math.round((new Date(d.fee.due + "T00:00") - startOfToday()) / 86400000);
+      add("Fee", d.fee.overdue ? `Overdue since ${fDayMon(new Date(d.fee.due + "T00:00"))}`
+        : `Challan due ${fDayMon(new Date(d.fee.due + "T00:00"))}` + (days === 0 ? " (today)" : ` (${days} day${days === 1 ? "" : "s"})`),
+      d.fee.overdue || days <= 3 ? "warn" : "");
+    }
+  }
+  if (d.scholarship) add("Scholarship", d.scholarship + "%", "ok");
+  if (d.registration) add("Registration", d.registration, /denied|blocked|not allowed/i.test(d.registration) ? "warn" : "");
+  for (const q of d.requests) add("Request", `${q.what}: ${q.status}`);
+  if (!rows.length) rows.push(el("p", "tap-msg", "Nothing needs your attention."));
+  return [head, ...rows];
+}
+async function tap(code) {
+  if (tapBusy) return;
+  tapBusy = true;
+  tapShow([el("p", "tap-msg", "Reading your card…")], 40);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 35000); // the server gives up on the CMS well before this
+  let nodes, secs = Math.min(60, Math.max(5, Number(data.settings.cms_seconds) || 15));
+  try {
+    const r = await fetch("/api/tap", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }), cache: "no-store", signal: ctrl.signal });
+    const j = await r.json();
+    if (r.ok) nodes = tapSummary(j);
+    else { nodes = [el("p", "tap-msg err", j.error || "Something went wrong. Please try again.")]; secs = 7; }
+  } catch (e) {
+    nodes = [el("p", "tap-msg err", "Something went wrong. Please try again.")];
+    secs = 7;
+  }
+  clearTimeout(timer);
+  tapBusy = false;
+  tapShow(nodes, secs);
+}
+if (!PREVIEW) {
+  addEventListener("keydown", (e) => {
+    if (data.settings.cms_enabled !== "1" || asleep()) return; // screen dark: nobody would see the answer
+    const now = Date.now();
+    // shortcut: keys up to 10 s apart join one code, for typing a roll number by hand; a card reader types in
+    // milliseconds, so shorten this once the board has one (a stray key then can't prefix the next card).
+    if (now - tapLast > 10000) tapBuf = "";
+    tapLast = now;
+    if (e.key === "Enter") {
+      const code = tapBuf.trim();
+      tapBuf = "";
+      if (code.length >= 3) tap(code);
+    } else if (e.key === "Escape") {
+      tapBuf = "";
+      tapHide();
+    } else if (e.key.length === 1 && tapBuf.length < 40) tapBuf += e.key;
+  });
+}
+
 // Preview: the control panel posts the draft item; show it straight away.
 if (PREVIEW && !EDIT) {
   window.addEventListener("message", (e) => {
@@ -601,5 +856,9 @@ if (!EDIT) { // the visual editor supplies the content and picks the slide itsel
   poll();
   setInterval(poll, POLL_MS);
   setInterval(maybeReload, 60000);
-  setInterval(() => { renderEvents(); renderCalendar(); renderPrayers(); }, 60000); // roll dates over at midnight
+  // Row heights change once the fonts arrive and when the window resizes: fit the lists again
+  document.fonts.ready.then(fitAside);
+  addEventListener("resize", fitAside);
+  setInterval(() => { renderEvents(); renderCalendar(); renderPrayers(); fitAside(); }, 60000); // roll dates over at midnight
+  setInterval(pageLists, LIST_PAGE_SECONDS * 1000);
 }

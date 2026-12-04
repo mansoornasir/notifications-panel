@@ -28,7 +28,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 label { display: block; font-weight: 600; font-size: 13px; color: #333b46; margin: 0 0 12px; }
 label .hint { font-weight: 400; color: var(--muted); }
-input[type=text], input[type=url], input[type=password], input[type=date], input[type=time], input[type=datetime-local],
+/* A label beside its control, e.g. the ticker's "Show as" in a page heading */
+label.inline { display: flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; min-width: 0; }
+label.inline select { width: auto; min-width: 0; }
+input[type=text], input[type=search], input[type=url], input[type=password], input[type=date], input[type=time], input[type=datetime-local],
 input[type=number], select, textarea {
   display: block; width: 100%; margin-top: 4px; font: inherit; font-weight: 400; padding: 8px 10px;
   border: 1px solid #cfd5dc; border-radius: 8px; background: #fff; color: var(--ink); }
@@ -39,6 +42,10 @@ button { white-space: nowrap; }
 .nav-foot button { align-self: flex-start; }
 input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); border-color: var(--accent); }
 .check { display: flex; gap: 8px; align-items: center; font-weight: 400; }
+/* Settings > Display: weekdays the screen stays off */
+.days { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; }
+.days .lbl { flex: 1 1 100%; font-weight: 600; font-size: 13px; color: #333b46; }
+.days .check { margin: 0; }
 .row { display: flex; gap: 12px; align-items: flex-end; }
 .row > * { flex: 1; }
 .row.end { justify-content: flex-end; }
@@ -106,10 +113,25 @@ fieldset.screens legend { font-weight: 600; font-size: 13px; color: #333b46; pad
 fieldset.screens .check { margin-bottom: 6px; }
 dialog::backdrop { background: rgba(20, 24, 31, 0.45); }
 details { margin: 4px 0 12px; }
+/* "+ New": one button that asks what kind of item */
+.new-menu { position: relative; margin: 0; }
+.new-menu > summary { list-style: none; margin: 0; color: #fff; background: var(--accent); border-color: var(--accent); cursor: pointer; }
+.new-menu > summary::-webkit-details-marker { display: none; }
+.new-menu .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 300px; max-width: calc(100vw - 32px); background: #fff;
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); padding: 6px; display: grid; gap: 2px; }
+.new-menu .menu button { justify-content: flex-start; text-align: left; border: 0; white-space: normal; padding: 10px; }
+.new-menu .menu button:hover, .new-menu .menu button:focus-visible { background: #eef4ff; }
+.new-menu .menu span { display: grid; }
+.new-menu .menu small { color: var(--muted); }
+details.advanced { margin: 18px 0; }
+details.advanced > summary { font-weight: 600; font-size: 15px; }
+details.more { border-top: 1px solid var(--line); padding-top: 10px; }
 summary { cursor: pointer; color: var(--muted); margin-bottom: 10px; }
 .upload { border: 1px dashed #b9c1cb; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
 .upload .previews { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .upload .previews .thumb { width: 110px; height: 70px; }
+.gthumb { position: relative; }
+.gthumb button { position: absolute; top: 4px; right: 4px; padding: 3px; background: rgba(255, 255, 255, 0.92); }
 progress { width: 100%; margin-top: 8px; }
 
 /* Emergency */
@@ -143,6 +165,7 @@ code { background: #eef1f5; border-radius: 4px; padding: 1px 5px; font-size: 13p
   main { padding: 16px; }
   .head { flex-wrap: wrap; }
   .head .row { flex: 1 1 100%; }
+  .new-menu .menu { left: 0; right: auto; }
   /* List rows: picture and title on the first line, buttons on the second */
   .item { flex-wrap: wrap; }
   .info { flex-basis: calc(100% - 100px); }
@@ -153,3 +176,21 @@ code { background: #eef1f5; border-radius: 4px; padding: 1px 5px; font-size: 13p
   .row > * { flex: 1 1 140px; }
   .row.end > * { flex: none; }
 }
+input.masked { -webkit-text-security: disc; }  /* Student cards: hides the CMS password without a password field */
+
+/* Student cards: own group in the side menu, icon headings, count tiles, roll-number search */
+.nav-group { margin: 14px 10px 4px; padding-top: 12px; border-top: 1px solid #2a313c; font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: #8b95a1; }
+.with-ic { display: flex; align-items: center; gap: 12px; }
+h3.with-ic .kind-ic { width: 32px; height: 32px; }
+h3.with-ic .kind-ic svg.i { width: 17px; height: 17px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.tile { display: flex; align-items: center; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.tile b { font-size: 24px; }
+.tile > span:last-child { color: var(--muted); }
+.tile.warn { border-color: #f0b46a; background: #fffbf2; }
+.tile.warn .kind-ic { background: #fff1d6; color: #8a5300; }
+.search { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-weight: 400; }
+.search input { flex: 1; margin: 0; }
+.empty p { margin: 0 0 12px; }
+@media (max-width: 980px) { .nav-group { margin: 0 4px; padding: 0 0 0 10px; border-top: 0; border-left: 1px solid #2a313c; } }

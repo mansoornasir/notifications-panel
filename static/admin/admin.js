@@ -44,58 +44,6 @@ async function api(method, path, body) {
   return data;
 }
 
-const LIMITS = { image: 20, pdf: 20, video: 200 }; // MB, same as server
-function kindOf(file) {
-  const ext = file.name.split(".").pop().toLowerCase();
-  if (["jpg", "jpeg", "png", "webp", "gif"].includes(ext)) return "image";
-  if (ext === "pdf") return "pdf";
-  if (["mp4", "webm"].includes(ext)) return "video";
-  return null;
-}
-
-// Phone photos are 5-12 MB and far bigger than the TV. Redraw them at 1920 px at most before upload:
-// less SD card space, and the Pi decodes them faster. Same format as before (PNG keeps transparency); GIF untouched.
-const SHRINK_PX = 1920, SHRINK_ABOVE = 1.5 * 1024 * 1024;
-async function shrink(file) {
-  const ext = file.name.split(".").pop().toLowerCase();
-  if (!["jpg", "jpeg", "png", "webp"].includes(ext)) return file;
-  let bmp;
-  try { bmp = await createImageBitmap(file); } catch (e) { return file; } // the browser applies EXIF rotation
-  const scale = Math.min(1, SHRINK_PX / Math.max(bmp.width, bmp.height));
-  if (scale === 1 && file.size <= SHRINK_ABOVE) return file;
-  const c = h("canvas", { width: Math.round(bmp.width * scale), height: Math.round(bmp.height * scale) });
-  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-  const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
-  const blob = await new Promise((res) => c.toBlob(res, type, 0.85));
-  // Keep the original if it isn't smaller, or if the browser can't write this format (Safari gives PNG for WebP).
-  if (!blob || blob.type !== type || blob.size >= file.size) return file;
-  return new File([blob], file.name, { type });
-}
-
-async function upload(file, onProgress) {
-  const k = kindOf(file);
-  if (!k) throw new Error("Allowed: JPG, PNG, WEBP, GIF, PDF, MP4, WEBM");
-  if (k === "image") file = await shrink(file);
-  if (file.size > LIMITS[k] * 1024 * 1024) throw new Error(`File too large (max ${LIMITS[k]} MB for ${k})`);
-  return (await send(file, "/api/upload?name=" + encodeURIComponent(file.name), onProgress)).files;
-}
-
-// POST a file as the raw request body, with progress. Resolves with the JSON reply.
-function send(file, url, onProgress) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onload = () => {
-      let d = {};
-      try { d = JSON.parse(xhr.responseText); } catch (e) {}
-      xhr.status === 200 ? resolve(d) : reject(new Error(d.error || "Upload failed (" + xhr.status + ")"));
-    };
-    xhr.onerror = () => reject(new Error("Upload failed: connection lost"));
-    xhr.send(file);
-  });
-}
-
 // ---------- dates & status ----------
 function parseDate(s, endOfDay) {
   if (!s) return null;
@@ -128,6 +76,7 @@ const ICONS = {
   notice: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  camera: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
   star: '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   ticker: '<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 12h8M16 10l2 2-2 2"/>',
@@ -139,10 +88,19 @@ const ICONS = {
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+  card: '<rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/>',
+  userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
 };
-const KIND_ICON = { notice: "notice", media: "image", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker" };
-const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", emergency: "alert",
-  settings: "settings", users: "users", activity: "activity" };
+const KIND_ICON = { notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search" };
+const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", emergency: "alert",
+  settings: "settings", users: "users", activity: "activity",
+  "cards-enrol": "userPlus", "cards-students": "card", "cards-return": "undo", "cards-settings": "cog" };
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -171,14 +129,15 @@ function thumb(name, label, ic) {
 const VIEWS = {
   notices: {
     title: "Notices & media",
-    kinds: ["notice", "media", "countdown"],
-    add: [["notice", "Text notice"], ["media", "Poster / PDF / Video"], ["countdown", "Countdown"]],
+    kinds: ["notice", "media", "gallery", "countdown"],
+    add: [["notice", "Text notice"], ["media", "Poster / PDF / Video"], ["gallery", "Photo gallery"], ["countdown", "Countdown"]],
     sort: (a, b) => a.sort - b.sort || a.id - b.id,
     movable: true,
     empty: "Nothing in the rotation yet. Add a text notice, a countdown, or upload a poster, PDF or video.",
     describe: (i) => {
       const parts = [];
       if (i.kind === "media") parts.push(i.media.length > 1 ? `${i.media.length} pages` : isVideo(i.media[0] || "") ? "Video" : "Image");
+      else if (i.kind === "gallery") parts.push(`Gallery, ${i.media.length} photo${i.media.length === 1 ? "" : "s"}`);
       else if (i.kind === "countdown") parts.push("Countdown to " + showDate(i.event_date));
       else parts.push("Text notice");
       if (i.link) parts.push("QR code");
@@ -210,11 +169,20 @@ const VIEWS = {
     add: [["ticker", "Ticker message"]],
     sort: (a, b) => a.sort - b.sort || a.id - b.id,
     movable: true,
-    empty: "No ticker messages. Short one-line updates scroll along the bottom of the screen.",
+    empty: "No ticker messages. Short one-line updates show along the bottom of the screen.",
     describe: () => [],
   },
+  lostfound: {
+    title: "Lost & found",
+    kinds: ["lostfound"],
+    add: [["lostfound", "Lost or found item"]],
+    sort: (a, b) => a.sort - b.sort || a.id - b.id,
+    movable: true,
+    empty: "Nothing lost or found. Items show in a small box at the bottom right of the screen, one at a time in this order, and go away by themselves after two weeks.",
+    describe: (i) => [i.category === "lost" ? "Lost" : "Found", i.location, i.duration_s && i.duration_s + "s"],
+  },
 };
-const ADMIN_VIEWS = ["emergency", "users", "activity"];
+const ADMIN_VIEWS = ["emergency", "users", "activity", "cards-enrol", "cards-students", "cards-return", "cards-settings"];
 
 function currentView() {
   const v = location.hash.slice(1);
@@ -232,7 +200,8 @@ async function load() {
   renderAlerts(b.warnings || [], b.now * 1000 - (t0 + Date.now()) / 2);
   $("recovery-text").textContent = b.recovery_note || "";
   $("recovery").hidden = !b.recovery_note;
-  document.documentElement.style.setProperty("--accent", settings.accent || "#1f6feb");
+  document.documentElement.style.setProperty("--accent", settings.accent || "#29166f");
+  document.querySelector(".nav-title").textContent = settings.name || "Notice Board"; // the college, not the product
   const pending = items.filter((i) => i.status === "pending").length;
   $("nav-pending").textContent = pending && isAdmin() ? String(pending) : "";
   render();
@@ -264,6 +233,7 @@ async function render() {
   const main = $("view");
   if (view === "emergency") return main.replaceChildren(renderEmergency());
   if (view === "settings") return main.replaceChildren(...renderSettings());
+  if (view.startsWith("cards-")) return main.replaceChildren(...(await renderCards(view)));
   if (view === "users") return main.replaceChildren(...(await renderUsers()));
   if (view === "activity") return main.replaceChildren(...(await renderActivity()));
   const v = VIEWS[view];
@@ -273,7 +243,7 @@ async function render() {
     const where = i.screens && i.screens.length ? "only " + i.screens.join(", ") : "";
     return h("div", { class: "item" + (st === "pending" ? " is-pending" : "") },
       i.kind === "event" || i.kind === "calendar" || i.kind === "ticker" ? h("div", { class: "kind-ic" }, icon(KIND_ICON[i.kind]))
-        : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : "Text", KIND_ICON[i.kind]),
+        : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : i.kind === "lostfound" ? "No photo" : "Text", KIND_ICON[i.kind]),
       h("div", { class: "info" },
         h("div", { class: "t", dir: "auto" }, i.title || i.body.slice(0, 80) || "(untitled)"),
         h("div", { class: "s" },
@@ -285,16 +255,46 @@ async function render() {
         st === "pending" && isAdmin() ? h("button", { class: "primary", onclick: () => approve(i) }, icon("check"), "Approve") : null,
         v.movable ? h("button", { class: "icon", title: "Move up", "aria-label": "Move up", disabled: n === 0, onclick: () => move(i, "up") }, icon("up")) : null,
         v.movable ? h("button", { class: "icon", title: "Move down", "aria-label": "Move down", disabled: n === list.length - 1, onclick: () => move(i, "down") }, icon("down")) : null,
+        i.kind === "lostfound" ? h("button", { onclick: () => markReturned(i) }, icon("check"), i.category === "lost" ? "Found" : "Returned") : null,
         h("button", { onclick: () => openEditor(i.kind, i) }, icon("edit"), "Edit"),
         h("button", { class: "danger", onclick: () => remove(i) }, icon("trash"), "Delete")));
   });
   main.replaceChildren(
     h("div", { class: "head" }, h("h1", null, v.title),
       h("div", { class: "row" },
+        view === "ticker" && isAdmin() ? tickerStyle() : null,
         v.importKind ? h("button", { onclick: () => openImport(v.importKind) }, icon("upload"), "Import from Excel / CSV") : null,
-        v.add.map(([k, label]) => h("button", { class: "primary", onclick: () => openEditor(k) }, icon("plus"), label)))),
+        v.add.length > 1 ? newMenu(v.add)
+          : v.add.map(([k, label]) => h("button", { class: "primary", onclick: () => openEditor(k) }, icon("plus"), label)))),
     rows.length ? h("div", { class: "list" }, rows) : h("div", { class: "empty" }, v.empty));
 }
+
+// How the updates bar shows its messages: one moving line, or one message at a time standing still.
+function tickerStyle() {
+  const sel = h("select", { "aria-label": "How updates are shown" },
+    [["scroll", "Scrolling line"], ["static", "One at a time, standing still"]].map(([v, l]) =>
+      h("option", { value: v, selected: (settings.ticker_style || "scroll") === v }, l)));
+  sel.onchange = async () => {
+    try { await api("PUT", "settings", { ticker_style: sel.value }); settings.ticker_style = sel.value; toast("Saved. The screens change within 30 seconds."); }
+    catch (e) { toast(e.message); sel.value = settings.ticker_style || "scroll"; }
+  };
+  return h("label", { class: "inline" }, "Show as", sel);
+}
+
+// One "+ New" button that asks what kind of item, instead of a row of buttons.
+const NEW_HINT = { notice: "Title and text, in English or Urdu", media: "Upload an image, a PDF or a short video",
+  gallery: "Many photos of an event, shown one after another",
+  countdown: "\"12 days to go\" until a date" };
+function newMenu(kinds) {
+  const menu = h("details", { class: "new-menu" },
+    h("summary", { class: "btn primary" }, icon("plus"), "New"),
+    h("div", { class: "menu", role: "menu" }, kinds.map(([k, label]) =>
+      h("button", { role: "menuitem", onclick: () => { menu.open = false; openEditor(k); } },
+        icon(KIND_ICON[k]), h("span", null, h("strong", null, label), h("small", null, NEW_HINT[k] || ""))))));
+  menu.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); } });
+  return menu;
+}
+document.addEventListener("click", (e) => document.querySelectorAll("details.new-menu[open]").forEach((m) => { if (!m.contains(e.target)) m.open = false; }));
 
 async function move(i, dir) {
   try { await api("POST", `items/${i.id}/move`, { dir }); await load(); } catch (e) { toast(e.message); }
@@ -307,6 +307,13 @@ async function approve(i) {
 async function remove(i) {
   if (!confirm(`Delete "${i.title || "this item"}"? This cannot be undone.`)) return;
   try { await api("DELETE", "items/" + i.id); toast("Deleted"); await load(); } catch (e) { toast(e.message); }
+}
+
+// Lost & found: the owner has it back (or the lost thing turned up), so it leaves the screen and this list.
+async function markReturned(i) {
+  const q = i.category === "lost" ? `"${i.title}" has been found?` : `"${i.title}" is back with its owner?`;
+  if (!confirm(q + "\n\nIt is removed from the screen and from this list.")) return;
+  try { await api("DELETE", "items/" + i.id); toast("Removed"); await load(); } catch (e) { toast(e.message); }
 }
 
 function renderEmergency() {
@@ -369,13 +376,14 @@ function renderSettings() {
     name: h("input", { type: "text", value: settings.name, dir: "auto" }),
     subtitle: h("input", { type: "text", value: settings.subtitle, dir: "auto", placeholder: "e.g. Department of Computer Science" }),
     slide: h("input", { type: "number", min: 3, max: 600, value: settings.slide_seconds }),
-    accent: h("input", { type: "color", value: settings.accent || "#1f6feb" }),
+    accent: h("input", { type: "color", value: settings.accent || "#29166f" }),
     sleepFrom: h("input", { type: "time", value: settings.sleep_from || "" }),
     sleepUntil: h("input", { type: "time", value: settings.sleep_until || "" }),
+    holiday: h("input", { type: "checkbox", checked: settings.holiday_off === "1" }),
     language: h("select", null, [["en", "English"], ["ur", "اردو (Urdu)"], ["both", "English and Urdu headings"]].map(([v, l]) =>
       h("option", { value: v, selected: settings.language === v }, l))),
-    motion: h("select", null, [["lively", "Lively"], ["calm", "Calm (slides fade, nothing else moves)"], ["off", "Off (only the ticker moves)"]].map(([v, l]) =>
-      h("option", { value: v, selected: (settings.motion || "lively") === v }, l))),
+    motion: h("select", null, [["calm", "Calm (slides fade, nothing else moves)"], ["lively", "Lively (more movement, the Pi runs hotter)"], ["off", "Off (only the ticker moves)"]].map(([v, l]) =>
+      h("option", { value: v, selected: (settings.motion || "calm") === v }, l))),
   };
   const logoInput = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp" });
   logoInput.addEventListener("change", async () => {
@@ -386,14 +394,19 @@ function renderSettings() {
     catch (e) { toast(e.message); }
     prog.hidden = true;
   });
+  const offDays = (settings.off_days || "").split(",");
+  const days = [["mon", "Mon"], ["tue", "Tue"], ["wed", "Wed"], ["thu", "Thu"], ["fri", "Fri"], ["sat", "Sat"], ["sun", "Sun"]]
+    .map(([v, l]) => [v, h("input", { type: "checkbox", checked: offDays.includes(v) }), l]);
   const saveGeneral = () => {
     if (!f.sleepFrom.value !== !f.sleepUntil.value) return toast("Set both sleep times, or clear both");
     saveSettings({ name: f.name.value, subtitle: f.subtitle.value, slide_seconds: f.slide.value, accent: f.accent.value, logo: logo || "",
-      sleep_from: f.sleepFrom.value, sleep_until: f.sleepUntil.value, language: f.language.value, motion: f.motion.value });
+      sleep_from: f.sleepFrom.value, sleep_until: f.sleepUntil.value, language: f.language.value, motion: f.motion.value,
+      off_days: days.filter(([, c]) => c.checked).map(([v]) => v).join(","), holiday_off: f.holiday.checked ? "1" : "0" });
   };
 
   // Prayer times
   const p = {
+    show: h("input", { type: "checkbox", checked: settings.prayers === "1" }),
     city: h("select", null, h("option", { value: "" }, "Choose a city to fill in…"), CITIES.map(([n]) => h("option", { value: n }, n))),
     lat: h("input", { type: "text", inputmode: "decimal", value: settings.prayer_lat, placeholder: "e.g. 31.5204" }),
     lon: h("input", { type: "text", inputmode: "decimal", value: settings.prayer_lon, placeholder: "e.g. 74.3587" }),
@@ -406,7 +419,7 @@ function renderSettings() {
   });
   const PRAYERS = [["fajr", "Fajr"], ["zuhr", "Zuhr"], ["asr", "Asr"], ["maghrib", "Maghrib"], ["isha", "Isha"]];
   const jam = Object.fromEntries(PRAYERS.map(([k]) => [k, h("input", { type: "time", value: settings["jamaat_" + k] || "" })]));
-  const savePrayers = () => saveSettings({ prayer_lat: p.lat.value.trim(), prayer_lon: p.lon.value.trim(), prayer_asr: p.asr.value,
+  const savePrayers = () => saveSettings({ prayers: p.show.checked ? "1" : "0", prayer_lat: p.lat.value.trim(), prayer_lon: p.lon.value.trim(), prayer_asr: p.asr.value,
     ...Object.fromEntries(PRAYERS.map(([k]) => ["jamaat_" + k, jam[k].value])) });
 
   // Screens and approval
@@ -449,15 +462,19 @@ function renderSettings() {
       h("div", { class: "row" },
         h("label", null, "Screen off at ", h("span", { class: "hint" }, "(optional)"), f.sleepFrom),
         h("label", null, "Screen on at", f.sleepUntil)),
-      h("p", { class: "muted" }, "Every night between these times the screen turns off. It stays on during an emergency alert. Leave both empty to keep it on."),
+      h("p", { class: "muted" }, "Every night between these times the screen turns off. Leave both empty to keep it on at night."),
+      h("div", { class: "days" }, h("span", { class: "lbl" }, "Screen off all day on"),
+        days.map(([, c, l]) => h("label", { class: "check" }, c, l))),
+      h("label", { class: "check" }, f.holiday, "Screen off on holidays: Academic calendar entries of type Holiday"),
+      h("p", { class: "muted" }, "Add holidays under Academic calendar (one day or a range, like winter vacations). The screen always comes on for an emergency alert."),
       h("div", { class: "row end" }, h("button", { class: "primary", onclick: saveGeneral }, "Save"))),
     card("Prayer times",
-      h("p", { class: "muted" }, "Shown in the sidebar when a location is set. Times are calculated on the board (Karachi method), so no internet is needed. A jamaat time, if you set one, is shown instead of the calculated start time."),
+      h("label", { class: "check" }, p.show, "Show prayer times on the screens"),
+      h("p", { class: "muted" }, "Times are calculated on the board for the location below (Karachi method), so no internet is needed. A jamaat time, if you set one, is shown instead of the calculated start time."),
       h("div", { class: "row" }, h("label", null, "City", p.city), h("label", null, "Latitude", p.lat), h("label", null, "Longitude", p.lon), h("label", null, "Asr", p.asr)),
       h("div", { class: "row jamaat" }, PRAYERS.map(([k, n]) => h("label", null, n + " jamaat ", h("span", { class: "hint" }, "(optional)"), jam[k]))),
-      h("div", { class: "row end" },
-        h("button", { onclick: () => { p.lat.value = p.lon.value = ""; savePrayers(); } }, "Hide prayer times"),
-        h("button", { class: "primary", onclick: savePrayers }, "Save"))),
+      h("div", { class: "row end" }, h("button", { class: "primary", onclick: savePrayers }, "Save"))),
+    h("details", { class: "advanced" }, h("summary", null, "Advanced: several screens, approval of editors' changes"),
     card("Screens",
       h("p", { class: "muted" }, "With more than one screen, name them here. Each item can then be shown on all screens or only some. A screen opens its own address:"),
       h("label", null, "Screen names ", h("span", { class: "hint" }, "(lower-case, separated by commas)"), scr),
@@ -470,7 +487,7 @@ function renderSettings() {
     card("Approval",
       h("label", { class: "check" }, approval, "Editors' new and changed items wait for an admin's approval before they show"),
       h("p", { class: "muted" }, "Admins approve them under Notices, Events, Calendar or Ticker. While an edited item waits, it is hidden from the screen."),
-      h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => saveSettings({ require_approval: approval.checked ? "1" : "0" }) }, "Save"))),
+      h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => saveSettings({ require_approval: approval.checked ? "1" : "0" }) }, "Save")))),
     passwordCard(),
     card("Backup",
       h("p", { class: "muted" }, "The board keeps its own daily copy of the database. To be safe if the SD card fails, also download a full backup (content, files and accounts) after big changes and keep it on another computer."),
@@ -514,6 +531,202 @@ function usbText(u) {
   if (u.error) return "USB backup failed: " + u.error;
   if (!u.folder) return "USB backup: plug in a USB drive with a folder named notice-board-backups at the top, and the board copies a full backup to it every night (it keeps the newest 3).";
   return u.last ? `USB backup: newest copy is ${u.last} on ${u.folder}.` : `USB backup: drive found at ${u.folder}; the first copy is made within the hour.`;
+}
+
+// ---------- student cards (admin): three pages under "Student cards" in the side menu ----------
+const CARD_STATUS = { ok: "Active", "wrong-password": "CMS password changed: enrol again", "re-enrol": "Enrol again" };
+const CARD_PAGES = { "cards-enrol": "Enrol a student", "cards-students": "Students", "cards-return": "Card handed back", "cards-settings": "Card settings" };
+function iconCard(ic, title, ...kids) {
+  return h("div", { class: "card", style: "margin-top:16px" }, h("h3", { class: "with-ic" }, h("span", { class: "kind-ic" }, icon(ic)), title), ...kids);
+}
+const goCards = (page) => h("button", { onclick: () => (location.hash = page) }, icon(NAV_ICON[page]), CARD_PAGES[page]);
+
+async function renderCards(view) {
+  const { available, students } = await api("GET", "cms/students");
+  const notes = [];
+  if (!available) notes.push(h("div", { class: "banner" }, h("p", null, "Student cards need python3-cryptography on the board: sudo apt-get install python3-cryptography, then restart the board.")));
+  if (settings.cms_enabled !== "1") notes.push(h("div", { class: "banner" }, h("p", null, "Taps are switched off: the board ignores cards and roll numbers for now."),
+    view === "cards-settings" ? null : goCards("cards-settings")));
+  const body = view === "cards-enrol" ? cardsEnrol() : view === "cards-students" ? cardsStudents(students)
+    : view === "cards-return" ? cardsReturn() : cardsSettings();
+  return [h("div", { class: "head" }, h("h1", { class: "with-ic" }, h("span", { class: "kind-ic" }, icon(NAV_ICON[view])), CARD_PAGES[view])), ...notes, ...body];
+}
+
+function cardsEnrol() {
+  const e = {
+    reg: h("input", { type: "text", autocomplete: "off", placeholder: "e.g. BSSE-210123" }),
+    // Masked text, not type=password: Chrome offers to save a password field, and the student's must not stay
+    // in the staff browser.
+    pw: h("input", { type: "text", class: "masked", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }),
+    card: h("input", { type: "text", autocomplete: "off", placeholder: "tap it on the reader, or type the number on it" }),
+    grades: h("input", { type: "checkbox", checked: true }),
+    consent: h("input", { type: "checkbox" }),
+  };
+  const enrol = async (ev) => {
+    const btn = ev.currentTarget;
+    btn.disabled = true;
+    try {
+      await api("POST", "cms/students", { reg_no: e.reg.value.trim(), password: e.pw.value, card: e.card.value.trim(), show_grades: e.grades.checked, consent: e.consent.checked });
+      toast("Enrolled " + e.reg.value.trim() + ". Ready for the next student.");
+      render(); // empty form for the next student
+    } catch (err) { toast(err.message); btn.disabled = false; }
+    e.pw.value = ""; // never left in the page
+  };
+  return [
+    h("p", { class: "muted" }, "Hand the keyboard to the student. Steps 1 and 3 are theirs to fill in; staff never see the password."),
+    iconCard("lock", "1. Student signs in with their CMS account",
+      h("div", { class: "row" }, h("label", null, "Roll number", e.reg), h("label", null, "CMS password", e.pw)),
+      h("p", { class: "muted" }, "The board checks these with the CMS and keeps the password encrypted; nobody can see it again. If the student changes their CMS password later, they enrol again here.")),
+    iconCard("card", "2. Their card (optional)",
+      h("label", null, "Card number", e.card),
+      h("p", { class: "muted" }, "Tap the card on a USB reader at this computer, or type the number printed on it. No card yet? Leave it empty: their roll number works at the board until you link a card under Students.")),
+    iconCard("check", "3. Student agrees",
+      h("label", { class: "check" }, e.grades, "Show my CGPA, SGPA and courses to repeat on the screen"),
+      h("label", { class: "check" }, e.consent, "I agree that the board stores my CMS password (encrypted) and shows my summary on the screen when I tap my card. I can ask the office to remove it at any time."),
+      h("div", { class: "row end" }, h("button", { class: "primary", onclick: enrol }, icon("userPlus"), "Enrol"))),
+  ];
+}
+
+function cardsStudents(students) {
+  const linkCard = async (s) => {
+    const code = prompt(`Card for ${s.reg_no}: tap it on the desk reader, or type the number printed on it. From then on only the card works, not the roll number.`);
+    if (!code || !code.trim()) return;
+    try { await api("PUT", "cms/students/" + encodeURIComponent(s.reg_no), { card: code.trim() }); toast("Card linked to " + s.reg_no); render(); } catch (err) { toast(err.message); }
+  };
+  const remove = async (s) => {
+    if (!confirm(`Remove ${s.reg_no}? Their stored CMS password is deleted, and their card stops working.`)) return;
+    try { await api("DELETE", "cms/students/" + encodeURIComponent(s.reg_no)); toast("Removed " + s.reg_no); render(); } catch (err) { toast(err.message); }
+  };
+  if (!students.length) return [h("div", { class: "empty" }, h("p", null, "Nobody enrolled yet."), goCards("cards-enrol"))];
+  const n = (f) => students.filter(f).length;
+  const tile = (ic, count, label, cls) => h("div", { class: "tile " + (cls || "") }, h("span", { class: "kind-ic" }, icon(ic)), h("b", null, count), h("span", null, label));
+  const lost = async (s) => {
+    if (!confirm(`Block ${s.reg_no}'s card as lost or stolen?
+
+It stops working at once, and the Activity log records every tap with it. ${s.reg_no} stays enrolled: link a new card when they get one.`)) return;
+    try { await api("POST", "cms/students/" + encodeURIComponent(s.reg_no) + "/lost", {}); toast("Card blocked"); render(); } catch (err) { toast(err.message); }
+  };
+  const noCard = n((s) => !s.card);
+  const lostCount = n((s) => s.card === 2);
+  // card: 0 roll number, 1 card linked, 2 card reported lost
+  const CARD_IC = ["hash", "card", "lock"];
+  const cardText = (s) => [`roll number (no card yet)`, "card linked", `card reported lost ${s.lost_at ? fDate.format(utc(s.lost_at)) : ""}: link a new card`][s.card];
+  const rows = students.map((s) => h("div", { class: "item", "data-reg": s.reg_no.toLowerCase() },
+    h("div", { class: "kind-ic", title: cardText(s) }, icon(CARD_IC[s.card] || "hash")),
+    h("div", { class: "info" }, h("div", { class: "t" }, s.reg_no),
+      h("div", { class: "s" }, h("span", { class: "pill " + (s.status === "ok" ? "live" : "urgent") }, CARD_STATUS[s.status] || s.status),
+        s.card === 2 ? h("span", { class: "pill urgent" }, "Card lost") : null,
+        [cardText(s), "enrolled " + fDate.format(utc(s.enrolled_at)),
+          s.last_ok_at ? "last used " + fDate.format(utc(s.last_ok_at)) : "not used yet",
+          s.show_grades ? "grades shown" : "grades hidden"].join(" · "))),
+    h("div", { class: "actions" },
+      h("button", { class: s.card === 1 ? "" : "primary", onclick: () => linkCard(s) }, icon("link"), ["Link card", "New card", "Link new card"][s.card]),
+      s.card === 1 ? h("button", { onclick: () => lost(s) }, icon("lock"), "Lost / stolen") : null,
+      h("button", { class: "danger", onclick: () => remove(s) }, icon("trash"), "Remove"))));
+  const list = h("div", { class: "list" }, rows);
+  const search = h("input", { type: "search", placeholder: "Find a roll number", autocomplete: "off" });
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    for (const r of rows) r.hidden = !r.dataset.reg.includes(q);
+  });
+  return [
+    h("div", { class: "tiles" },
+      tile("users", students.length, "enrolled"),
+      tile("card", n((s) => s.card === 1), "with a card"),
+      tile("hash", noCard, "roll number only", noCard ? "warn" : ""),
+      lostCount ? tile("lock", lostCount, "card lost", "warn") : null,
+      tile("alert", n((s) => s.status !== "ok"), "must enrol again", n((s) => s.status !== "ok") ? "warn" : "")),
+    ...(noCard ? [h("p", { class: "muted" }, "Anyone who knows a roll number can type it at the board and see that student's summary, so link a card to each student as soon as cards arrive.")] : []),
+    h("label", { class: "search" }, icon("search"), search),
+    list,
+  ];
+}
+
+// A leaver hands their card back: find whose it is, then deregister it so it can go to another student.
+function cardsReturn() {
+  const code = h("input", { type: "text", autocomplete: "off", placeholder: "tap it on the reader, or type the number on it" });
+  const out = h("div");
+  const find = async () => {
+    const card = code.value.trim();
+    if (!card) return code.focus();
+    try {
+      const r = await api("POST", "cms/handover", { card });
+      const reset = () => { code.value = ""; out.replaceChildren(); code.focus(); }; // ready for the next card
+      if (r.lost_by) {
+        const free = async (ev) => {
+          const btn = ev.currentTarget;
+          btn.disabled = true;
+          try { await api("POST", "cms/handover", { card, found: true }); toast("Card unblocked. It is free for any student."); reset(); }
+          catch (err) { toast(err.message); btn.disabled = false; }
+        };
+        out.replaceChildren(iconCard("lock", "This card was reported lost",
+          h("div", { class: "item" }, h("div", { class: "kind-ic" }, icon("lock")),
+            h("div", { class: "info" }, h("div", { class: "t" }, r.lost_by), h("div", { class: "s" }, "reported lost " + fDate.format(utc(r.lost_at))))),
+          h("p", { class: "muted" }, `It is blocked at the board. If it turned up, give it back to ${r.lost_by} with Link card under Students, or free it here so any student can have it.`),
+          h("div", { class: "row end" }, h("button", { onclick: reset }, "Cancel"), h("button", { class: "primary", onclick: free }, icon("check"), "Free this card"))));
+        return;
+      }
+      if (!r.reg_no) {
+        out.replaceChildren(iconCard("check", "This card is free",
+          h("p", { class: "muted" }, "It isn't linked to any student, so you can give it to someone new: fill it in under Enrol a student, or use Link card under Students."),
+          h("div", { class: "row end" }, goCards("cards-enrol"))));
+        return;
+      }
+      const deregister = async (ev) => {
+        const btn = ev.currentTarget;
+        btn.disabled = true;
+        try {
+          await api("POST", "cms/handover", { card, reg_no: r.reg_no });
+          toast(`Card deregistered. ${r.reg_no} is removed and the card is free.`);
+          code.value = "";
+          out.replaceChildren();
+          code.focus(); // ready for the next returned card
+        } catch (err) { toast(err.message); btn.disabled = false; }
+      };
+      out.replaceChildren(iconCard("undo", "2. Deregister it",
+        h("div", { class: "item" }, h("div", { class: "kind-ic" }, icon("card")),
+          h("div", { class: "info" }, h("div", { class: "t" }, r.reg_no),
+            h("div", { class: "s" }, ["enrolled " + fDate.format(utc(r.enrolled_at)),
+              r.last_ok_at ? "last used " + fDate.format(utc(r.last_ok_at)) : "not used yet"].join(" · ")))),
+        h("p", { class: "muted" }, `This card belongs to ${r.reg_no}. Deregistering removes them from student cards: their stored CMS password is deleted and the card is free for another student.`),
+        h("div", { class: "row end" }, h("button", { onclick: () => { code.value = ""; out.replaceChildren(); code.focus(); } }, "Cancel"),
+          h("button", { class: "danger solid", onclick: deregister }, icon("undo"), "Deregister card"))));
+    } catch (err) { toast(err.message); }
+  };
+  code.addEventListener("keydown", (ev) => { if (ev.key === "Enter") find(); }); // a desk reader ends with Enter
+  setTimeout(() => code.focus());
+  return [
+    h("p", { class: "muted" }, "When a student leaves and hands their card back, deregister it here so it can go to another student. A card reported lost that turns up is unblocked here too."),
+    iconCard("card", "1. Tap the returned card",
+      h("div", { class: "row" }, h("label", null, "Card number", code), h("button", { class: "primary", style: "flex:none", onclick: find }, icon("search"), "Find")),
+      h("p", { class: "muted" }, "Tap it on the USB reader at this computer, or type the number printed on it. Leaving without a card? Use Remove under Students.")),
+    out,
+  ];
+}
+
+function cardsSettings() {
+  const f = {
+    on: h("input", { type: "checkbox", checked: settings.cms_enabled === "1" }),
+    secs: h("input", { type: "number", min: 5, max: 60, value: settings.cms_seconds || "15" }),
+    prob: h("input", { type: "text", inputmode: "decimal", value: settings.cms_probation, placeholder: "e.g. 2.00" }),
+    credits: h("input", { type: "text", value: settings.cms_credits, placeholder: "e.g. BSSE=136, BSCS=133, *=136" }),
+    forget: h("input", { type: "number", min: 0, max: 3650, value: settings.cms_forget_days ?? "180" }),
+  };
+  const save = () => saveSettings({ cms_enabled: f.on.checked ? "1" : "0", cms_seconds: f.secs.value, cms_probation: f.prob.value.trim(),
+    cms_credits: f.credits.value.trim(), cms_forget_days: f.forget.value });
+  return [
+    h("p", { class: "muted" }, "A student taps their card at the board and sees their CMS summary (CGPA, credit hours, fee and registration status, requests) for a few seconds."),
+    iconCard("monitor", "At the board",
+      h("label", { class: "check" }, f.on, "Students can tap their card at the board"),
+      h("div", { class: "row" }, h("label", null, "Seconds the summary stays on screen", f.secs))),
+    iconCard("notice", "What the summary shows",
+      h("div", { class: "row" }, h("label", null, "Probation warning below CGPA", f.prob),
+        h("label", null, "Credit hours per degree ", h("span", { class: "hint" }, "(roll number prefix = hours; * for the rest)"), f.credits))),
+    iconCard("clock", "Leavers",
+      h("div", { class: "row" }, h("label", null, "Remove students whose card is unused for (days) ", h("span", { class: "hint" }, "(0 = never)"), f.forget)),
+      h("p", { class: "muted" }, "Checked every hour while taps are on. Each removal is in the Activity log.")),
+    h("div", { class: "row end", style: "margin-top:16px" }, h("button", { class: "primary", onclick: save }, "Save")),
+  ];
 }
 
 // ---------- users & activity (admin) ----------
@@ -565,7 +778,7 @@ async function renderActivity() {
 }
 
 // ---------- editor ----------
-const KIND_TITLE = { notice: "Text notice", media: "Poster / PDF / Video", countdown: "Countdown", event: "Event", calendar: "Calendar entry", ticker: "Ticker message" };
+const KIND_TITLE = { notice: "Text notice", media: "Poster / PDF / Video", gallery: "Photo gallery", countdown: "Countdown", event: "Event", calendar: "Calendar entry", ticker: "Ticker message", lostfound: "Lost or found item" };
 let editing = null; // { kind, item, media, F }
 
 function openEditor(kind, item) {
@@ -588,8 +801,13 @@ function openEditor(kind, item) {
       "image/png,image/jpeg,image/webp,image/gif,application/pdf,video/mp4,video/webm", false));
     fields.push(text("title", "Caption (optional)", it.title, { maxlength: 200 }));
   }
+  if (kind === "gallery") {
+    fields.push(text("title", "Event name ", it.title, { maxlength: 200, placeholder: "e.g. Annual Sports Gala 2026" }));
+    fields.push(galleryUploader());
+  }
+  const more = []; // rarely needed: under "More options", open when one of them is in use
   if (kind === "notice" || kind === "media") {
-    fields.push(text("link", "Link (optional): shown as a QR code students can scan", it.link,
+    more.push(text("link", "Link (optional): shown as a QR code students can scan", it.link,
       { maxlength: 100, dir: "ltr", type: "url", placeholder: "https://… (short links scan best, max 100 characters)" }));
   }
   if (kind === "countdown") {
@@ -599,16 +817,17 @@ function openEditor(kind, item) {
     fields.push(h("div", { class: "row" }, h("label", null, "Date", F.date), h("label", null, "Time ", h("span", { class: "hint" }, "(optional: counts hours on the last day)"), F.time)));
     fields.push(h("p", { class: "muted" }, "Shown in the rotation as \"12 days to go\" and removed by itself once the date has passed."));
   }
-  if (kind === "notice" || kind === "media" || kind === "countdown") {
+  if (kind === "notice" || kind === "media" || kind === "gallery" || kind === "countdown") {
     F.urgent = h("input", { type: "checkbox", checked: it.priority === "urgent" });
-    F.duration = h("input", { type: "number", min: 3, max: 600, value: it.duration_s || "", placeholder: settings.slide_seconds });
+    F.duration = h("input", { type: "number", min: 3, max: 600, value: it.duration_s || "", placeholder: kind === "gallery" ? GALLERY_SECONDS : settings.slide_seconds });
     F.attention = h("input", { type: "checkbox", checked: !!it.attention });
     const flash = h("label", { class: "check" }, F.attention, "Flash to grab attention ", h("span", { class: "hint" }, "(shakes in, red border pulses)"));
     flash.hidden = !F.urgent.checked;
     F.urgent.addEventListener("change", () => (flash.hidden = !F.urgent.checked));
-    fields.push(h("div", { class: "row" },
-      h("label", null, "Seconds on screen ", h("span", { class: "hint" }, "(videos play to the end)"), F.duration),
-      h("div", null, h("label", { class: "check" }, F.urgent, "Urgent (shown first, red)"), flash)));
+    fields.push(h("div", null, h("label", { class: "check" }, F.urgent, "Urgent (shown first, red)"), flash));
+    more.push(kind === "gallery"
+      ? h("label", null, "Seconds per photo ", h("span", { class: "hint" }, `(empty: ${GALLERY_SECONDS})`), F.duration)
+      : h("label", null, "Seconds on screen ", h("span", { class: "hint" }, "(empty: the usual time; videos play to the end)"), F.duration));
   }
   if (kind === "event") {
     fields.push(text("title", "Event name", it.title, { maxlength: 200, required: true }));
@@ -626,6 +845,17 @@ function openEditor(kind, item) {
       h("option", { value: c, selected: (it.category || "other") === c }, c[0].toUpperCase() + c.slice(1))));
     fields.push(h("label", null, "Type", F.category));
   }
+  if (kind === "lostfound") {
+    F.category = h("select", null, [["found", "Found: waiting for its owner"], ["lost", "Lost: someone is looking for it"]].map(([v, l]) =>
+      h("option", { value: v, selected: (it.category || "found") === v }, l)));
+    fields.push(h("label", null, "Lost or found", F.category));
+    fields.push(text("title", "What", it.title, { maxlength: 120, required: true, placeholder: "e.g. Black wallet with a student card" }));
+    fields.push(text("location", "Where ", it.location, { maxlength: 120, placeholder: "e.g. Library reading room, Tuesday" }));
+    fields.push(text("body", "Collect from / contact ", it.body, { maxlength: 200, placeholder: "e.g. Student Affairs office" }));
+    fields.push(uploader("Photo (optional)", "image/png,image/jpeg,image/webp,image/gif", true));
+    F.duration = h("input", { type: "number", min: 3, max: 600, value: it.duration_s || "", placeholder: 8 });
+    fields.push(h("label", null, "Seconds on screen ", h("span", { class: "hint" }, "(empty: 8; give an important one longer)"), F.duration));
+  }
   if (kind === "ticker") {
     fields.push(text("title", "Message", it.title, { maxlength: 200, required: true, placeholder: "e.g. Library open until 10 pm during exams" }));
   }
@@ -637,16 +867,22 @@ function openEditor(kind, item) {
     const sync = () => F.screens.forEach((c) => (c.disabled = F.allScreens.checked));
     F.allScreens.addEventListener("change", sync);
     sync();
-    fields.push(h("fieldset", { class: "screens" }, h("legend", null, "Show on"),
+    more.push(h("fieldset", { class: "screens" }, h("legend", null, "Show on"),
       h("label", { class: "check" }, F.allScreens, "All screens"),
       F.screens.map((c) => h("label", { class: "check" }, c, c.value))));
   }
 
   F.starts = h("input", { type: "datetime-local", value: dtValue(it.starts_at) });
-  F.ends = h("input", { type: "datetime-local", value: dtValue(it.ends_at, true) });
-  fields.push(h("details", { open: !!(it.starts_at || it.ends_at) },
-    h("summary", null, "Schedule (optional): show only between these times"),
-    h("div", { class: "row" }, h("label", null, "Show from", F.starts), h("label", null, "Show until", F.ends))));
+  // A new gallery promotes a recent event: it ends by itself after a week unless changed.
+  F.ends = h("input", { type: "datetime-local", value: !item && kind === "gallery" ? weekFromNow()
+    : !item && kind === "lostfound" ? daysFromNow(14) : dtValue(it.ends_at, true) });
+  const schedule = h("div", { class: "row" }, h("label", null, "Show from", F.starts), h("label", null, "Show until", F.ends));
+  if (kind === "gallery") fields.push(h("p", { class: "muted" }, "Shown between these times. An empty Show from means now."), schedule);
+  else if (kind === "lostfound") fields.push(h("p", { class: "muted" }, "Leaves the screen by itself after Show until. Press Returned (or Found) in the list once the owner has it."), schedule);
+  else more.push(h("p", { class: "muted" }, "Schedule: show only between these times (empty: from now, until deleted)"), schedule);
+  if (more.length) fields.push(h("details", { class: "more", open: !!((kind !== "gallery" && (it.starts_at || it.ends_at)) || it.link || it.duration_s || (it.screens || []).length) },
+    h("summary", null, "More options ", h("span", { class: "hint" },
+      kind === "notice" || kind === "media" ? "(QR code link, seconds on screen, schedule)" : kind === "gallery" ? "(seconds per photo)" : "(schedule)")), more));
 
   if (!isAdmin() && settings.require_approval === "1") {
     fields.push(h("p", { class: "note" }, item && item.status === "published"
@@ -696,6 +932,54 @@ function uploader(label, accept, optional) {
   });
   setTimeout(draw);
   return h("div", { class: "upload" }, h("label", null, label, input), prog, previews);
+}
+
+const GALLERY_MAX = 60, GALLERY_SECONDS = 6; // same as server.py and display.js
+const daysFromNow = (n) => new Date(Date.now() + n * 86400000).toLocaleDateString("en-CA") + "T23:59";
+const weekFromNow = () => daysFromNow(7);
+
+// Many photos at once: each is shrunk and uploaded in turn; one bad file doesn't stop the rest.
+function galleryUploader() {
+  const input = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", multiple: true });
+  const prog = h("progress", { max: 1, hidden: true });
+  const note = h("p", { class: "muted" });
+  const previews = h("div", { class: "previews" });
+  const draw = () => {
+    previews.replaceChildren(...editing.media.map((m, n) => h("div", { class: "gthumb" }, thumb(m),
+      h("button", { type: "button", class: "icon", title: "Remove this photo", "aria-label": `Remove photo ${n + 1}`,
+        onclick: () => { editing.media.splice(n, 1); draw(); schedulePreview(); } }, icon("trash")))));
+    const secs = (editing.F && editing.F.duration && +editing.F.duration.value) || GALLERY_SECONDS;
+    const total = editing.media.length * secs;
+    note.textContent = editing.media.length
+      ? `${editing.media.length} of ${GALLERY_MAX} photos. All of them show each time the gallery comes up: about ${total < 90 ? total + " seconds" : Math.round(total / 60) + " minutes"}.`
+      : `Choose up to ${GALLERY_MAX} photos at once (hold Ctrl, or select several on a phone). Big photos are made smaller first.`;
+  };
+  input.addEventListener("change", async (ev) => {
+    ev.stopPropagation();
+    const files = [...input.files];
+    input.value = "";
+    if (!files.length) return;
+    const room = GALLERY_MAX - editing.media.length;
+    const errors = files.length > room ? [`Only ${room} more photo${room === 1 ? "" : "s"} fit: the rest were skipped.`] : [];
+    const todo = files.slice(0, Math.max(room, 0));
+    $("editor-err").textContent = "";
+    $("editor-save").disabled = true;
+    prog.hidden = false;
+    for (let n = 0; n < todo.length; n++) {
+      note.textContent = `Uploading photo ${n + 1} of ${todo.length}…`;
+      try {
+        editing.media.push(...(await upload(todo[n], (p) => (prog.value = (n + p) / todo.length))));
+        draw();
+      } catch (e) { errors.push(`${todo[n].name}: ${e.message}`); }
+    }
+    prog.hidden = true;
+    $("editor-save").disabled = false;
+    draw();
+    schedulePreview();
+    $("editor-err").textContent = errors.join(" ");
+  });
+  setTimeout(draw);
+  return h("div", { class: "upload" }, h("label", null, "Photos", input), prog, note, previews);
 }
 
 // The item as the API wants it, from the editor's fields.
