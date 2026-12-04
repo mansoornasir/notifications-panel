@@ -40,6 +40,7 @@ UPLOAD_KIND = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "ima
                ".pdf": "pdf", ".mp4": "video", ".webm": "video"}
 MEDIA_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp|gif|mp4|webm)$")
 KINDS = {"notice", "media", "countdown", "event", "calendar", "ticker"}
+STARTED = secrets.token_hex(4)  # new on every start: screens reload to pick up updated pages
 CATEGORIES = {"", "exam", "holiday", "registration", "event", "other"}
 STATIC_ROOTS = {"display", "admin", "fonts"}
 SEEN = {}  # (screen IP, screen name) -> last time it fetched /api/display (memory only)
@@ -1019,7 +1020,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("GET", "health"):
             self.db.execute("SELECT 1").fetchone()
-            return self.send_json({"ok": True, "now": time.time()})  # screens follow this clock (display.js)
+            # screens follow this clock, and reload when "started" changes (display.js)
+            return self.send_json({"ok": True, "now": time.time(), "started": STARTED})
 
         if route == ("GET", "screen"):  # polled by deploy/kiosk.sh to switch the HDMI output
             return self.send_json({"on": screen_awake(self.db)})

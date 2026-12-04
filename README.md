@@ -83,7 +83,7 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
    The exit code is the number of FAILs.
 
 `setup-pi.sh` does the following:
-- Installs `poppler-utils`, `fake-hwclock`, `wlr-randr`, `unzip` and `openssl` if they are missing. Without internet it warns and carries on (only PDF uploads need `poppler-utils`).
+- Installs `chromium`, `poppler-utils`, `fake-hwclock`, `wlr-randr`, `unzip` and `openssl` if they are missing. Without internet it warns and carries on (only PDF uploads need `poppler-utils`).
 - Saves its options in `/data/notice-board/setup-args`, so `recover.sh` can set up a new card the same way.
 - Runs the server as a systemd service with `Restart=always`. The service also has a watchdog: the server checks every 20 seconds that it still answers HTTP and reads the database, and tells systemd so. If it hangs without exiting, systemd restarts it within 60 seconds.
 - Logs in to the desktop automatically and starts `deploy/kiosk.sh`.

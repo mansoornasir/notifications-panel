@@ -120,7 +120,9 @@ if dpkg -s fake-hwclock >/dev/null 2>&1; then
     if [ "$AGE" -gt 120 ]; then warn "fake-hwclock last saved $AGE minutes ago: it should save every hour (cron or timer missing?)"
     else ok "fake-hwclock saves to $FHC, last $AGE minutes ago"; fi
   fi
-  systemctl is-failed -q fake-hwclock 2>/dev/null && fail "fake-hwclock failed at boot: systemctl status fake-hwclock"
+  for u in fake-hwclock fake-hwclock-load notice-board-clock; do   # older and Trixie unit names, then ours
+    if systemctl is-failed -q "$u" 2>/dev/null; then fail "$u failed at boot: systemctl status $u"; fi
+  done
 fi
 
 if [ -n "$MAIN" ]; then

@@ -47,7 +47,7 @@ APP=/data/notice-board/app
 ME="$(id -un)"
 
 echo "== Packages"
-PKGS=(fake-hwclock curl unzip wlr-randr openssl)
+PKGS=(chromium fake-hwclock curl unzip wlr-randr openssl)   # recent Pi OS images ship without Chromium
 [ -n "$SERVER" ] || PKGS+=(poppler-utils)   # PDF conversion
 MISSING=()
 for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p"); done
@@ -94,8 +94,10 @@ if [ -z "$SERVER" ]; then
   echo "== Clock button in the control panel"
   # A root-owned copy (the app folder belongs to the desktop user, who must not be able to change it),
   # and a sudo rule for exactly that program. sudo skips sudoers.d files with a dot, so .new is inert.
+  # The restart is for push.sh: newer Pi OS cards ask for the password on any other sudo.
   sudo install -m 755 -o root -g root "$APP/deploy/set-clock.sh" /usr/local/sbin/notice-board-set-clock
-  echo "$ME ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock" | sudo tee /etc/sudoers.d/notice-board.new >/dev/null
+  echo "$ME ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board" \
+    | sudo tee /etc/sudoers.d/notice-board.new >/dev/null
   sudo chmod 440 /etc/sudoers.d/notice-board.new
   if sudo visudo -cf /etc/sudoers.d/notice-board.new >/dev/null; then
     sudo mv /etc/sudoers.d/notice-board.new /etc/sudoers.d/notice-board
@@ -126,13 +128,16 @@ if mountpoint -q /data && dpkg -s fake-hwclock >/dev/null 2>&1; then
   echo "== Saved clock time on /data"
   # Without a battery clock (Pi 4) the time after a power cut is fake-hwclock's last save. With the
   # read-only root a save on the SD card is forgotten, so keep it on /data and load it once that is mounted.
+  # (fake-hwclock-load runs before the root fsck, before /data exists, so it can't wait for it: a second
+  # load does. Load only moves the clock forward, so running twice is harmless.)
   { grep -sv '^FILE=' /etc/default/fake-hwclock || true; echo "FILE=/data/fake-hwclock.data"; } \
     | sudo tee /etc/default/fake-hwclock.new >/dev/null
   sudo mv /etc/default/fake-hwclock.new /etc/default/fake-hwclock
   sudo fake-hwclock save
-  sudo mkdir -p /etc/systemd/system/fake-hwclock.service.d
-  printf "[Unit]\nAfter=data.mount\n" | sudo tee /etc/systemd/system/fake-hwclock.service.d/notice-board.conf >/dev/null
+  printf "[Unit]\nDescription=Restore the saved clock from /data\nRequiresMountsFor=/data\nBefore=notice-board.service time-sync.target\n\n[Service]\nType=oneshot\nExecStart=/usr/sbin/fake-hwclock load\n\n[Install]\nWantedBy=multi-user.target\n" \
+    | sudo tee /etc/systemd/system/notice-board-clock.service >/dev/null
   sudo systemctl daemon-reload
+  sudo systemctl enable notice-board-clock
 fi
 
 echo "== Auto-repair filesystem on boot"

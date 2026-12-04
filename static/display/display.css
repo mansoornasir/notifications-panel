@@ -1,8 +1,10 @@
 /* Designed for 1920x1080; rem scales with the screen so any 16:9 TV looks the same. */
 html { font-size: min(calc(100vw / 120), calc(100vh / 67.5)); }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-:root { --accent: #1f6feb; --bg: #eef1f5; --card: #fff; --ink: #14181f; --muted: #5b6573; --urgent: #c62828; }
-body { background: var(--bg); color: var(--ink); font-family: var(--font); overflow: hidden; cursor: none; }
+:root { --accent: #1f6feb; --bg: #eef1f5; --card: #fff; --ink: #14181f; --muted: #5b6573; --urgent: #c62828;
+  --accent2: color-mix(in srgb, var(--accent) 55%, #7c3aed); --events: #0d9488; --cal: #7c3aed; --ticker: #182235; }
+body { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, #f4f6fb), #f6f0fb 55%, #fdf3ea);
+  color: var(--ink); font-family: var(--font); overflow: hidden; cursor: none; }
 [hidden] { display: none !important; }
 
 #app {
@@ -11,15 +13,18 @@ body { background: var(--bg); color: var(--ink); font-family: var(--font); overf
 }
 
 /* Header */
-header { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.25rem; padding: 0 0.5rem; }
-#logo { height: 5rem; width: auto; max-width: 12rem; object-fit: contain; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.25rem; padding: 0 1.75rem; color: #fff;
+  border-radius: 1.25rem; background: linear-gradient(110deg, var(--accent), var(--accent2));
+  box-shadow: 0 0.3rem 1.2rem color-mix(in srgb, var(--accent) 30%, transparent); }
+/* White pill: a dark logo stays visible on the coloured band */
+#logo { height: 4.4rem; width: auto; max-width: 12rem; object-fit: contain; background: #fff; padding: 0.3rem 0.6rem; border-radius: 0.7rem; }
 .brand { flex: 1; min-width: 0; }
 #name { font-size: 2.4rem; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#subtitle { font-size: 1.3rem; color: var(--muted); }
+#subtitle { font-size: 1.3rem; opacity: 0.85; }
 .clock { text-align: end; }
 #time { font-size: 2.8rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
-#date { font-size: 1.25rem; color: var(--muted); }
-#offline { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: #9aa3ad; }
+#date { font-size: 1.25rem; opacity: 0.85; }
+#offline { width: 0.9rem; height: 0.9rem; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 0.2rem rgba(255, 255, 255, 0.6); }
 
 /* Main rotation */
 main { position: relative; min-height: 0; display: flex; flex-direction: column; }
@@ -31,8 +36,16 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
 #dots span { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #c5ccd5; transition: all 0.3s; }
 #dots span.on { background: var(--accent); width: 1.8rem; border-radius: 0.3rem; }
 
-.notice { display: flex; gap: 3rem; padding: 3.5rem 4rem; border-inline-start: 0.8rem solid var(--accent); }
-.notice.urgent { border-color: var(--urgent); }
+/* Each notice gets one of five colours (display.js adds tone0..tone4 by item id); urgent ones are always red. */
+.notice { --tone: var(--accent); display: flex; gap: 3rem; padding: 3.5rem 4rem; border-inline-start: 0.8rem solid var(--tone);
+  background: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--tone) 16%, transparent) 0 22rem, transparent 22rem),
+    linear-gradient(160deg, var(--card) 40%, color-mix(in srgb, var(--tone) 9%, var(--card))); }
+.notice.tone1 { --tone: #0d9488; }
+.notice.tone2 { --tone: #7c3aed; }
+.notice.tone3 { --tone: #ea580c; }
+.notice.tone4 { --tone: #db2777; }
+.notice.urgent { --tone: var(--urgent); }
+.notice h2 { color: color-mix(in srgb, var(--tone) 70%, #0b0d12); }
 /* Inside .text every size is in em, so fit() can shrink a long notice by changing one font-size. */
 .notice .text { flex: 1; min-width: 0; font-size: 1rem; display: flex; flex-direction: column; justify-content: safe center; overflow: hidden; }
 .notice.has-qr .text { padding-inline-end: 15rem; }
@@ -43,7 +56,7 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
 .notice .body p.gap { height: 0.6em; }
 .notice .body ul { padding-inline-start: 1.3em; margin: 0.2em 0; }
 .notice .body li { margin: 0.15em 0; }
-.notice .body li::marker { color: var(--accent); }
+.notice .body li::marker { color: var(--tone); }
 .notice .body strong { color: var(--ink); }
 .notice img.side { width: 42%; height: 100%; object-fit: contain; border-radius: 0.75rem; }
 
@@ -55,11 +68,12 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
 
 /* Countdown */
 .countdown { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-  padding: 3rem; background: linear-gradient(160deg, var(--card), color-mix(in srgb, var(--accent) 10%, var(--card))); }
-.cd-num { font-size: 13rem; font-weight: 800; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; letter-spacing: -0.04em; }
-.cd-unit { font-size: 2.6rem; font-weight: 700; color: var(--muted); margin-top: 0.5rem; }
+  padding: 3rem; color: #fff; background: linear-gradient(140deg, var(--accent2), color-mix(in srgb, var(--accent) 80%, #0b0d12)); }
+.cd-num { font-size: 13rem; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -0.04em;
+  text-shadow: 0 0.4rem 2rem rgba(0, 0, 0, 0.25); }
+.cd-unit { font-size: 2.6rem; font-weight: 700; color: #fde68a; margin-top: 0.5rem; }
 .cd-title { font-size: 3.6rem; font-weight: 700; margin-top: 2.5rem; line-height: 1.2; }
-.cd-date { font-size: 1.8rem; color: var(--muted); margin-top: 1rem; }
+.cd-date { font-size: 1.8rem; opacity: 0.85; margin-top: 1rem; }
 
 .media { background: #0f1216; display: flex; align-items: center; justify-content: center; }
 .media img, .media video { width: 100%; height: 100%; object-fit: contain; }
@@ -73,9 +87,11 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
 
 /* Sidebar */
 aside { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; }
-aside section { flex: 1; min-height: 0; background: var(--card); border-radius: 1.25rem; padding: 1.5rem 1.75rem;
-  box-shadow: 0 0.2rem 1rem rgba(20, 24, 31, 0.06); overflow: hidden; }
-aside h2 { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 1rem; }
+aside section { --sec: var(--accent); flex: 1; min-height: 0; background: var(--card); border-radius: 1.25rem; padding: 1.5rem 1.75rem;
+  box-shadow: 0 0.2rem 1rem rgba(20, 24, 31, 0.06); overflow: hidden; border-top: 0.5rem solid var(--sec); }
+aside section:has(#events) { --sec: var(--events); }
+aside section:has(#calendar) { --sec: var(--cal); }
+aside h2 { font-size: 1.1rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--sec); margin-bottom: 1rem; }
 aside li.preview { outline: 0.2rem dashed var(--accent); outline-offset: 0.3rem; border-radius: 0.4rem; }
 
 /* Prayer times strip */
@@ -89,9 +105,13 @@ aside section.prayers h2 { margin-bottom: 0.7rem; }
 #prayers .p.next .n, #prayers .p.next .tm { color: #fff; }
 aside ul { list-style: none; display: flex; flex-direction: column; gap: 1rem; }
 aside li { display: flex; gap: 1rem; align-items: flex-start; }
-.when { flex: none; width: 4.6rem; text-align: center; border-radius: 0.6rem; background: var(--bg); padding: 0.4rem 0; }
+.when { --chip: var(--sec); flex: none; width: 4.6rem; text-align: center; border-radius: 0.6rem; padding: 0.4rem 0;
+  background: color-mix(in srgb, var(--chip) 13%, #fff); color: color-mix(in srgb, var(--chip) 75%, #0b0d12); }
+li:has(.tag.exam) .when { --chip: #c62828; }
+li:has(.tag.holiday) .when { --chip: #15803d; }
+li:has(.tag.registration) .when { --chip: #1d4ed8; }
 .when .d { font-size: 1.7rem; font-weight: 700; line-height: 1.1; }
-.when .m { font-size: 0.9rem; font-weight: 600; text-transform: uppercase; color: var(--muted); }
+.when .m { font-size: 0.9rem; font-weight: 700; text-transform: uppercase; }
 .what { min-width: 0; }
 .what .t { font-size: 1.35rem; font-weight: 600; line-height: 1.3; }
 .what .s { font-size: 1.05rem; color: var(--muted); margin-top: 0.15rem; }
@@ -104,13 +124,14 @@ aside li { display: flex; gap: 1rem; align-items: flex-start; }
 .none { font-size: 1.2rem; color: var(--muted); }
 
 /* Ticker */
-footer { grid-column: 1 / -1; display: flex; height: 3.6rem; border-radius: 0.9rem; overflow: hidden; background: var(--ink); color: #fff; }
-.ticker-label { flex: none; display: flex; align-items: center; padding: 0 1.5rem; background: var(--accent);
+footer { grid-column: 1 / -1; display: flex; height: 3.6rem; border-radius: 0.9rem; overflow: hidden; color: #fff;
+  background: linear-gradient(90deg, var(--ticker), color-mix(in srgb, var(--accent2) 35%, var(--ticker))); }
+.ticker-label { flex: none; display: flex; align-items: center; padding: 0 1.5rem; background: #f59e0b; color: #1c1206;
   font-weight: 700; font-size: 1.2rem; text-transform: uppercase; letter-spacing: 0.08em; }
 .ticker-window { flex: 1; overflow: hidden; position: relative; }
 #ticker-track { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; white-space: nowrap;
   font-size: 1.6rem; padding-inline-start: 100%; animation: scroll linear infinite; line-height: 1; direction: ltr; }
-#ticker-track .sep { margin: 0 2rem; opacity: 0.5; }
+#ticker-track .sep { margin: 0 2rem; color: #fbbf24; }
 @keyframes scroll { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 
 /* Emergency takeover */
@@ -120,6 +141,117 @@ footer { grid-column: 1 / -1; display: flex; height: 3.6rem; border-radius: 0.9r
   animation: pulse 1.6s ease-in-out infinite; }
 #em-text { font-size: 4.5rem; font-weight: 700; line-height: 1.3; white-space: pre-line; }
 @keyframes pulse { 50% { opacity: 0.45; } }
+
+/* ---------- Motion: the board should feel alive, not like a printout ----------
+   Only transform, opacity and clip-path move (cheap for the Pi's GPU, even while a video plays). */
+
+/* Drifting colour blobs behind everything */
+body::before, body::after { content: ""; position: fixed; z-index: -1; border-radius: 50%; pointer-events: none; }
+body::before { width: 60rem; height: 60rem; left: -18rem; top: -22rem; animation: drift1 38s ease-in-out infinite alternate;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent), transparent 65%); }
+body::after { width: 55rem; height: 55rem; right: -16rem; bottom: -24rem; animation: drift2 46s ease-in-out infinite alternate;
+  background: radial-gradient(circle, rgba(236, 72, 153, 0.18), transparent 65%); }
+@keyframes drift1 { to { transform: translate(38rem, 18rem) scale(1.15); } }
+@keyframes drift2 { to { transform: translate(-46rem, -14rem) scale(0.9); } }
+
+/* Header: a shine sweeps across now and then (a moving gradient would repaint the band every frame) */
+header { position: relative; overflow: hidden; background-image: linear-gradient(110deg, var(--accent), var(--accent2) 55%, #db2777); }
+header::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent); transform: translateX(-120%);
+  animation: shine 9s ease-in-out infinite; }
+@keyframes shine { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(420%); } }
+
+/* Slide changes: display.js picks one of five entrances (fx0..fx4) in turn; the old slide shrinks away */
+.slide.in { animation: var(--fx, none) 0.9s cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
+.slide.fx0 { --fx: fx-pop; }
+.slide.fx1 { --fx: fx-rise; }
+.slide.fx2 { --fx: fx-swing; transform-origin: 0 50%; }
+.slide.fx3 { --fx: fx-reveal; }
+.slide.fx4 { --fx: fx-drop; }
+.slide.out { animation: fx-out 0.7s ease-in both; }
+@keyframes fx-pop { from { opacity: 0; transform: scale(0.6) rotate(-4deg); } to { opacity: 1; transform: none; } }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(35%) scale(0.95); } to { opacity: 1; transform: none; } }
+@keyframes fx-swing { from { opacity: 0; transform: perspective(120rem) rotateY(60deg); } to { opacity: 1; transform: none; } }
+@keyframes fx-reveal { from { opacity: 1; clip-path: circle(0% at 50% 50%); } to { opacity: 1; clip-path: circle(75% at 50% 50%); } }
+@keyframes fx-drop { from { opacity: 0; transform: translateY(-30%) rotate(3deg); } to { opacity: 1; transform: none; } }
+@keyframes fx-out { to { opacity: 0; transform: scale(0.9); } }
+
+/* Notice contents arrive one after another */
+.slide.in .text > * { animation: rise-in 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.2) both; }
+.slide.in .text > :nth-child(1) { animation-delay: 0.3s; }
+.slide.in .text > :nth-child(2) { animation-delay: 0.45s; }
+.slide.in .text > :nth-child(3) { animation-delay: 0.6s; }
+.slide.in img.side { animation: slide-in-side 0.9s 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
+.slide.in .qr { animation: pop-in 0.6s 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes rise-in { from { opacity: 0; transform: translateY(1.5em); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-side { from { opacity: 0; transform: translateX(15%) rotate(2deg); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.3) rotate(-10deg); } to { opacity: 1; transform: none; } }
+
+/* Playful shapes in each notice's colour: a slowly turning ring and a floating dot grid */
+.notice { overflow: hidden; }
+.notice > * { position: relative; z-index: 1; }
+.notice::before { content: ""; position: absolute; width: 26rem; height: 26rem; right: -7rem; top: -9rem; border-radius: 50%;
+  border: 2.2rem dashed color-mix(in srgb, var(--tone) 22%, transparent); animation: spin 40s linear infinite; }
+.notice::after { content: ""; position: absolute; width: 18rem; height: 10rem; left: 4rem; bottom: 1.5rem; opacity: 0.25;
+  background: radial-gradient(circle, var(--tone) 0.22rem, transparent 0.24rem) 0 0 / 1.6rem 1.6rem;
+  animation: bob 6s ease-in-out infinite alternate; }
+.notice.has-qr::before { right: auto; left: 55%; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes bob { to { transform: translate(1.5rem, -1rem); } }
+
+/* Urgent badge: a little shake every few seconds */
+.notice .badge, .media .badge { animation: rise-in 0.6s 0.2s both, wiggle 4s 1.2s ease-in-out infinite; }
+@keyframes wiggle { 0%, 88%, 100% { transform: none; } 91% { transform: rotate(-5deg) scale(1.08); }
+  94% { transform: rotate(5deg) scale(1.08); } 97% { transform: rotate(-3deg); } }
+
+/* Countdown: a beating number and bubbles rising behind it */
+.countdown { overflow: hidden; }
+.countdown > * { position: relative; z-index: 1; }
+.slide.in .cd-num { animation: pop-in 0.8s 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) both, beat 2.4s 1.2s ease-in-out infinite; }
+.slide.in .cd-unit, .slide.in .cd-title, .slide.in .cd-date { animation: rise-in 0.7s both; }
+.slide.in .cd-unit { animation-delay: 0.5s; }
+.slide.in .cd-title { animation-delay: 0.65s; }
+.slide.in .cd-date { animation-delay: 0.8s; }
+.countdown::before, .countdown::after { content: ""; position: absolute; border-radius: 50%; bottom: -12rem;
+  background: rgba(255, 255, 255, 0.12); animation: bubble 9s ease-in infinite; }
+.countdown::before { width: 9rem; height: 9rem; left: 12%; }
+.countdown::after { width: 14rem; height: 14rem; right: 10%; animation-duration: 12s; animation-delay: 3s; }
+@keyframes beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.07); } 24% { transform: scale(1); } 36% { transform: scale(1.04); } }
+@keyframes bubble { from { transform: translateY(0) scale(0.6); opacity: 0; } 15% { opacity: 1; } to { transform: translateY(-85rem) scale(1.1); opacity: 0; } }
+
+/* Progress: the active dot fills up over the slide's time (display.js sets --dur) */
+#dots span { position: relative; overflow: hidden; }
+#dots span.on { background: color-mix(in srgb, var(--accent) 30%, #fff); width: 3.2rem; }
+#dots span.on::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--accent), #db2777);
+  transform-origin: 0 50%; animation: fill var(--dur, 10s) linear both; }
+html[dir=rtl] #dots span.on::after { transform-origin: 100% 50%; }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Sidebar: a spotlight runs down the dates, and the headings have a pulsing dot */
+aside h2 { display: flex; align-items: center; gap: 0.6rem; }
+aside h2::before { content: ""; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--sec);
+  animation: ping 2s ease-out infinite; }
+@keyframes ping { 50% { transform: scale(1.7); opacity: 0.45; } }
+aside li .when { animation: spotlight 10s ease-in-out infinite; }
+aside li:nth-child(2) .when { animation-delay: 1.4s; }
+aside li:nth-child(3) .when { animation-delay: 2.8s; }
+aside li:nth-child(4) .when { animation-delay: 4.2s; }
+aside li:nth-child(5) .when { animation-delay: 5.6s; }
+aside li:nth-child(6) .when { animation-delay: 7s; }
+@keyframes spotlight { 0%, 14%, 100% { transform: none; } 6% { transform: scale(1.15) rotate(-4deg); } }
+#prayers .p.next { animation: glow 2.5s ease-in-out infinite alternate; }
+@keyframes glow { to { transform: scale(1.06); } }
+
+/* Ticker: spinning stars between the lines, and a live dot on the label */
+#ticker-track .sep { display: inline-block; animation: spin 3s linear infinite; }
+.ticker-label::before { content: ""; width: 0.65rem; height: 0.65rem; border-radius: 50%; background: #dc2626;
+  margin-inline-end: 0.7rem; animation: blink 1.2s steps(2, jump-none) infinite; }
+@keyframes blink { 50% { opacity: 0.2; } }
+
+/* Screens or browsers set to reduce motion keep the colours but drop the movement */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
 
 /* Night sleep (the Pi also switches the HDMI signal off; this covers other screens) */
 #sleep { position: fixed; inset: 0; background: #000; z-index: 20; cursor: none; }

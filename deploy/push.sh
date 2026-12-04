@@ -8,7 +8,8 @@ set -euo pipefail
 TARGET="${1:?usage: push.sh user@pi-address}"
 NB="${NB_DIR:-/data/notice-board}"   # NB_DIR: only for testing
 cd "$(dirname "$0")/.."
-ssh "$TARGET" "sudo mkdir -p $NB && sudo chown \"\$(id -un)\": $NB && rm -rf $NB/app.new && mkdir -p $NB/app.new"
+# sudo only on the first push: later ones work with just the restart rule setup-pi.sh adds
+ssh "$TARGET" "{ [ -w $NB ] || { sudo mkdir -p $NB && sudo chown \"\$(id -un)\": $NB; }; } && rm -rf $NB/app.new && mkdir -p $NB/app.new"
 tar -cf - --exclude=./data --exclude='./.*' --exclude=__pycache__ . | ssh "$TARGET" "tar -xf - -C $NB/app.new"
 ssh "$TARGET" "NB=$NB bash -s" <<'EOF'
 set -u

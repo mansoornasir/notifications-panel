@@ -23,12 +23,17 @@ const startedAt = Date.now();
 // screen's Pi may have no network time after a power cut. Differences under a minute are ignored.
 let clockOffset = 0;
 const nowMs = () => Date.now() + clockOffset;
+let serverStarted = "";
 async function syncClock(signal) {
   try {
     const t0 = Date.now();
     const r = await fetch("/api/health", { cache: "no-store", signal });
-    const off = (await r.json()).now * 1000 - (t0 + Date.now()) / 2;
+    const j = await r.json();
+    const off = j.now * 1000 - (t0 + Date.now()) / 2;
     clockOffset = Math.abs(off) > 60000 ? off : 0;
+    // The server restarted (push.sh does, after an update): reload so the screen runs the new page too.
+    if (!PREVIEW && j.started && serverStarted && j.started !== serverStarted) location.reload();
+    serverStarted = j.started || serverStarted;
   } catch (e) { /* offline: keep the last offset */ }
 }
 
@@ -217,7 +222,8 @@ function renderSlide(s) {
   if (item.kind === "countdown") {
     box = renderCountdown(item);
   } else if (item.kind === "notice") {
-    box = el("div", "slide notice" + (item.priority === "urgent" ? " urgent" : "") + (item.link && !item.media[0] ? " has-qr" : ""));
+    box = el("div", "slide notice tone" + (Math.abs(item.id || 0) % 5) + (item.priority === "urgent" ? " urgent" : "") +
+      (item.link && !item.media[0] ? " has-qr" : ""));
     const text = el("div", "text");
     if (item.priority === "urgent") text.append(el("span", "badge", t("urgent")));
     if (item.title) text.append(el("h2", null, item.title));
@@ -275,6 +281,7 @@ function nextSlide() {
   const s = slides[slideIdx];
   renderDots(slides.length, slideIdx);
   const seconds = s.item.duration_s || parseInt(data.settings.slide_seconds, 10) || 10;
+  $("dots").style.setProperty("--dur", isVideo(s.file || "") ? "0s" : seconds + "s"); // progress fill (display.css)
 
   if (s.key === currentKey && slides.length === 1 && !isVideo(s.file || "") && s.item.kind !== "countdown") {
     slideTimer = setTimeout(nextSlide, seconds * 1000); // single static slide: no need to re-render
@@ -302,8 +309,11 @@ function nextSlide() {
   }
 }
 
+let fxCount = 0;
 function swapIn(stage, node) {
   const old = [...stage.children];
+  node.classList.add("fx" + (fxCount++ % 5)); // a different entrance each time (display.css)
+  old.forEach((o) => o.classList.add("out"));
   stage.append(node);
   requestAnimationFrame(() => requestAnimationFrame(() => node.classList.add("in")));
   setTimeout(() => old.forEach((o) => {
@@ -419,7 +429,7 @@ function renderTicker() {
   const track = $("ticker-track");
   track.replaceChildren();
   items.forEach((i, n) => {
-    if (n) track.append(el("span", "sep", "•"));
+    if (n) track.append(el("span", "sep", "✦"));
     track.append(el("span", null, i.title));
   });
   track.style.animation = "none";
