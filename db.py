@@ -104,6 +104,10 @@ ADDED_COLUMNS = {
         "pushed_n": "INTEGER NOT NULL DEFAULT 0",       # phones it reached that time
         "pinned": "INTEGER NOT NULL DEFAULT 0",         # 1: emergency event, shown alone in the main area (no rotation)
         "slots": "TEXT NOT NULL DEFAULT '[]'",          # counselling hours: JSON [{"d": 1, "from": "10:00", "to": "11:00"}], d = 0 Sunday .. 6 Saturday
+        # notice card / poster key facts: JSON {"type", "who", "points": [up to 3], "action", "contact", "source"};
+        # their deadline is event_date (a notice or poster has no other use for it)
+        "facts": "TEXT NOT NULL DEFAULT '{}'",
+        "fp": "TEXT NOT NULL DEFAULT ''",               # fingerprint of the first upload, to warn about the same poster twice
     },
     "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
     "exam_papers": {"flag": "TEXT NOT NULL DEFAULT ''"},  # why the reader was unsure ('' = checked), kept with drafts
@@ -113,8 +117,8 @@ ADDED_COLUMNS = {
 
 FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",
           "category", "starts_at", "ends_at", "priority", "duration_s", "link", "screens",
-          "attention", "programmes", "pinned", "slots"]
-JSON_FIELDS = ("media", "screens", "programmes", "slots")
+          "attention", "programmes", "pinned", "slots", "facts", "fp"]
+JSON_FIELDS = ("media", "screens", "programmes", "slots", "facts")
 ACTIVITY_KEEP = 2000
 
 DEFAULT_SETTINGS = {
@@ -134,6 +138,7 @@ DEFAULT_SETTINGS = {
     "prayers": "0",  # prayer times panel on the screens: 1 = shown, off by default
     "daily_hadith": "1", "daily_quran": "1", "daily_code": "1",  # slides of the day (daily.py): 1 = shown
     "daily_hadith_s": "", "daily_quran_s": "", "daily_code_s": "",  # their seconds on screen ("" = 20, 20, 12)
+    "exam_papers": "10",  # at most this many papers on one Today's papers slide (4 to 15)
     "prayer_lat": "34.0151",   # Peshawar; the prayer times panel is hidden when the location is cleared
     "prayer_lon": "71.5249",
     "prayer_asr": "hanafi",  # hanafi | standard

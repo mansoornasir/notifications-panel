@@ -173,10 +173,20 @@ def send_one(sub, body, key, urgent):
         return "error"
 
 
+def item_text(item):
+    """A notice's text for phones and card taps: its key facts (notice card or poster) and then its body."""
+    f = item.get("facts") or {}
+    deadline = item["event_date"][:10] if item.get("event_date") and item.get("kind") in ("notice", "media") else ""
+    lines = [f.get("who") and "For: " + f["who"], *("• " + p for p in f.get("points") or []),
+             f.get("action") and "What to do: " + f["action"], deadline and "Last date: " + deadline,
+             f.get("contact") and "Contact: " + f["contact"], (item.get("body") or "").replace("**", "")]
+    return "\n".join(filter(None, lines))
+
+
 def payload(item, settings):
     """The notification: title and text, cut to fit the push services' size limit (Urdu is 2-3 bytes a letter)."""
     title = (item.get("title") or settings.get("name") or "Notice").strip()
-    text = (item.get("body") or "").replace("**", "")
+    text = item_text(item)
     if item["kind"] in ("event", "calendar", "countdown") and item.get("event_date"):
         text = " · ".join(filter(None, [item["event_date"].replace("T", " "), item.get("location"), text]))
     msg = {"title": title[:200], "body": text, "tag": f"item-{item['id']}", "url": "/push/"}

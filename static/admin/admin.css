@@ -194,9 +194,17 @@ code { background: #eef1f5; border-radius: 4px; padding: 1px 5px; font-size: 13p
 }
 input.masked { -webkit-text-security: disc; }  /* Student cards: hides the CMS password without a password field */
 
-/* Student cards: own group in the side menu, icon headings, count tiles, roll-number search */
-.nav-group { margin: 14px 10px 4px; padding-top: 12px; border-top: 1px solid #2a313c; font-size: 11px; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.08em; color: #8b95a1; }
+/* Side menu groups (index.html): fold away, open state kept per browser */
+.nav-group { margin: 2px 0; }
+.nav-group summary { list-style: none; cursor: pointer; padding: 8px 10px; border-radius: 8px; color: #8b95a1; font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nav-group summary::-webkit-details-marker { display: none; }
+.nav-group summary::after { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); margin: -3px 4px 0 0; transition: transform 0.15s; }
+.nav-group[open] summary::after { transform: rotate(-135deg); margin-top: 3px; }
+.nav-group summary:hover { background: #222833; color: #c9d1d9; }
+.nav-group summary:focus-visible { outline: 2px solid var(--accent); }
+.nav-group > a { margin-left: 8px; display: flex; }
+.nav-group > a + a { margin-top: 2px; }
 .with-ic { display: flex; align-items: center; gap: 12px; }
 h3.with-ic .kind-ic { width: 32px; height: 32px; }
 h3.with-ic .kind-ic svg.i { width: 17px; height: 17px; }
@@ -209,7 +217,8 @@ h3.with-ic .kind-ic svg.i { width: 17px; height: 17px; }
 .search { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-weight: 400; }
 .search input { flex: 1; margin: 0; }
 .empty p { margin: 0 0 12px; }
-@media (max-width: 980px) { .nav-group { margin: 0 4px; padding: 0 0 0 10px; border-top: 0; border-left: 1px solid #2a313c; } }
+@media (max-width: 980px) { .nav-group { display: flex; flex: none; align-items: center; gap: 4px; margin: 0 0 0 4px; padding-left: 6px; border-left: 1px solid #2a313c; }
+  .nav-group summary { white-space: nowrap; } .nav-group > a { margin: 0; } }
 
 /* Counselling hours editor: one row per day */
 .slots { width: 100%; }
@@ -227,3 +236,7 @@ fieldset.screens:has(.slots) { padding-bottom: 10px; }
 .daily-actions input { width: 80px; }
 .daily-list summary { cursor: pointer; }
 .daily-list .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+
+/* Notice card editor: the three key point boxes */
+.points { display: flex; flex-direction: column; gap: 6px; }
+.points label { margin-bottom: 0; }

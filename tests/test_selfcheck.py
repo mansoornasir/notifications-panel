@@ -296,6 +296,8 @@ class SelfCheck(unittest.TestCase):
         self.req("PUT", "/api/settings", {"sleep_from": "", "sleep_until": ""})
         # Weekly off days and calendar holidays
         today_name = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[time.localtime().tm_wday]
+        self.assertEqual(self.req("PUT", "/api/settings", {"exam_papers": "3"})[0], 400)  # papers on one exam slide: 4 to 20
+        self.assertEqual(self.req("PUT", "/api/settings", {"exam_papers": "12"})[0], 200)
         self.assertEqual(self.req("PUT", "/api/settings", {"off_days": "mon,funday"})[0], 400)
         self.req("PUT", "/api/settings", {"off_days": today_name, "holiday_off": "1"})
         self.assertFalse(screen())
@@ -661,7 +663,9 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(z.read("conf/setup-args"), (conf / "setup-args").read_bytes())
         # Every Python file and script of the app (push.sh once missed importer.py and qr.py).
         app = Path(config.APP_DIR)
-        for p in [*app.glob("*.py"), *app.glob("deploy/*"), *app.glob("static/*/*")]:
+        for p in [*app.glob("*.py"), *app.glob("deploy/**/*"), *app.glob("static/*/*")]:
+            if p.is_dir():
+                continue
             self.assertIn("app/" + p.relative_to(app).as_posix(), names)
         self.assertIn("conf/server.conf", names)
         self.assertFalse([n for n in names if n.startswith(("app/data/", "app/.")) or "__pycache__" in n
@@ -1702,6 +1706,37 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(shown()["exams"], [])
         self.assertFalse([i for i in shown()["items"] if i["id"] == -sid])
 
+
+    def test_31_notice_cards(self):
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        card = {"kind": "notice", "title": "ISPR Winter Internship", "event_date": "2099-12-14",
+                "facts": {"type": "internship", "who": "All departments", "points": ["Not for past interns", "", "Own transport"],
+                          "action": "Tell your department"}}
+        for bad in ({"type": "party"}, {"points": ["a", "b", "c", "d"]}, {"colour": "red"}, ["x"]):
+            self.assertEqual(self.req("POST", "/api/items", {**card, "facts": bad})[0], 400, bad)
+        self.assertEqual(self.req("POST", "/api/items", {**card, "kind": "event"})[0], 400)  # key facts: notices and posters only
+        code, body = self.req("POST", "/api/items", card)[:2]
+        self.assertEqual(code, 200)
+        cid = json.loads(body)["id"]
+        shown = {i["id"]: i for i in json.loads(self.req("GET", "/api/display")[1])["items"]}[cid]
+        self.assertEqual(shown["facts"]["points"], ["Not for past interns", "Own transport"])  # empty points dropped
+        self.assertEqual(shown["ends_at"], "2099-12-14T23:59")  # the last date ends it
+        self.assertIn("\u2022 Own transport", push.item_text(shown))  # phones and card taps get the facts too
+        # The same picture again (here 8 of 256 bits differ): warned, but not about the item's own picture
+        fp = "d:" + "f0" * 32 + "ff" * 32
+        up = lambda q: json.loads(self.req("POST", "/api/upload?name=p.png&" + q, raw=PNG)[1])
+        files = up("fp=" + fp)["files"]
+        code, body = self.req("POST", "/api/items", {"kind": "media", "media": files, "fp": fp})[:2]
+        self.assertEqual(code, 200)
+        pid = json.loads(body)["id"]
+        near = "d:0f" + "f0" * 31 + "ff" * 32
+        self.assertEqual([d["id"] for d in up("fp=" + near)["duplicates"]], [pid])
+        self.assertEqual(up(f"fp={near}&item={pid}")["duplicates"], [])  # re-uploading its own poster
+        self.assertEqual(up("fp=d:" + "0f" * 32 + "ff" * 32)["duplicates"], [])  # a different picture
+        self.assertEqual(self.req("POST", "/api/items", {"kind": "media", "media": files, "fp": "d:1234"})[0], 400)
+        for i in (cid, pid):
+            self.req("DELETE", f"/api/items/{i}")
 
 if __name__ == "__main__":
     unittest.main()

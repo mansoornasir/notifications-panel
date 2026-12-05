@@ -102,8 +102,8 @@ const ICONS = {
   phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
 };
-const KIND_ICON = { notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat" };
-const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat", daily: "book", emergency: "alert",
+const KIND_ICON = { card: "notice", notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat" };
+const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat", daily: "book", datesheets: "calendar", emergency: "alert",
   settings: "settings", users: "users", activity: "activity",
   "cards-enrol": "userPlus", "cards-students": "card", "cards-return": "undo", "cards-settings": "cog" };
 function icon(name) {
@@ -114,6 +114,16 @@ function icon(name) {
   svg.innerHTML = ICONS[name]; // constant markup above, never user text
   return svg;
 }
+// Side menu groups stay as each browser left them (open or folded).
+function navGroups() {
+  let open = {};
+  try { open = JSON.parse(localStorage.getItem("navOpen") || "{}"); } catch {}
+  document.querySelectorAll("nav details.nav-group").forEach((g) => {
+    g.open = !!open[g.dataset.group];
+    g.addEventListener("toggle", () => { open[g.dataset.group] = g.open; localStorage.setItem("navOpen", JSON.stringify(open)); });
+  });
+}
+navGroups(); // once: the menu itself never changes
 function navIcons() {
   document.querySelectorAll("nav a[data-view]").forEach((a) => a.querySelector("svg") || a.prepend(icon(NAV_ICON[a.dataset.view])));
   for (const [sel, name] of [['a[href="/display"]', "monitor"], ['a[href="/admin/guide.html"]', "book"], ["#logout", "logout"]]) {
@@ -135,7 +145,7 @@ const VIEWS = {
   notices: {
     title: "Notices & media",
     kinds: ["notice", "media", "gallery", "countdown"],
-    add: [["notice", "Text notice"], ["media", "Poster / PDF / Video"], ["gallery", "Photo gallery"], ["countdown", "Countdown"]],
+    add: [["card", "Notice card"], ["notice", "Text notice"], ["media", "Poster / PDF / Video"], ["gallery", "Photo gallery"], ["countdown", "Countdown"]],
     sort: (a, b) => a.sort - b.sort || a.id - b.id,
     movable: true,
     empty: "Nothing in the rotation yet. Add a text notice, a countdown, or upload a poster, PDF or video.",
@@ -144,7 +154,8 @@ const VIEWS = {
       if (i.kind === "media") parts.push(i.media.length > 1 ? `${i.media.length} pages` : isVideo(i.media[0] || "") ? "Video" : "Image");
       else if (i.kind === "gallery") parts.push(`Gallery, ${i.media.length} photo${i.media.length === 1 ? "" : "s"}`);
       else if (i.kind === "countdown") parts.push("Countdown to " + showDate(i.event_date));
-      else parts.push("Text notice");
+      else parts.push(isCard(i) ? "Notice card: " + CARD_TYPES[i.facts.type || "general"] : "Text notice");
+      if ((i.kind === "notice" || i.kind === "media") && i.event_date) parts.push("Last date " + showDate(i.event_date));
       if (i.link) parts.push("QR code");
       if (i.duration_s) parts.push(i.duration_s + "s");
       return parts;
@@ -246,6 +257,7 @@ async function setClock() {
 async function render() {
   const view = currentView();
   document.querySelectorAll("nav a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === view));
+  document.querySelectorAll("nav details.nav-group").forEach((g) => { if (g.querySelector("a.on")) g.open = true; }); // the open page's group
   const main = $("view");
   main.closest("main").classList.toggle("wide", view === "datesheets" && !!sheetDraft); // the PDF beside the grid needs the room
   if (view === "emergency") return main.replaceChildren(renderEmergency());
@@ -309,7 +321,7 @@ function tickerStyle() {
 }
 
 // One "+ New" button that asks what kind of item, instead of a row of buttons.
-const NEW_HINT = { notice: "Title and text, in English or Urdu", media: "Upload an image, a PDF or a short video",
+const NEW_HINT = { card: "A letter or notification as key facts: who, what to do, last date", notice: "Title and text, in English or Urdu", media: "Upload an image, a PDF or a short video",
   gallery: "Many photos of an event, shown one after another",
   countdown: "\"12 days to go\" until a date" };
 function newMenu(kinds) {
@@ -345,7 +357,10 @@ async function sendToPhones(i) {
 function shareText(i) {
   if (i.kind === "counsel") return ""; // not news: no WhatsApp or phone button
   const when = i.kind === "event" || i.kind === "calendar" || i.kind === "countdown" ? showDate(i.event_date) : "";
-  return [i.title, [when, i.location].filter(Boolean).join(", "), (i.body || "").replace(/\*\*/g, "*")].filter(Boolean).join("\n\n");
+  const f = i.facts || {}, last = (i.kind === "notice" || i.kind === "media") && i.event_date ? "Last date: " + showDate(i.event_date) : "";
+  const facts = [f.who && "For: " + f.who, ...(f.points || []).map((p) => "• " + p), f.action && "What to do: " + f.action, last,
+    f.contact && "Contact: " + f.contact].filter(Boolean).join("\n"); // as push.py item_text, for phones
+  return [i.title, [when, i.location].filter(Boolean).join(", "), facts, (i.body || "").replace(/\*\*/g, "*"), i.link].filter(Boolean).join("\n\n");
 }
 function shareWhatsApp(i) {
   window.open("https://wa.me/?text=" + encodeURIComponent(shareText(i)), "_blank", "noopener");
@@ -457,7 +472,7 @@ function renderSettings() {
     holiday: h("input", { type: "checkbox", checked: settings.holiday_off === "1" }),
     language: h("select", null, [["en", "English"], ["ur", "اردو (Urdu)"], ["both", "English and Urdu headings"]].map(([v, l]) =>
       h("option", { value: v, selected: settings.language === v }, l))),
-    motion: h("select", null, [["calm", "Calm (slides fade, nothing else moves)"], ["lively", "Lively (more movement, the Pi runs hotter)"], ["off", "Off (only the ticker moves)"]].map(([v, l]) =>
+    motion: h("select", null, [["calm", "Calm (slides fade, nothing else moves)"], ["lively", "Lively (more movement, the Pi runs hotter)"], ["off", "Off (only the ticker and the progress dot move)"]].map(([v, l]) =>
       h("option", { value: v, selected: (settings.motion || "calm") === v }, l))),
   };
   const logoInput = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp" });
@@ -976,19 +991,66 @@ async function renderActivity() {
 }
 
 // ---------- editor ----------
-const KIND_TITLE = { notice: "Text notice", media: "Poster / PDF / Video", gallery: "Photo gallery", countdown: "Countdown", event: "Event", calendar: "Calendar entry", ticker: "Ticker message", lostfound: "Lost or found item", counsel: "Teacher's counselling hours" };
+const KIND_TITLE = { card: "Notice card", notice: "Text notice", media: "Poster / PDF / Video", gallery: "Photo gallery", countdown: "Countdown", event: "Event", calendar: "Calendar entry", ticker: "Ticker message", lostfound: "Lost or found item", counsel: "Teacher's counselling hours" };
 let editing = null; // { kind, item, media, F }
 
-function openEditor(kind, item) {
-  const it = item || { kind, title: "", body: "", media: [], priority: "normal", screens: [] };
-  editing = { kind, item, media: [...(it.media || [])] };
-  $("editor-title").textContent = (item ? "Edit " : "New ") + KIND_TITLE[kind].toLowerCase();
+// Notice card types (server.py CARD_TYPES); the screen shows them in its own language.
+const CARD_TYPES = { general: "Notice", scholarship: "Scholarship", internship: "Internship", jobs: "Jobs / hiring", training: "Training",
+  admission: "Admissions", exam: "Exams", event: "Event" };
+const isCard = (i) => i.kind === "notice" && !!(i.facts && (i.facts.type || i.facts.who || (i.facts.points || []).length));
+
+// draft: values for a new item (a card turned into an event)
+function openEditor(kind, item, draft) {
+  const card = kind === "card" || (!!item && isCard(item));
+  if (kind === "card") kind = "notice";
+  const it = item || { kind, title: "", body: "", media: [], priority: "normal", screens: [], ...draft };
+  editing = { kind, card, item, media: [...(it.media || [])], fp: it.fp || "" };
+  $("editor-title").textContent = (item ? "Edit " : "New ") + KIND_TITLE[card ? "card" : kind].toLowerCase();
   $("editor-err").textContent = "";
   const F = {};
   const fields = [];
   const text = (name, label, value, extra) => (F[name] = h("input", { type: "text", value: value || "", dir: "auto", ...extra }), h("label", null, label, F[name]));
+  const facts = it.facts || {};
+  const factText = (name, label, extra) => text("f_" + name, label, facts[name], { maxlength: 200, ...extra });
+  // Last date of a card or poster: it leaves the screens after that day (Show until follows it, unless changed by hand)
+  const lastDate = () => {
+    F.date = h("input", { type: "date", value: (it.event_date || "").slice(0, 10) });
+    let was = F.date.value;
+    F.date.addEventListener("change", () => {
+      if (!F.ends.value || F.ends.value === was + "T23:59") F.ends.value = F.date.value ? F.date.value + "T23:59" : "";
+      was = F.date.value;
+    });
+    return h("label", null, "Last date ", h("span", { class: "hint" }, "(optional: counts down \"8 days left\"; it leaves the screens after this day)"), F.date);
+  };
+  const keyPoints = () => {
+    F.points = [0, 1, 2].map((n) => h("input", { type: "text", dir: "auto", maxlength: 200, value: (facts.points || [])[n] || "", "aria-label": `Key point ${n + 1}`,
+      placeholder: ["e.g. Semesters 3 to 6, CGPA 2.5 or more", "e.g. Stipend and air ticket paid", "(optional)"][n] }));
+    return h("div", { class: "points" }, h("label", null, "Key points ", h("span", { class: "hint" }, "(up to 3, one short line each)")), ...F.points);
+  };
 
-  if (kind === "notice") {
+  if (card) {
+    F.type = h("select", null, Object.entries(CARD_TYPES).map(([v, l]) => h("option", { value: v, selected: (facts.type || "general") === v }, l)));
+    const toEvent = () => {
+      const d = collect();
+      $("editor").close();
+      openEditor("event", null, { title: d.title, event_date: d.event_date || "", location: d.facts.contact || "" });
+    };
+    const eventNote = h("p", { class: "note" }, "An event with a date, time and place shows best under Upcoming events, and leaves by itself after the day. ",
+      h("button", { type: "button", class: "link", onclick: toEvent }, "Add it as an event instead"));
+    const syncType = () => (eventNote.hidden = F.type.value !== "event");
+    F.type.addEventListener("change", syncType);
+    syncType();
+    fields.push(h("p", { class: "muted" }, "Write what students need to know in a few words: the letter itself is not shown. Keep its reference under Issued by."),
+      h("label", null, "Type", F.type), eventNote,
+      text("title", "Headline", it.title, { maxlength: 120, required: true, placeholder: "e.g. ISPR Winter Internship 2027" }),
+      factText("who", "Who it is for", { placeholder: "e.g. Students of all departments" }),
+      keyPoints(),
+      factText("action", "What to do", { maxlength: 300, placeholder: "e.g. Give your name to your department office" }),
+      h("div", { class: "row" }, lastDate(), factText("contact", "Contact", { placeholder: "e.g. Students Affairs office, Room 4" })),
+      text("link", "Link (optional): shown as a big QR code", it.link, { maxlength: 100, dir: "ltr", type: "url", placeholder: "https://… (short links scan best)" }),
+      factText("source", "Issued by", { placeholder: "e.g. Directorate of Students Affairs · No 356/DSA/ICP · 2 Dec 2026" }));
+  }
+  if (kind === "notice" && !card) {
     fields.push(text("title", "Title", it.title, { maxlength: 200 }));
     F.body = h("textarea", { dir: "auto", maxlength: 3000 }, it.body || "");
     fields.push(h("label", null, "Text ", h("span", { class: "hint" }, "(Urdu and English both work. Put ** before and after words to make them bold, like **Monday**. Start a line with - to make a bullet point.)"), F.body));
@@ -998,13 +1060,21 @@ function openEditor(kind, item) {
     fields.push(uploader("File: image, PDF (each page becomes a slide, max 10) or MP4 video (H.264, up to 1080p)",
       "image/png,image/jpeg,image/webp,image/gif,application/pdf,video/mp4,video/webm", false));
     fields.push(text("title", "Caption (optional)", it.title, { maxlength: 200 }));
+    fields.push(lastDate());
+    F.type = h("select", null, [["", "(none)"], ...Object.entries(CARD_TYPES).filter(([v]) => v !== "general")].map(([v, l]) =>
+      h("option", { value: v, selected: (facts.type || "") === v }, l)));
+    fields.push(h("details", { class: "more", open: !!(facts.type || (facts.points || []).length) },
+      h("summary", null, "Key facts beside the poster ", h("span", { class: "hint" }, "(optional: for a poster full of small text)")),
+      h("p", { class: "muted" }, "With a last date, a type or key points, the poster shows on the left and these on the right, large enough to read from the corridor, " +
+        "with the last date and the link's QR code."),
+      h("label", null, "Type", F.type), keyPoints()));
   }
   if (kind === "gallery") {
     fields.push(text("title", "Event name ", it.title, { maxlength: 200, placeholder: "e.g. Annual Sports Gala 2026" }));
     fields.push(galleryUploader());
   }
   const more = []; // rarely needed: under "More options", open when one of them is in use
-  if (kind === "notice" || kind === "media") {
+  if ((kind === "notice" && !card) || kind === "media") {
     more.push(text("link", "Link (optional): shown as a QR code students can scan", it.link,
       { maxlength: 100, dir: "ltr", type: "url", placeholder: "https://… (short links scan best, max 100 characters)" }));
   }
@@ -1064,6 +1134,9 @@ function openEditor(kind, item) {
     fields.push(uploader("Photo (optional)", "image/png,image/jpeg,image/webp,image/gif", true));
     F.duration = h("input", { type: "number", min: 3, max: 600, value: it.duration_s || "", placeholder: 8 });
     fields.push(h("label", null, "Seconds on screen ", h("span", { class: "hint" }, "(empty: 8; give an important one longer)"), F.duration));
+    F.urgent = h("input", { type: "checkbox", checked: it.priority === "urgent" });
+    fields.push(h("label", { class: "check" }, F.urgent, "Urgent: also give it a full red slide in the rotation ",
+      h("span", { class: "hint" }, "(e.g. a lost student card or medicine)")));
   }
   if (kind === "counsel") {
     fields.push(text("title", "Teacher", it.title, { maxlength: 120, required: true, placeholder: "e.g. Dr. Ayesha Khan" }));
@@ -1141,9 +1214,10 @@ function uploader(label, accept, optional) {
   const input = h("input", { type: "file", accept });
   const prog = h("progress", { max: 1, hidden: true });
   const previews = h("div", { class: "previews" });
+  const twice = h("p", { class: "note", hidden: true });
   const draw = () => {
     previews.replaceChildren(...editing.media.map((m) => thumb(m)));
-    if (optional && editing.media.length) previews.append(h("button", { type: "button", class: "link", onclick: () => { editing.media = []; draw(); schedulePreview(); } }, "Remove image"));
+    if (optional && editing.media.length) previews.append(h("button", { type: "button", class: "link", onclick: () => { editing.media = []; twice.hidden = true; draw(); schedulePreview(); } }, "Remove image"));
   };
   input.addEventListener("change", async (ev) => {
     ev.stopPropagation(); // not a form edit: the preview updates once the upload is done
@@ -1154,7 +1228,15 @@ function uploader(label, accept, optional) {
     prog.hidden = false;
     prog.value = 0;
     try {
-      const names = await upload(file, (p) => (prog.value = p));
+      const r = await uploadChecked(file, (p) => (prog.value = p), { id: editing.item ? editing.item.id : "" });
+      const names = r.files;
+      editing.fp = r.fp;
+      const state = (d) => d.ends_at && d.ends_at < new Date().toISOString().slice(0, 16) ? "ended"
+        : { published: "on the screens", pending: "waiting for approval", paused: "paused" }[d.status] || d.status;
+      twice.replaceChildren(`This looks like the same ${kindOf(file) === "pdf" ? "file" : "picture"} as `,
+        ...r.duplicates.flatMap((d, n) => [n ? ", " : "", h("b", { dir: "auto" }, d.title), ` (${state(d)})`]),
+        ". Check it is not going up twice; if it is new, carry on.");
+      twice.hidden = !r.duplicates.length;
       editing.media = optional ? names.slice(0, 1) : names;
       draw();
       schedulePreview();
@@ -1166,7 +1248,7 @@ function uploader(label, accept, optional) {
     $("editor-save").disabled = false;
   });
   setTimeout(draw);
-  return h("div", { class: "upload" }, h("label", null, label, input), prog, previews);
+  return h("div", { class: "upload" }, h("label", null, label, input), prog, previews, twice);
 }
 
 const GALLERY_MAX = 60, GALLERY_SECONDS = 6; // same as server.py and display.js
@@ -1228,7 +1310,7 @@ function collect() {
     link: F.link ? F.link.value.trim() : "",
     media: editing.media,
     priority: F.urgent && F.urgent.checked ? "urgent" : "normal",
-    attention: !!(F.urgent && F.urgent.checked && F.attention.checked),
+    attention: !!(F.urgent && F.urgent.checked && F.attention && F.attention.checked),
     pinned: !!(F.pinned && F.pinned.checked),
     duration_s: F.duration ? F.duration.value || null : null,
     category: F.category ? F.category.value : "",
@@ -1239,15 +1321,28 @@ function collect() {
     screens: F.screens && !F.allScreens.checked ? F.screens.filter((c) => c.checked).map((c) => c.value) : [],
     slots: F.slots ? [...F.slots.querySelectorAll(".slot")].map((r) => r.read()) : [],
     programmes: F.programmes ? F.programmes.value.split(/[\s,]+/).filter(Boolean) : editing.item ? editing.item.programmes || [] : [],
+    facts: editing.card || kind === "media" ? factsOf(F) : {},
+    fp: editing.media.length ? editing.fp : "",
   };
+}
+
+// The key facts typed into a notice card or a poster's side panel; empty ones left out.
+function factsOf(F) {
+  const v = (x) => (x ? x.value.trim() : "");
+  const f = { type: v(F.type), who: v(F.f_who), action: v(F.f_action), contact: v(F.f_contact), source: v(F.f_source),
+    points: (F.points || []).map(v).filter(Boolean) };
+  return Object.fromEntries(Object.entries(f).filter(([, x]) => x.length));
 }
 
 async function saveEditor(ev) {
   ev.preventDefault();
   const { item } = editing;
+  const d = collect();
+  if ((d.kind === "notice" || d.kind === "media") && d.event_date && d.event_date < new Date().toLocaleDateString("en-CA") &&
+      !confirm(`The last date, ${showDate(d.event_date)}, has already passed. Students can't act on it any more, and it won't show on the screens.\n\nSave it anyway?`)) return;
   $("editor-save").disabled = true;
   try {
-    const r = await api(item ? "PUT" : "POST", item ? "items/" + item.id : "items", collect());
+    const r = await api(item ? "PUT" : "POST", item ? "items/" + item.id : "items", d);
     $("editor").close();
     toast(r.status === "pending" ? "Saved. It shows once an admin approves it." : "Saved. The display updates within a few seconds.");
     await load();
@@ -1447,8 +1542,20 @@ async function renderDateSheets() {
       h("div", { class: "row" }, file, h("button", { class: "primary", onclick: () => file.click() }, icon("upload"), "New from PDF"))),
     h("p", { class: "muted" }, "Upload the date sheet PDF you receive before the mid or final term. The board reads its tables; check them against the PDF and publish. " +
       "On each exam day the screens show that day's papers with their rooms, grouped by time slot, until each paper ends. The exam period also shows in the Academic calendar."),
+    isAdmin() ? h("div", { class: "row" }, examPapersSetting()) : null,
     rows.length ? h("div", { class: "list" }, rows) : h("div", { class: "empty" }, "No date sheets yet."),
   ];
+}
+
+// Admins: how many papers fit on one Today's papers slide; a busier day goes on to more slides.
+function examPapersSetting() {
+  const sel = h("select", { "aria-label": "Papers on one slide" },
+    [6, 8, 10, 12, 15].map((n) => h("option", { value: n, selected: String(settings.exam_papers || 10) === String(n) }, String(n))));
+  sel.onchange = async () => {
+    try { await api("PUT", "settings", { exam_papers: sel.value }); settings.exam_papers = sel.value; toast("Saved. The screens change within a few seconds."); }
+    catch (e) { toast(e.message); sel.value = settings.exam_papers || 10; }
+  };
+  return h("label", { class: "inline" }, "Papers on one slide", sel, h("span", { class: "hint" }, " (more papers: smaller text)"));
 }
 
 function renderSheetReview() {

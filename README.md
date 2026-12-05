@@ -26,13 +26,15 @@ On first visit to `/admin` you create the first admin account (user name and pas
 | Section | What it does |
 |---|---|
 | Notices & media | Rotating main area. You can add a text notice (with an optional image), a poster, a PDF, a video or a countdown ("12 days to go"). Use ↑/↓ to set the order. "Urgent" items go first and are marked red. |
+| Notice card | For letters and notifications (scans, screenshots, phone photos) that would be unreadable on the TV: type (scholarship, internship, jobs, training, admissions, exams, event, notice), headline, who it is for, up to 3 key points, what to do, last date, contact, link (QR code) and "issued by" (office, reference, date). The card counts down to its last date and leaves after it; the letter itself is not shown. Type *Event* offers to add it as an event instead. Phones and card taps get the same facts. |
+| Poster last date and key facts | A poster can have a last date (countdown, then it leaves) and key facts: with a last date, a type or key points it shows on the left with the facts, the last date and the QR code large on the right. Uploading the same picture or PDF again (also a re-saved or WhatsApp copy) names the item that already has it. |
 | Events | Shown in "Upcoming events" until their date passes. Can be imported from Excel or CSV. |
 | Academic calendar | Exams, holidays and registration windows. Single dates or date ranges. Can be imported from Excel or CSV. |
 | Ticker | Short one-line messages that scroll along the bottom. |
-| Lost & found | Lost or found items, one at a time in a small box at the bottom right of the screen, with what it is, where it was found or last seen, where to collect it or whom to contact, and a photo (or an icon). *Found* / *Returned* takes it off; items go away by themselves after two weeks. |
+| Lost & found | Lost or found items, one at a time in a small box at the bottom right of the screen, with what it is, where it was found or last seen, where to collect it or whom to contact, and a photo (or an icon). An *Urgent* item (a lost student card, medicine) also gets a full red slide in the rotation. *Found* / *Returned* takes it off; items go away by themselves after two weeks. |
 | Counselling hours | Each teacher's weekly counselling times and room. Every day a slide in the rotation lists that day's teachers (8 to a slide); a time leaves the slide once it is over. Pause a teacher who is away. |
 | Quran and Hadees | Admins only. The Quran verse (IndoPak script, with Urdu), hadees (Urdu, Sahih al-Bukhari and Sahih Muslim) and coding challenge of the day, shown after the notices. For each: pause, seconds on screen, *Show a different one today*, *Never show this one*; under *All Quran verses* / *All hadees*, untick texts to leave them out. The verses and hadees are a hand-picked list in `daily-texts.json`, so no internet is needed; the coding challenge comes from LeetCode when the board is online. |
-| Exam date sheets | Upload the department's date sheet PDF (a Word/Excel table printed to PDF, not a scan). The board reads date, time, class, room and paper into a grid beside the PDF; rows it is unsure of are yellow. Check, fix and publish. On each exam day a *Today's papers* slide lists the day's papers under a heading per time slot, at most 10 papers a slide (a busy day goes on to more slides, keeping each time slot together), until each paper ends. The exam period also shows in the Academic calendar. |
+| Exam date sheets | Upload the department's date sheet PDF (a Word/Excel table printed to PDF, not a scan). The board reads date, time, class, room and paper into a grid beside the PDF; rows it is unsure of are yellow. Check, fix and publish. On each exam day a *Today's papers* slide lists the day's papers under a heading per time slot, at most 10 papers a slide, which admins can change (*Papers on one slide*, 4 to 15; more papers means smaller text) (a busy day goes on to more slides, keeping each time slot together), until each paper ends. The exam period also shows in the Academic calendar. |
 | Emergency alert | Turns the whole screen red with your message until you clear it. Admins only. |
 | Settings | Name, subtitle, logo, seconds per slide, accent colour, screen language, night sleep hours, prayer times, screen names, approval, your password, backup download and restore, free storage, and when each screen last checked in. Editors see only their own password here. |
 | Student cards | Own group in the menu: *Enrol a student* (step by step, the student types their own password), *Students* (counts, free cards, taps per day, search, link a card, remove, download the enrolment list, remove a graduating batch), *Card handed back* (deregister a returned card so it can be reused) and *Card settings*. Students then tap their card at the board to see their CMS summary. Admins only. See below. |
@@ -128,6 +130,17 @@ bash /data/notice-board/app/deploy/setup-pi.sh --admin-allow 10.0.5.0/24 --https
 Both settings are saved in `/data/notice-board/server.conf`. Running `setup-pi.sh` again without them turns them off.
 
 To update the app later, run `bash deploy/push.sh <user>@<pi-address>` again. The upload goes into a new folder that then replaces the old one, so a power cut during the copy cannot leave a half-updated app. After the restart it waits up to 30 seconds for the board to answer. If it doesn't, the previous version is put back and restarted, the failed one is kept in `/data/notice-board/app.failed`, the last log lines are shown, and the script ends with an error.
+
+### Demo content
+
+To show the board or train staff, add one or more items of every kind (text notices, a notice card of each type, posters with and without key facts, a gallery, a countdown, events, calendar entries, ticker lines, lost & found, counselling hours, a paused notice and an exam date sheet). Dates count from the day you run it. On the Pi:
+
+```
+cd /data/notice-board/app && DATA_DIR=/data/notice-board/data python3 deploy/demo-data.py
+sudo systemctl restart notice-board
+```
+
+Everything it adds is marked as made by "demo" and can be taken away again, with its pictures, without touching staff content: run the same command with `--remove`, then restart. It does not add an emergency alert, a PDF or a video, and changes no settings.
 
 ## Power-cut hardening
 
@@ -267,7 +280,8 @@ static/fonts/     Inter + Gulzar Nastaliq (SIL OFL) and IndoPak Nastaleeq for th
 deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
             laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
             set-clock.sh (root helper for the control panel's clock button),
-            check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD)
+            check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD),
+            demo-data.py + demo/ (demo content of every kind, see "Demo content")
 static/admin/guide.html   printable staff guide
 tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs
 ```

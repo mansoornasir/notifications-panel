@@ -55,6 +55,10 @@ const LABELS = {
     fajr: "Fajr", zuhr: "Zuhr", jumuah: "Jumu'ah", asr: "Asr", maghrib: "Maghrib", isha: "Isha",
     daily_hadith: "Hadees of the day", daily_quran: "Quran verse of the day", daily_code: "Coding challenge of the day", exams_today: "Today's papers",
     Easy: "Easy", Medium: "Medium", Hard: "Hard",
+    lastDate: "Last date", daysLeft: "days left", lastDayToday: "Last day: today", lastDayTomorrow: "Last day: tomorrow",
+    forWho: "For", toDo: "What to do", contact: "Contact",
+    ct_general: "Notice", ct_scholarship: "Scholarship", ct_internship: "Internship", ct_jobs: "Jobs", ct_training: "Training",
+    ct_admission: "Admissions", ct_exam: "Exams", ct_event: "Event",
   },
   ur: {
     events: "آنے والی تقریبات", calendar: "تعلیمی کیلنڈر", updates: "تازہ ترین", prayers: "اوقاتِ نماز",
@@ -67,9 +71,14 @@ const LABELS = {
     fajr: "فجر", zuhr: "ظہر", jumuah: "جمعہ", asr: "عصر", maghrib: "مغرب", isha: "عشاء",
     daily_hadith: "آج کی حدیث", daily_quran: "آج کی آیت", daily_code: "آج کا کوڈنگ چیلنج", exams_today: "آج کے پرچے",
     Easy: "آسان", Medium: "درمیانہ", Hard: "مشکل",
+    lastDate: "آخری تاریخ", daysLeft: "دن باقی", lastDayToday: "آج آخری دن", lastDayTomorrow: "کل آخری دن",
+    forWho: "کس کے لیے", toDo: "کیا کریں", contact: "رابطہ",
+    ct_general: "اطلاع", ct_scholarship: "اسکالرشپ", ct_internship: "انٹرن شپ", ct_jobs: "ملازمتیں", ct_training: "تربیت",
+    ct_admission: "داخلے", ct_exam: "امتحانات", ct_event: "تقریب",
   },
 };
-const HEADINGS = new Set(["events", "calendar", "updates", "prayers", "alert", "scan", "daily_hadith", "daily_quran", "daily_code", "exams_today", "counsel", "counsel_head"]);
+const HEADINGS = new Set(["events", "calendar", "updates", "prayers", "alert", "scan", "daily_hadith", "daily_quran", "daily_code", "exams_today", "counsel", "counsel_head",
+  "lastDate", "ct_general", "ct_scholarship", "ct_internship", "ct_jobs", "ct_training", "ct_admission", "ct_exam", "ct_event"]);
 const lang = () => (["en", "ur", "both"].includes(data.settings.language) ? data.settings.language : "en");
 function t(key) {
   const l = lang();
@@ -191,8 +200,10 @@ function countdownLive(item) {
 
 function buildSlides() {
   if (PREVIEW && previewItem && previewItem.kind === "counsel") return counselSlides();
-  let items = data.items.filter((i) => ROTATION.includes(i.kind) && isLive(i) && (i.kind !== "countdown" || countdownLive(i)));
-  if (PREVIEW && previewItem && ROTATION.includes(previewItem.kind)) items = [previewItem];
+  // An urgent lost & found item (a lost ID card, medicine) also gets a full slide, besides the small box
+  const inRotation = (i) => ROTATION.includes(i.kind) || (i.kind === "lostfound" && i.priority === "urgent");
+  let items = data.items.filter((i) => inRotation(i) && isLive(i) && (i.kind !== "countdown" || countdownLive(i)));
+  if (PREVIEW && previewItem && inRotation(previewItem)) items = [previewItem];
   // Emergency event: only the newest pinned item shows, nothing rotates (until its Show until, usually end of day)
   const pinned = items.filter((i) => i.pinned).sort((a, b) => b.id - a.id);
   if (pinned.length) items = [{ ...pinned[0], priority: "urgent" }]; // always red, whatever its saved priority
@@ -247,11 +258,11 @@ function renderCountdown(item) {
 }
 
 // Exam date sheets (examsheet.py): today's papers not over yet, under a heading per time slot, a row per class with
-// its room. At most EXAM_PAPERS papers (and EXAM_LINES lines with the headings) a slide; a busy day goes on to more
-// slides. A time slot stays on one slide when it fits; one bigger than a slide is split.
-const EXAM_PAPERS = 10, EXAM_LINES = 12;
+// its room. At most EXAM_PAPERS papers (and EXAM_PAPERS + 2 lines with the headings) a slide; a busy day goes on to
+// more slides. A time slot stays on one slide when it fits; one bigger than a slide is split.
 function examSlides() {
   if (!clockOk() || !data.exams) return [];
+  const EXAM_PAPERS = Math.min(15, Math.max(4, parseInt(data.settings.exam_papers, 10) || 10)), EXAM_LINES = EXAM_PAPERS + 2;
   const now = new Date(nowMs());
   const day = now.toLocaleDateString("en-CA"), hm = now.toTimeString().slice(0, 5);
   const papers = data.exams.filter((p) => p.date === day && p.end > hm)
@@ -337,6 +348,8 @@ function renderExams(papers) {
     tr.append(el("td", "x-class", p.class), el("td", "x-paper", p.paper), el("td", "x-room", p.room));
     table.append(tr);
   }
+  const lines = table.rows.length;
+  if (lines > 12) table.style.fontSize = (1.6 * 12 / lines).toFixed(2) + "em"; // more papers a slide (Exam date sheets setting): smaller rows
   const ref = el("p", "d-ref", [...new Set(papers.map((p) => p.title).filter(Boolean))].join(" · "));
   ref.dir = "ltr";
   text.append(table, ref);
@@ -370,6 +383,74 @@ function renderDaily(k, d) {
   return box;
 }
 
+// Notice cards and posters with key facts (panel: Notice card, poster "Key facts"): item.facts, deadline in event_date.
+const hasFacts = (i) => !!(i.facts && (i.facts.type || i.facts.who || (i.facts.points || []).length));
+
+// "Last date Mon 14 Dec · 8 days left". The count only with a trusted clock: a wrong one would say "-300 days".
+function deadline(item) {
+  if (!item.event_date) return null;
+  const d = parseDate(item.event_date.slice(0, 10), false);
+  const box = el("div", "dl");
+  box.append(el("span", "dl-l", t("lastDate")), el("bdi", "dl-d", fmt({ weekday: "short", day: "numeric", month: "short" }).format(d)));
+  if (clockOk()) {
+    const days = Math.round((d - startOfToday()) / 86400000);
+    if (days >= 0) box.append(el("span", "dl-n" + (days <= 3 ? " soon" : ""),
+      days === 0 ? t("lastDayToday") : days === 1 ? t("lastDayTomorrow") : days + " " + t("daysLeft")));
+  }
+  return box;
+}
+
+function factRow(cls, label, value) {
+  const p = el("p", cls);
+  p.append(el("b", null, t(label)), el("bdi", null, value));
+  return p;
+}
+
+function points(list) {
+  const ul = el("ul", "nc-points");
+  for (const x of list) ul.append(inline(el("li"), x));
+  return ul;
+}
+
+// A letter turned into a card: type, headline, who, up to 3 points, what to do, last date, contact, issued by.
+function renderCard(item) {
+  const f = item.facts || {};
+  const box = el("div", "slide notice ncard tone" + (Math.abs(item.id || 0) % 5) + (item.priority === "urgent" ? " urgent" : "") + (item.link ? " has-qr" : ""));
+  const text = el("div", "text");
+  const top = el("div", "nc-top");
+  top.append(el("span", "nc-type", t("ct_" + (f.type || "general"))));
+  if (item.priority === "urgent") top.append(el("span", "badge", t(item.pinned ? "alert" : "urgent")));
+  const dl = deadline(item);
+  if (dl) top.append(dl);
+  text.append(top);
+  if (item.title) text.append(el("h2", null, item.title));
+  if (f.who) text.append(factRow("nc-who", "forWho", f.who));
+  if ((f.points || []).length) text.append(points(f.points));
+  if (f.action) text.append(factRow("nc-do", "toDo", f.action));
+  if (f.contact) text.append(factRow("nc-contact", "contact", f.contact));
+  if (f.source) { const p = el("p", "nc-src", f.source); p.dir = "auto"; text.append(p); }
+  box.append(text);
+  return box;
+}
+
+// A poster full of small text: the poster on the left, its type, last date, key points and QR code large on the right.
+function renderPosterFacts(item, file) {
+  const f = item.facts || {};
+  const box = el("div", "slide media pfacts tone" + (Math.abs(item.id || 0) % 5));
+  const img = el("img", "pf-img");
+  img.src = mediaUrl(file);
+  const side = el("div", "pf-side");
+  if (f.type) side.append(el("span", "nc-type", t("ct_" + f.type)));
+  if (item.priority === "urgent") side.append(el("span", "badge", t("urgent")));
+  if (item.title) side.append(el("h3", null, item.title));
+  const dl = deadline(item);
+  if (dl) side.append(dl);
+  if ((f.points || []).length) side.append(points(f.points));
+  if (item.link) side.append(qrBox(item.link));
+  box.append(img, side);
+  return box;
+}
+
 function renderSlide(s) {
   const { item, file } = s;
   let box;
@@ -381,6 +462,23 @@ function renderSlide(s) {
     box = renderExams(item.papers);
   } else if (item.kind === "counsel") {
     box = renderCounsel(item.rows);
+  } else if (item.kind === "lostfound") { // urgent only: the box's item as a full red slide
+    box = el("div", "slide notice urgent lf-slide");
+    const text = el("div", "text"), lost = item.category === "lost";
+    text.append(el("span", "badge", t("lostFound") + " · " + t(item.category)), el("h2", null, item.title));
+    for (const [label, value] of [[lost ? "lfLostAt" : "lfFoundAt", item.location], [lost ? "lfContact" : "lfCollect", item.body]]) {
+      if (!value) continue;
+      const row = el("p", "lf-row");
+      row.append(el("b", null, t(label)), el("bdi", null, value));
+      text.append(row);
+    }
+    box.append(text);
+    if (item.media[0]) { const img = el("img", "side"); img.src = mediaUrl(item.media[0]); box.append(img); }
+    else { const ic = el("div", "lf-icon side " + item.category); ic.append(tapIcon(lost ? "search" : "box")); box.append(ic); }
+  } else if (item.kind === "notice" && hasFacts(item)) {
+    box = renderCard(item);
+  } else if (item.kind === "media" && file && !isVideo(file) && (hasFacts(item) || item.event_date)) {
+    box = renderPosterFacts(item, file);
   } else if (item.kind === "notice") {
     box = el("div", "slide notice tone" + (Math.abs(item.id || 0) % 5) + (item.priority === "urgent" ? " urgent" : "") +
       (item.link && !item.media[0] ? " has-qr" : ""));
@@ -426,7 +524,7 @@ function renderSlide(s) {
     if (item.priority === "urgent") box.append(el("span", "badge", t("urgent")));
     if (item.title) box.append(el("div", "caption", item.title));
   }
-  if (item.link) box.append(qrBox(item.link));
+  if (item.link && !box.classList.contains("pfacts")) box.append(qrBox(item.link)); // a poster with facts has it in its side panel
   box.dataset.id = item.id;
   if (item.priority === "urgent" && item.attention) {
     box.classList.add("attention"); // shakes in and its red frame pulses, unless animations are off (display.css)
@@ -507,7 +605,9 @@ function renderDots(n, on) {
   const dots = $("dots");
   const max = Math.min(n, 24);
   if (dots.children.length !== max) dots.replaceChildren(...Array.from({ length: max }, () => el("span")));
-  [...dots.children].forEach((d, i) => d.classList.toggle("on", i === on % 24));
+  [...dots.children].forEach((d, i) => d.classList.remove("on"));
+  void dots.offsetWidth; // the same dot again (one slide, or 24+): restart its fill
+  if (on >= 0 && dots.children[on % 24]) dots.children[on % 24].classList.add("on");
 }
 
 // ---------- sidebar ----------

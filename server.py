@@ -231,6 +231,52 @@ def clean_text(v, field, maxlen):
     return v
 
 
+FINGERPRINT = re.compile(r"d:[0-9a-f]{128}|s:[0-9a-f]{64}")  # upload.js fingerprint(): picture dHash + mask | file SHA-256
+
+
+def same_picture(a, b):
+    """Two dHash fingerprints: of the block pairs both mark as clear, at most 12% differ. Re-sized and re-saved copies
+    measured up to 10%; a plain picture with under 40 clear pairs in common is never called the same."""
+    bits, mask = int(a[2:66], 16) ^ int(b[2:66], 16), int(a[66:], 16) & int(b[66:], 16)
+    clear = bin(mask).count("1")
+    return clear >= 40 and bin(bits & mask).count("1") <= 0.12 * clear
+
+
+def same_upload(con, fp, own=""):
+    """Up to 3 items whose first upload has this fingerprint (not item own, not galleries), to warn before a poster goes up twice."""
+    if not FINGERPRINT.fullmatch(fp or ""):
+        return []
+    out = []
+    for i in db.list_items(con):
+        if str(i["id"]) == own or i["kind"] == "gallery" or not i["fp"] or i["fp"][0] != fp[0]:
+            continue
+        if i["fp"] == fp or fp[0] == "d" and same_picture(i["fp"], fp):
+            out.append({"id": i["id"], "title": i["title"] or i["kind"], "status": i["status"], "ends_at": i["ends_at"]})
+    return out[:3]
+
+
+CARD_TYPES = ("general", "scholarship", "internship", "jobs", "training", "admission", "exam", "event")
+FACT_LIMITS = {"type": 20, "who": 200, "action": 300, "contact": 200, "source": 200}
+
+
+def clean_facts(facts, kind):
+    """Key facts of a notice card or a poster (db.py ADDED_COLUMNS facts); {} when there are none."""
+    if not facts:
+        return {}
+    if kind not in ("notice", "media") or not isinstance(facts, dict) or set(facts) - set(FACT_LIMITS) - {"points"}:
+        raise ApiError(400, "Bad key facts")
+    out = {k: v for k, n in FACT_LIMITS.items() if (v := clean_text(facts.get(k), k.capitalize(), n))}
+    if out.get("type") and out["type"] not in CARD_TYPES:
+        raise ApiError(400, "Unknown notice type")
+    points = facts.get("points") or []
+    if not isinstance(points, list) or len(points) > 3:
+        raise ApiError(400, "Up to 3 key points")
+    points = [p for p in (clean_text(p, "Key point", 200) for p in points) if p]
+    if points:
+        out["points"] = points
+    return out
+
+
 def clean_slots(slots, kind):
     """Counselling hours of one teacher: [{"d": weekday, 0 = Sunday, "from": "HH:MM", "to": "HH:MM"}], sorted."""
     slots = slots or []
@@ -325,6 +371,13 @@ def validate_item(data):
     elif out["category"] in ("lost", "found"):
         raise ApiError(400, "Unknown category")
     out["slots"] = clean_slots(data.get("slots"), kind)
+    out["facts"] = clean_facts(data.get("facts"), kind)
+    out["fp"] = data.get("fp") or ""
+    if not (out["fp"] == "" or isinstance(out["fp"], str) and FINGERPRINT.fullmatch(out["fp"])):
+        raise ApiError(400, "Bad fingerprint")
+    if kind in ("notice", "media") and out["event_date"]:  # a deadline: the notice leaves after that day
+        out["event_date"] = out["event_date"][:10]
+        out["ends_at"] = out["ends_at"] or out["event_date"] + "T23:59"
     if kind in ("event", "calendar", "ticker", "countdown", "lostfound", "counsel") and not out["title"]:
         raise ApiError(400, "Title is required")
     if kind in ("event", "calendar", "countdown") and not out["event_date"]:
@@ -352,6 +405,8 @@ def clean_settings(data):
             new[k] = clean_text(data[k], k, 20000 if k == "daily_skip" else 1000)
     if "slide_seconds" in new and not (new["slide_seconds"].isdigit() and 3 <= int(new["slide_seconds"]) <= 600):
         raise ApiError(400, "Slide seconds must be between 3 and 600")
+    if "exam_papers" in new and not (new["exam_papers"].isdigit() and 4 <= int(new["exam_papers"]) <= 15):
+        raise ApiError(400, "Papers on one slide must be between 4 and 15")
     for k in ("sleep_from", "sleep_until", "jamaat_fajr", "jamaat_zuhr", "jamaat_asr", "jamaat_maghrib", "jamaat_isha"):
         if new.get(k) and not HHMM.match(new[k]):
             raise ApiError(400, "Times must look like 22:00")
@@ -607,6 +662,8 @@ def panel_warnings(con, admin):
         laptop_on = bool(s.get("laptop_key_hash"))
         if USB_STATUS["error"]:
             out.append(["warn", "USB backup failed: " + USB_STATUS["error"]])
+        if not USB_STATUS["folder"]:  # after a boot the desktop mounts the stick after the server's first hourly look
+            USB_STATUS["folder"] = str(find_usb_folder() or "")
         if not USB_STATUS["folder"] and not laptop_on:
             out.append(["warn", "All data is only on this Pi's SD card. Set up a USB or laptop backup (Settings > Backup)."])
         last = s.get("laptop_last", "")[:10] or s.get("laptop_since", "")  # never ran: count from the set-up day
@@ -1076,7 +1133,7 @@ class Handler(BaseHTTPRequestHandler):
         """Live notices meant for this student's programme (title and text only), for their tap screen."""
         prog = cms.programme(reg_no)
         now = time.strftime("%Y-%m-%dT%H:%M") if clock_ok(self.db) else None
-        return [{"title": i["title"], "body": i["body"]} for i in db.list_items(self.db)
+        return [{"title": i["title"], "body": push.item_text(i)} for i in db.list_items(self.db)
                 if i["status"] == "published" and prog in i["programmes"] and (not now or is_live(i, now))][:3]
 
     def new_session_cookie(self, user_id):
@@ -1450,7 +1507,8 @@ class Handler(BaseHTTPRequestHandler):
             if length is None:
                 raise ApiError(411, "Length required")
             names = store_upload(self.rfile, int(length), (self.query.get("name") or [""])[0])
-            return self.send_json({"files": names})
+            fp, own = (self.query.get("fp") or [""])[0], (self.query.get("item") or [""])[0]
+            return self.send_json({"files": names, "duplicates": same_upload(self.db, fp, own)})
 
         if route == ("GET", "settings"):
             s = db.get_settings(self.db)
@@ -1823,8 +1881,9 @@ class PushHandler(Handler):
                 now = time.strftime("%Y-%m-%dT%H:%M")
                 rows = [i for i in db.list_items(self.db) if i["pushed_at"] and i["status"] == "published" and is_live(i, now)]
                 rows.sort(key=lambda i: i["pushed_at"], reverse=True)
-                return self.send_json({"items": [{"title": i["title"], "body": i["body"], "kind": i["kind"],
-                                                  "event_date": i["event_date"], "location": i["location"],
+                return self.send_json({"items": [{"title": i["title"], "body": push.item_text(i), "kind": i["kind"],
+                                                  "event_date": i["event_date"] if i["kind"] in ("event", "calendar", "countdown") else None,
+                                                  "location": i["location"],
                                                   "priority": i["priority"], "sent": i["pushed_at"]} for i in rows[:20]]})
         if method == "POST" and sub == ["api", "subscribe"]:
             try:

@@ -42,8 +42,7 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
 
 /* Each notice gets one of five colours (display.js adds tone0..tone4 by item id); urgent ones are always red. */
 .notice { --tone: var(--accent); display: flex; gap: 3rem; padding: 3.5rem 4rem; border-inline-start: 0.8rem solid var(--tone);
-  background: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--tone) 16%, transparent) 0 22rem, transparent 22rem),
-    linear-gradient(160deg, var(--card) 40%, color-mix(in srgb, var(--tone) 9%, var(--card))); }
+  background: linear-gradient(160deg, var(--card) 40%, color-mix(in srgb, var(--tone) 9%, var(--card))); }
 .notice.tone1 { --tone: #0d9488; }
 .notice.tone2 { --tone: #7c3aed; }
 .notice.tone3 { --tone: #ea580c; }
@@ -78,6 +77,8 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
   font-size: 3.2em; line-height: 1.9; color: var(--ink); margin-bottom: 0.35em; }
 .daily .d-en { font-size: 2.2em; line-height: 1.45; color: #2b323c; margin-bottom: 0.4em; }
 .daily .d-ur { font-size: 2em; line-height: 2.2; color: #2b323c; margin-bottom: 0.4em; }
+/* Nastaliq strokes reach past their line box: room inside .text (overflow: hidden) so none is clipped */
+.daily-quran .text, .daily-hadith .text { padding: 0.3em 0.6em; }
 .daily .d-ref { font-size: 1.4em; font-weight: 600; color: color-mix(in srgb, var(--tone) 70%, #0b0d12); text-align: start; }
 html[dir=rtl] .daily .d-ref { text-align: right; }
 .daily .d-meta { display: flex; flex-wrap: wrap; gap: 0.6em; font-size: 1.6em; }
@@ -115,6 +116,45 @@ html[dir=rtl] .daily .d-ref { text-align: right; }
   color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); }
 .media .badge { position: absolute; top: 1.25rem; inset-inline-start: 1.25rem; background: var(--urgent); color: #fff;
   font-weight: 700; font-size: 1.2rem; padding: 0.3rem 1rem; border-radius: 0.4rem; text-transform: uppercase; }
+
+/* Notice card (display.js renderCard): a letter as key facts. Sizes in em: fit() scales the whole card. */
+.nc-top { display: flex; align-items: center; flex-wrap: wrap; gap: 0.8em; margin-bottom: 1.1em; font-size: 1.2em; }
+.nc-type { align-self: flex-start; background: var(--tone); color: #fff; font-weight: 700; padding: 0.3em 1em; border-radius: 0.4em;
+  text-transform: uppercase; letter-spacing: 0.06em; }
+.ncard .nc-top .badge { margin: 0; font-size: 1em; }
+.dl { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 0.2em 0.5em; background: #fff; color: var(--ink); padding: 0.25em 0.8em;
+  border: 0.12em solid color-mix(in srgb, var(--tone) 45%, transparent); border-radius: 0.5em; }
+.ncard .nc-top .dl { margin-inline-start: auto; }
+.dl-l { font-weight: 600; color: var(--muted); }
+.dl-d { font-weight: 800; }
+.dl-n { font-weight: 800; color: color-mix(in srgb, var(--tone) 80%, #0b0d12); }
+.dl-n.soon { color: #fff; background: var(--urgent); padding: 0 0.5em; border-radius: 0.3em; }
+.ncard h2 { font-size: 3em; margin-bottom: 0.4em; }
+.ncard p, .nc-points { font-size: 1.9em; line-height: 1.4; color: #2b323c; }
+.ncard p { margin: 0.15em 0; }
+.ncard p b { color: var(--ink); margin-inline-end: 0.4em; }
+.ncard p b::after { content: ":"; }
+.nc-points { padding-inline-start: 1.2em; margin: 0.3em 0 0.4em; }
+.nc-points li { margin: 0.15em 0; }
+.nc-points li::marker { color: var(--tone); }
+.ncard .nc-do { background: color-mix(in srgb, var(--tone) 9%, #fff); border-inline-start: 0.25em solid var(--tone); padding: 0.35em 0.7em;
+  border-radius: 0.3em; margin: 0.5em 0; }
+.ncard .nc-src { font-size: 1.15em; color: var(--muted); margin-top: 0.9em; }
+.ncard.has-qr .text { padding-inline-end: 18rem; }
+.ncard .qr img { width: 15rem; height: 15rem; }
+.ncard .qr span { max-width: 15rem; }
+
+/* Poster with key facts (display.js renderPosterFacts): poster left, facts large on the right */
+.pfacts { --tone: var(--accent); background: var(--card); gap: 2.5rem; padding: 2rem 2.5rem; justify-content: flex-start; }
+.pfacts img.pf-img { flex: 0 0 56%; width: 56%; height: 100%; min-width: 0; border-radius: 0.5rem; }
+.pf-side { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: safe center; gap: 1.3rem; overflow: hidden; }
+.pf-side .nc-type { font-size: 1.4rem; }
+.pfacts .pf-side .badge { position: static; align-self: flex-start; }
+.pf-side h3 { font-size: 2.4rem; line-height: 1.2; color: var(--ink); }
+.pf-side .dl { font-size: 1.7rem; align-self: flex-start; }
+.pf-side .nc-points { font-size: 1.8rem; line-height: 1.35; margin: 0; }
+.pfacts .pf-side .qr { position: static; align-self: flex-start; box-shadow: none; border: 1px solid #e2e6ec; }
+.pfacts .pf-side .qr img { width: 13rem; height: 13rem; }
 
 /* Photo gallery: the photo whole, over a blurred copy of itself instead of black bars */
 .gallery img.bg { position: absolute; inset: 0; object-fit: cover; filter: blur(2.5rem) brightness(0.5); transform: scale(1.2); }
@@ -154,6 +194,11 @@ aside section.lostfound h2 { margin-bottom: 0.6rem; }
 .lf-item .lf-row { margin-top: 0.25rem; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .lf-item .lf-row b { font-weight: 700; color: var(--ink); margin-inline-end: 0.4em; }
 .lf-item .lf-row b::after { content: ":"; }
+/* An urgent lost & found item as a full slide (display.js renderSlide) */
+.lf-slide .lf-row { font-size: 2.2em; line-height: 1.4; margin-top: 0.3em; color: #2b323c; }
+.lf-slide .lf-row b { font-weight: 700; color: var(--ink); margin-inline-end: 0.4em; }
+.lf-slide .lf-row b::after { content: ":"; }
+.lf-slide .lf-icon.side { width: 30%; height: auto; aspect-ratio: 1; align-self: center; border-radius: 1.5rem; font-size: 14rem; }
 .tag.lost { background: #fff1d6; color: #8a5200; }
 .tag.found { background: #e3f5e8; color: #1e6b37; }
 
@@ -273,15 +318,9 @@ header::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; 
 @keyframes slide-in-side { from { opacity: 0; transform: translateX(15%) rotate(2deg); } to { opacity: 1; transform: none; } }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.3) rotate(-10deg); } to { opacity: 1; transform: none; } }
 
-/* Playful shapes in each notice's colour: a slowly turning ring and a floating dot grid */
+/* No shapes behind the text (a dashed ring and a dot grid were here): they got in the way of reading. */
 .notice { overflow: hidden; }
 .notice > * { position: relative; z-index: 1; }
-.notice::before { content: ""; position: absolute; width: 26rem; height: 26rem; right: -7rem; top: -9rem; border-radius: 50%;
-  border: 2.2rem dashed color-mix(in srgb, var(--tone) 22%, transparent); animation: spin 40s linear infinite; }
-.notice::after { content: ""; position: absolute; width: 18rem; height: 10rem; left: 4rem; bottom: 1.5rem; opacity: 0.25;
-  background: radial-gradient(circle, var(--tone) 0.22rem, transparent 0.24rem) 0 0 / 1.6rem 1.6rem;
-  animation: bob 6s ease-in-out infinite alternate; }
-.notice.has-qr::before { right: auto; left: 55%; }
 /* Titles in a two-colour gradient of the notice's colour */
 .notice h2 { background: linear-gradient(95deg, color-mix(in srgb, var(--tone) 75%, #0b0d12), color-mix(in srgb, var(--tone) 55%, #db2777));
   -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -300,27 +339,19 @@ aside section { animation: float 7s ease-in-out infinite alternate; }
 aside section:nth-child(odd) { animation-delay: -3.5s; }
 @keyframes float { to { transform: translateY(-0.45rem); } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes bob { to { transform: translate(1.5rem, -1rem); } }
 
 /* Urgent badge: a little shake every few seconds */
 .notice .badge, .media .badge { animation: rise-in 0.6s 0.2s both, wiggle 4s 1.2s ease-in-out infinite; }
 @keyframes wiggle { 0%, 88%, 100% { transform: none; } 91% { transform: rotate(-5deg) scale(1.08); }
   94% { transform: rotate(5deg) scale(1.08); } 97% { transform: rotate(-3deg); } }
 
-/* Countdown: a beating number and bubbles rising behind it */
-.countdown { overflow: hidden; }
-.countdown > * { position: relative; z-index: 1; }
+/* Countdown: a beating number */
 .slide.in .cd-num { animation: pop-in 0.8s 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) both, beat 2.4s 1.2s ease-in-out infinite; }
 .slide.in .cd-unit, .slide.in .cd-title, .slide.in .cd-date { animation: rise-in 0.7s both; }
 .slide.in .cd-unit { animation-delay: 0.5s; }
 .slide.in .cd-title { animation-delay: 0.65s; }
 .slide.in .cd-date { animation-delay: 0.8s; }
-.countdown::before, .countdown::after { content: ""; position: absolute; border-radius: 50%; bottom: -12rem;
-  background: rgba(255, 255, 255, 0.12); animation: bubble 9s ease-in infinite; }
-.countdown::before { width: 9rem; height: 9rem; left: 12%; }
-.countdown::after { width: 14rem; height: 14rem; right: 10%; animation-duration: 12s; animation-delay: 3s; }
 @keyframes beat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.07); } 24% { transform: scale(1); } 36% { transform: scale(1.04); } }
-@keyframes bubble { from { transform: translateY(0) scale(0.6); opacity: 0; } 15% { opacity: 1; } to { transform: translateY(-85rem) scale(1.1); opacity: 0; } }
 
 /* Progress: the active dot fills up over the slide's time (display.js sets --dur) */
 #dots span { position: relative; overflow: hidden; }
@@ -366,12 +397,13 @@ html:not([data-motion=off]) .attention .alert-frame { animation: alert-pulse 0.9
 @keyframes alert-badge { to { transform: scale(1.15); } }
 
 /* Settings > Display > Animations. Calm: slides cross-fade and the progress dot fills; nothing else moves.
-   Off: only the ticker moves. :where() keeps these rules weak, so the exceptions above and below win. */
+   Off: only the ticker and the progress dot move. :where() keeps these rules weak, so the exceptions above and below win. */
 html[data-motion=calm] :where(*:not(#ticker-track, .tk-txt)), html[data-motion=calm] ::before, html[data-motion=calm] ::after {
   animation: none !important; }
-html[data-motion=calm] #dots span.on::after { animation: fill var(--dur, 10s) linear both !important; }
 html[data-motion=off] :where(*:not(#ticker-track, .tk-txt)), html[data-motion=off] ::before, html[data-motion=off] ::after {
   animation: none !important; transition: none !important; }
+/* The progress dot fills in every mode: it shows how long the slide stays, and costs almost no CPU. */
+html[data-motion] #dots span.on::after { animation: fill var(--dur, 10s) linear both !important; }
 
 /* Screens or browsers set to reduce motion keep the colours but drop the movement.
    The ticker still scrolls: stopped, its text would stay off-screen. */
@@ -449,6 +481,9 @@ html[data-motion=off] :where(*:not(#ticker-track, .tk-txt)), html[data-motion=of
 
 /* Portrait TV (1080x1920): events and calendar move below the main area */
 @media (orientation: portrait) {
+  .pfacts { flex-direction: column; gap: 1.5rem; } .pfacts img.pf-img { width: 100%; flex: 0 0 37%; height: 37%; }
+  .pf-side { height: auto; flex: 1; min-height: 0; gap: 1rem; } .pfacts .pf-side .qr img { width: 10rem; height: 10rem; }
+  .ncard.has-qr .text { padding-inline-end: 0; padding-bottom: 17rem; }
   html { font-size: min(calc(100vw / 67.5), calc(100vh / 120)); }
   #app { grid-template-columns: 1fr; grid-template-rows: 6rem 1fr auto auto; }
   aside { display: grid; grid-template-columns: 1fr 1fr; height: calc(30rem + var(--lf-h, 0rem)); }
