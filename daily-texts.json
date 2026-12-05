@@ -1,0 +1,1218 @@
+{
+ "about": "Hadith and Quran verses of the day, hand-picked: clear on their own, with no story, occasion or ruling behind them that needs explaining. Hadith: Sahih al-Bukhari and Sahih Muslim, English and Urdu as published by github.com/fawazahmed0/hadith-api; the Urdu keeps only the saying (the chain of narrators is left out), its words unchanged. Quran: Arabic (quran-simple), English (Sahih International) and Urdu (Jalandhry) as published by api.alquran.cloud. Texts are as published, never shortened or edited. A range (103:1-3) is those verses joined on one slide. To add one, copy its texts here exactly.",
+ "hadith": [
+  {
+   "ref": "Sahih al-Bukhari 1302",
+   "en": "Narrated Anas:The Prophet (ﷺ) said, \"The real patience is at the first stroke of a calamity",
+   "ur": "رسول اللہ ﷺ نے فرمایا: صبر تو وہی ہے جو صدمہ کے شروع میں کیا جائے۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 2067",
+   "en": "Narrated Anas bin Malik:I heard Allah's Messenger (ﷺ) saying, \"whoever desires an expansion in his sustenance and age, should keep good relations with his Kith and kin",
+   "ur": "رسول اللہ ﷺ نے فرمایا: جو شخص اپنی روزی میں کشادگی چاہتا ہو یا عمر کی دارازی چاہتا ہو تو اسے چاہئیے کہ صلہ رحمی کرے۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 5028",
+   "en": "Narrated `Uthman bin `Affan:The Prophet (ﷺ) said, \"The most superior among you (Muslims) are those who learn the Qur'an and teach it",
+   "ur": "رسول اللہ ﷺ نے فرمایا: تم سب میں بہتر وہ ہے جو قرآن مجید پڑھے اور پڑھائے۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 5649",
+   "en": "Narrated Abu Muisa Al-Ash`ari:The Prophet (ﷺ) said, \"Feed the hungry, visit the sick, and set free the captives",
+   "ur": "رسول اللہ ﷺ نے فرمایا: بھوکے کو کھانا کھلاؤ اور مریض کی عیادت یعنی مزاج پرسی کرو اور قیدی کو چھڑاؤ۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 5984",
+   "en": "Narrated Jubair bin Mut`im:That he heard the Prophet (ﷺ) saying, \"The person who severs the bond of kinship will not enter Paradise",
+   "ur": "رسول اللہ ﷺ نے فرمایا: قطع رحمی کرنے والا جنت میں نہیں جائے گا۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6012",
+   "en": "Narrated Anas bin Malik:The Prophet (ﷺ) said, \"If any Muslim plants any plant and a human being or an animal eats of it, he will be rewarded as if he had given that much in charity",
+   "ur": "رسول اللہ ﷺ نے فرمایا: اگر کوئی مسلمان کسی درخت کا پودا لگاتا ہے اور اس درخت سے کوئی انسان یا جانور کھاتا ہے تو لگانے والے کے لیے وہ صدقہ ہوتا ہے۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6125",
+   "en": "Narrated Anas bin Malik:The Prophet (ﷺ) said, \"Make things easy for the people, and do not make it difficult for them, and make them calm (with glad tidings) and do not repulse (them)",
+   "ur": "رسول اللہ ﷺ نے فرمایا: آسانی پیدا کرو، تنگی نہ پیدا کرو، لوگوں کو تسلی اور تشفی دو نفرت نہ دلاؤ۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6168",
+   "en": "Narrated `Abdullah:The Prophet (ﷺ) said, \"Everyone will be with those whom he loves",
+   "ur": "رسول اللہ ﷺ نے فرمایا: انسان اس کے ساتھ ہے جس سے وہ محبت رکھتا ہے۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6307",
+   "en": "Narrated Abu Huraira:I heard Allah's Messenger (ﷺ) saying.\" By Allah! I ask for forgiveness from Allah and turn to Him in repentance more than seventy times a day",
+   "ur": "رسول اللہ ﷺ نے فرمایا: اللہ کی قسم میں دن میں ستر مرتبہ سے زیادہ اللہ سے استغفار اور اس سے توبہ کرتا ہوں۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6405",
+   "en": "Narrated Abu Huraira:Allah's Messenger (ﷺ) said, \"Whoever says, 'Subhan Allah wa bihamdihi,' one hundred times a day, will be forgiven all his sins even if they were as much as the foam of the sea",
+   "ur": "رسول اللہ ﷺ نے فرمایا: جس نے «سبحان الله وبحمده‏.‏» دن میں سو مرتبہ کہا، اس کے گناہ معاف کر دئیے جاتے ہیں، خواہ سمندر کی جھاگ کے برابر ہی کیوں نہ ہوں۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6406",
+   "en": "Narrated Abu Huraira:The Prophet (ﷺ) said, \"There are two expressions which are very easy for the tongue to say, but they are very heavy in the balance and are very dear to The Beneficent (Allah), and they are, 'Subhan Allah Al- `Azim and 'Subhan Allah wa bihamdihi",
+   "ur": "رسول اللہ ﷺ نے فرمایا: دو کلمے جو زبان پر ہلکے ہیں ترازو میں بہت بھاری اور رحمان کو عزیز ہیں «سبحان الله العظيم،‏‏‏‏ سبحان الله وبحمده» ۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6421",
+   "en": "Narrated Anas bin Malik:Allah's Messenger (ﷺ) said, \"The son of Adam (i.e. man) grows old and so also two (desires) grow old with him, i.e., love for wealth and (a wish for) a long life",
+   "ur": "رسول اللہ ﷺ نے فرمایا: انسان کی عمر بڑھتی جاتی ہے اور اس کے ساتھ دو چیزیں اس کے اندر بڑھتی جاتی ہیں، مال کی محبت اور عمر کی درازی۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6446",
+   "en": "Narrated Abu Huraira:The Prophet (ﷺ) said, \"Wealth is not in having many possessions, but rather (true) wealth is feeling sufficiency in the soul",
+   "ur": "رسول اللہ ﷺ نے فرمایا: تونگری یہ نہیں ہے کہ سامان زیادہ ہو، بلکہ امیری یہ ہے کہ دل غنی ہو۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6462",
+   "en": "Narrated `Aisha:The most beloved action to Allah's Messenger (ﷺ) was that whose doer did it continuously and regularly",
+   "ur": "نبی کریم صلی اللہ علیہ وسلم کو سب سے زیادہ پسندیدہ وہ عمل تھا جس کو آدمی ہمیشہ کرتا رہے۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6474",
+   "en": "Narrated Sahl bin Sa`d:Allah's Messenger (ﷺ) said, \"Whoever can guarantee (the chastity of) what is between his two jaw-bones and what is between his two legs (i.e. his tongue and his private parts), I guarantee Paradise for him",
+   "ur": "رسول اللہ ﷺ نے فرمایا: میرے لیے جو شخص دونوں جبڑوں کے درمیان کی چیز ( زبان ) اور دونوں ٹانگوں کے درمیان کی چیز ( شرمگاہ ) کی ذمہ داری دیدے میں اس کے لیے جنت کی ذمہ داری دیتا ہوں۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6484",
+   "en": "Narrated `Abdullah bin `Amr:The Prophet (ﷺ) said, \"A Muslim is the one who avoids harming Muslims with his tongue or his hands. And a Muhajir (an emigrant) is the one who gives up (abandons) all what Allah has forbidden",
+   "ur": "رسول اللہ ﷺ نے فرمایا: مسلمان وہ ہے جو مسلمانوں کو اپنی زبان اور ہاتھ سے ( تکلیف پہنچنے سے ) محفوظ رکھے اور مہاجر وہ ہے جو ان چیزوں سے رک جائے جس سے اللہ نے منع کیا ہے۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 6487",
+   "en": "Narrated Abu Huraira:Allah's Messenger (ﷺ) said, \"The (Hell) Fire is surrounded by all kinds of desires and passions, while Paradise is surrounded by all kinds of disliked undesirable things",
+   "ur": "رسول اللہ ﷺ نے فرمایا: دوزخ خواہشات نفسانی سے ڈھک دی گئی ہے اور جنت مشکلات اور دشواریوں سے ڈھکی ہوئی ہے۔"
+  },
+  {
+   "ref": "Sahih al-Bukhari 7376",
+   "en": "Narrated Jarir bin `Abdullah:Allah's Messenger (ﷺ) said, \"Allah will not be merciful to those who are not merciful to mankind",
+   "ur": "رسول اللہ ﷺ نے فرمایا: جو لوگوں پر رحم نہیں کھاتا اللہ بھی اس پر رحم نہیں کھاتا۔"
+  },
+  {
+   "ref": "Sahih Muslim 152",
+   "en": "It is narrated on the authority of Abu Huraira that the Prophet (ﷺ) said:Iman has over seventy branches, and modesty is a branch of Iman",
+   "ur": "رسول اللہ ﷺ نے فرمایا: ایمان کی ستر سے زیادہ شاخیں ہیں اور حیا بھی ایمان کی ایک شاخ ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 170",
+   "en": "It is narrated on the authority of Anas b. Malik that the Prophet (may peace and blessings be upon him) observed:\"None amongst you believes (truly) until he loves for his brother\" - or he said \"for his neighbour\" - \"that which he loves for himself",
+   "ur": "رسول اللہ ﷺ نے فرمایا: تم میں سے کوئی شخص مومن نہیں ہو سکتا یہاں تک کہ وہ اپنے بھائی کے لیے ( یا فرمایا : اپنے پڑوسی کے لیے بھی ) وہی پسند کرے جو وہ اپنے لیے پسند کرتا ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 172",
+   "en": "It is narrated on the authority of Abu Huraira that the Messenger of Allah (may peace and blessing be upon him) observed:He will not enter Paradise whose neighbour is not secure from his wrongful conduct",
+   "ur": "رسول اللہ ﷺ نے فرمایا: جس کی ایذا رسانی سے اس کے پڑوسی محفوظ نہ ہوں ، وہ جنت میں نہیں جائے گا ۔"
+  },
+  {
+   "ref": "Sahih Muslim 211",
+   "en": "It is reported on the authority of Abu Huraira that the Messenger of Allah (may peace and blessings be upon him) said:Three are the signs of a hypocrite: when he spoke he told a lie, when he made a promise he acted treacherously against it, when he was trusted he betrayed",
+   "ur": "رسول اللہ ﷺ نے فرمایا: منافق کی تین علامتیں ہیں : جب بات کرے تو جھوٹ بولے ، جب وعدہ کرے تو ( اس کی ) خلاف ورزی کرے اور جب اسے ( کسی چیز کا ) امین بنایا جائے تو ( اس میں ) خیانت کرے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 256",
+   "en": "It is reported on the authority of 'Abdullah that the Messenger of Allah observed:The best of' the deeds or deed is the (observance of) prayer at its proper time and kindness to the parents",
+   "ur": "رسول اللہ ﷺ نے فرمایا: سب سے افضل اعمال ( یاعمل ) وقت پر نماز پڑھنا اور والدین سے حسن سلوک کرنا ہیں ۔"
+  },
+  {
+   "ref": "Sahih Muslim 267",
+   "en": "It is narrated on the authority of 'Abdullah that the Messenger of Allah (ﷺ) observed:He who has in his heart the weight of a mustard seed of pride shall not enter Paradise",
+   "ur": "رسول اللہ ﷺ نے فرمایا: ایسا شخص جنت میں داخل نہ ہو گا جس کے دل میں ذرہ برابر تکبر ہو گا ۔"
+  },
+  {
+   "ref": "Sahih Muslim 290",
+   "en": "It is reported from Hudhaifa that news reached him (the Holy Prophet) that a certain man carried tales. Upon this Hudhaifa remarked:I heard Allah's Messenger (ﷺ) saying: The tale-bearer shall not enter Paradise",
+   "ur": "رسول اللہ ﷺ نے فرمایا: چغل خور جنت میں داخل نہ ہو گا ۔"
+  },
+  {
+   "ref": "Sahih Muslim 331",
+   "en": "It is narrated on the authority of Abu Huraira that the Messenger of Allah (ﷺ) observed:Verily Allah forgave my people the evil promptings which arise within their hearts as long as they did not speak about them or did not act upon them",
+   "ur": "رسول اللہ ﷺ نے فرمایا: بلاشبہ اللہ تعالیٰ نے میری امت کی ان باتوں سے درگزر فرمایا ہے جو وہ ( دل میں ) اپنے آپ سے کریں : جب تک وہ ان کو زبان پر نہ لائیں یا ان پر عمل نہ کریں ۔"
+  },
+  {
+   "ref": "Sahih Muslim 1233",
+   "en": "Abu Dharr reported:The Apostle of Allah (ﷺ) said: The deeds of my people, good and bad, were presented before me, and I found the removal of something objectionable from the road among their good deeds, and the sputum mucus left unburied in the mosque among their evil deeds",
+   "ur": "رسول اللہ ﷺ نے فرمایا: میرے سامنے میری امت کے اچھے اور برے اعمال پیش کیے گئے ، میں نے اس کے اچھے اعمال میں راستے سے تکلیف دہ چیز ہٹانے کو دیکھا ، اس کے برے اعمال میں بلغم کو پا یا جو مسجد میں ہوتا ہے اور اسے دفن نہیں کیا جاتا ۔"
+  },
+  {
+   "ref": "Sahih Muslim 1524",
+   "en": "Ata' b. Yasar reported, on the authority of Abu Huraira, the Messenger of Allah (ﷺ) as saying:He who went towards the mosque in the morning or evening, Allah would arrange a feast for him morning or evening in Paradise",
+   "ur": "رسول اللہ ﷺ نے فرمایا: جو شخص دن کے پہلے حصے میں یا دن کے دوسرے حصے میں مسجد کی طرف گیا اللہ تعالیٰ ( ہر دفعہ آنے پر ) اس کے لئے جنت میں میزبانی کا انتظام فرماتا ہے ، جب بھی وہ ( آئے ) صبح کو آئے یا شام کو آئے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 2328",
+   "en": "Hudhaifa and Abu Shaiba reported Allah's Messenger (ﷺ) as saying:Every act of goodness is sadaqa",
+   "ur": "رسول اللہ ﷺ نے فرمایا: ہر نیکی صدقہ ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 2420",
+   "en": "Abu Huraira reported that the Messenger of Allah (ﷺ) had said:Richness does not lie in the abundance of (worldly) goods but richness is the richness of the soul (heart, self)",
+   "ur": "رسول اللہ ﷺ نے فرمایا: غنا مال و اسباب کی کثرت سے نہیں بلکہ حقیقی غنا دل کی بے نیا زی ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 3973",
+   "en": "Anas reported Allah's Messenger (ﷺ) as saying Never does a Muslim plant trees or cultivate land and birds or a man or a beast eat out of them but that is a charity on his behalf",
+   "ur": "رسول اللہ ﷺ نے فرمایا: کوئی مسلمان نہیں جو درخت لگائے یا کاشت کاری کرے ، پھر اس سے کوئی پرندہ ، انسان یا چوپایہ کھائے مگر اس کے بدلے میں اس کے لیے صدقہ ہو گا"
+  },
+  {
+   "ref": "Sahih Muslim 4223",
+   "en": "Abu Huraira (Allah be pleased with him) reported Allah's Messenger (ﷺ) as saying:When a man dies, his acts come to an end, but three, recurring charity, or knowledge (by which people) benefit, or a pious son, who prays for him (for the deceased)",
+   "ur": "رسول اللہ ﷺ نے فرمایا: جب انسان فوت ہو جائے تو اس کا عمل منقطع ہو جاتا ہے سوائے تین اعمال کے ( وہ منقطع نہیں ہوتے ) : صدقہ جاریہ یا ایسا علم جس سے فائدہ اٹھایا جائے یا نیک بیٹا جو اس کے لیے دعا کرے"
+  },
+  {
+   "ref": "Sahih Muslim 6526",
+   "en": "Anas b. Malik reported Allah's Messenger (ﷺ) as saying:Neither nurse mutual hatred, nor jealousy, nor enmity, and become as fellow brothers and servants of Allah. It is not lawful for a Muslim that he should keep his relations estranged with his brother beyond three days",
+   "ur": "رسول اللہ ﷺ نے فرمایا: ایک دوسرے سے بغض نہ رکھو ، ایک دوسرے سے حسد نہ کرو ، ایک دوسرے سے روگردانی نہ کرو اور اللہ کے بندے ( ایک دوسرے کے ) بھائی بن کر رہو ۔ کسی مسلمان کے لیے حلال نہیں کہ تین دن سے زیادہ اپنے بھائی سے تعلق ترک کیے رکھے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6540",
+   "en": "Abu Huraira reported Allah's Messenger (ﷺ) as saying:Don't bear aversion against one another and don't be jealous of one another and be servants of Allah",
+   "ur": "رسول اللہ ﷺ نے فرمایا: ایک دوسرے سے بغض نہ رکھو ، ایک دوسرے سے روگردانی نہ کرو ، دولت کا حصول اور نمائش میں ایک دوسرے سے مقابلہ نہ کرو اور اللہ کے ایسے بندے بن جاؤ جو آپس میں بھائی بھائی ہیں ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6543",
+   "en": "Abu Huraira reported Allah's Messenger (ﷺ) as saying:Verily Allah does not look to your faces and your wealth but He looks to your heart and to your deeds",
+   "ur": "رسول اللہ ﷺ نے فرمایا: اللہ تعالیٰ تمہاری صورتوں اور تمہارے اموال کی طرف نہیں دیکھتا ، لیکن وہ تمہارے دلوں اور اعمال کی طرف دیکھتا ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6548",
+   "en": "Abu Huraira reported Allah's Messenger (ﷺ) as saying:Verily. Allah would say on the Day of Resurrection: Where are those who have mutual love for My Glory's sake? Today I shall shelter them in My shadow when there is no other shadow but the shadow of Mine",
+   "ur": "رسول اللہ ﷺ نے فرمایا: اللہ تعالیٰ قیامت کے دن فرمائے گا : میرے جلال کی بنا پر ایک دوسرے سے محبت کرنے والے کہاں ہیں؟ آج میں انہیں اپنے سائے میں رکھوں گا ، آج کے دن جب میرے سائے کے سوا اور کوئی سایہ نہیں ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6568",
+   "en": "Abu Sa'id and abu Huraira reported that they heard Allah's Messenger (ﷺ) as saying:Never a believer is stricken with discomfort, hardship or illness, grief or even with mental worry that his sins are not expiated for him",
+   "ur": "رسول اللہ ﷺ نے فرمایا: مومن کو کوئی تکلیف نہیں پہنچتی ، نہ تھکاوٹ ، نہ بیماری ، نہ غم حتی کہ کوئی فکر بھی جو اسے فکرمند کر دے مگر اس کے بدلے اس کے گناہوں کو مٹا دیا جاتا ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6585",
+   "en": "Abu Musa reported Allah's Messenger (ﷺ) as saying:A believer is like a brick for another believer, the one supporting the other",
+   "ur": "رسول اللہ ﷺ نے فرمایا: ایک مسلمان دوسرے مسلمان کے لیے ایک عمارت کے مانند ہے ، جس کی ایک ( اینٹ ) دوسری ( اینٹ ) کو مضبوط کرتی ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6592",
+   "en": "Abu Huraira reported Allah's Messenger (ﷺ) as saying:Charity does not decrease wealth, no one forgives another except that Allah increases his honor, and no one humbles himself for the sake of Allah except that Allah raises his status",
+   "ur": "رسول اللہ ﷺ نے فرمایا: صدقے نے مال میں کبھی کوئی کمی نہیں کی اور معاف کرنے سے اللہ تعالیٰ بندے کو عزت ہی میں بڑھاتا ہے اور کوئی شخص ( صرف اور صرف ) اللہ کی خاطر تواضع ( انکسار ) اختیار نہیں کرتا مگر اللہ تعالیٰ اس کا مقام بلند کر دیتا ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6601",
+   "en": "A'isha, the wife of Allah's Apostle (ﷺ), reported that Allah's Messenger (ﷺ) said:'A'isha, verily Allah is kind and He loves kindness and confers upon kindness which he does not confer upon severity and does not confer upon anything else besides it (kindness)",
+   "ur": "رسول اللہ ﷺ نے فرمایا: عائشہ! اللہ تعالیٰ نرمی کرنے والا اور نرمی کو پسند فرماتا ہے اور نرمی کی بنا پر وہ کچھ عطا فرماتا ہے جو درشت مزاجی کی بنا پر عطا نہیں فرماتا ، وہ اس کے علاوہ کسی بھی اور بات پر اتنا عطا نہیں فرماتا ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6643",
+   "en": "Abu Huraira reported Allah's Messenger (ﷺ) as saying:The strong-man is not one who wrestles well but the strong man is one who controls himself when he is in a fit of rage",
+   "ur": "رسول اللہ ﷺ نے فرمایا: ( کوئی شخص ) پچھاڑ دینے سے طاقت نہیں ہوتا ۔ طاقتور ( مضبوط ) وہ ہے جو غصے کے وقت خود کو قابو میں رکھتا ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6670",
+   "en": "Abu Huraira reported Allah's Messenger (ﷺ) as saying:A person while walking along the path saw the branches of a tree lying there. He said: By Allah, I shall remove these from this so that these may not do harm to the Muslims, and he was admitted to Paradise",
+   "ur": "رسول اللہ ﷺ نے فرمایا: ایک شخص راستے سے اوپر پڑی ہوئی درخت کی ایک شاخ کے پاس سے گزرا تو اس نے کہا : اللہ کی قسم! میں اس شاخ و مسلمانوں کے راستے سے ہٹا دوں کا تاکہ یہ ان کو ایذا نہ دے تو اس شخص کو جنت میں داخل کر دیا گیا ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6690",
+   "en": "Abu Dharr reported:Allah's Apostle (ﷺ) said to me: Don't consider anything insignificant out of good things even if it is that you meet your brother with a cheerful countenance",
+   "ur": "رسول اللہ ﷺ نے فرمایا: نیکی میں کسی چیز کو حقیر نہ سمجھو ، چاہے یہی ہو کہ تم اپنے ( مسلمان ) بھائی کو کھلتے ہوئے چہرے سے ملو ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6780",
+   "en": "A'isha reported Allah's Messenger (ﷺ) as saying:The most despicable amongst persons in the eye of Allah is one who tries to fall into dispute with others (for nothing but only to display his knowledge and power of argumentation)",
+   "ur": "رسول اللہ ﷺ نے فرمایا: اللہ تعالیٰ کے نزدیک سب سے بڑھ کر بغض کے قابل وہ شخص ہے جو سخت جھگڑالو ہو ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6927",
+   "en": "Abu Dharr reported that Allah's Messenger (ﷺ) said:There is no believing servant who supplicates for his brother behind his back (in his absence) that the Angels do not say: The same be for you too",
+   "ur": "رسول اللہ ﷺ نے فرمایا: کوئی مسلمان بندہ نہیں جو اپنے بھائی کی پیٹھ پیچھے اس کے لیے دعا کرے ، مگر ایک فرشتہ ( ہے جو ) کہتا ہے : تمہیں بھی اس کے مانند ملے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6970",
+   "en": "Abu Huraira reported Allah's Messenger (ﷺ) as saying:Allah, the Exalted and Glorious, said: My mercy excels My wrath",
+   "ur": "رسول اللہ ﷺ نے فرمایا: اللہ عزوجل نے فرمایا : میری رحمت میرے غضب پر سبقت لے گئی ہے ۔"
+  },
+  {
+   "ref": "Sahih Muslim 6975",
+   "en": "Salman Farisi reported Allah's Messenger (ﷺ) as saying:Verily, there are one hundred (parts of) mercy for Allah, and it is one part of this mercy by virtue of which there is mutual love between the people and ninety-nine reserved for the Day of Resurrection",
+   "ur": "رسول اللہ ﷺ نے فرمایا: اللہ تعالیٰ کی سو رحمتیں ہیں ، ان میں سے ایک رحمت ہے جس کے ذریعے سے مخلوق آپس میں ایک دوسرے پر رحم کرتی ہے اور ننانوے ( رحمتیں ) قیامت کے دن کے لیے ( محفوظ ) ہیں ۔"
+  },
+  {
+   "ref": "Sahih Muslim 7121",
+   "en": "Jabir reported:I heard Allah's Apostle (ﷺ) as saying: None of you would get into Paradise because of his good deeds alone, and he would not be rescued from Fire, not even I, but because of the Mercy of Allah",
+   "ur": "رسول اللہ ﷺ نے فرمایا: تم میں سے کسی شخص کو اس کا عمل نہ جنت میں لے جائے گا ۔ نہ دوزخ سے محفوظ رکھے گا اور نہ مجھے سوائے اللہ کی طرف سے رحمت کے ( جو نجات کا سبب بنے گی ۔)"
+  },
+  {
+   "ref": "Sahih Muslim 7424",
+   "en": "Anas b. Malik reported Allah's Messenger (ﷺ) as saying:Three things follow the bier of a dead man. Two of them come back and one is left with him: the members of his family, wealth and his good deeds. The members of his family and wealth come back and the deeds alone are left with him",
+   "ur": "رسول اللہ ﷺ نے فرمایا: میت کے پیچھے تین چیزیں ہوتی ہیں ان میں سے دو لوٹ آتی ہیں اور ایک ساتھ رہ جاتی ہے اس کے گھر والے ، اس کا مال اور اس کا عمل اس کے پیچھے رہ جا تے ہیں ، گھر والے اور مال لوٹ آ تے ہیں اور عمل ساتھ رہ جاتا ہے ۔"
+  }
+ ],
+ "quran": [
+  {
+   "ref": "Al-Baqara 2:42",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "وَلَا تَلْبِسُوا الْحَقَّ بِالْبَاطِلِ وَتَكْتُمُوا الْحَقَّ وَأَنْتُمْ تَعْلَمُونَ",
+   "en": "And do not mix the truth with falsehood or conceal the truth while you know [it].",
+   "ur": "اور حق کو باطل کے ساتھ نہ ملاؤ، اور سچی بات کو جان بوجھ کر نہ چھپاؤ"
+  },
+  {
+   "ref": "Al-Baqara 2:110",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "وَأَقِيمُوا الصَّلَاةَ وَآتُوا الزَّكَاةَ ۚ وَمَا تُقَدِّمُوا لِأَنْفُسِكُمْ مِنْ خَيْرٍ تَجِدُوهُ عِنْدَ اللَّهِ ۗ إِنَّ اللَّهَ بِمَا تَعْمَلُونَ بَصِيرٌ",
+   "en": "And establish prayer and give zakah, and whatever good you put forward for yourselves - you will find it with Allah. Indeed, Allah of what you do, is Seeing.",
+   "ur": "اور نماز ادا کرتے رہو اور زکوٰة دیتے رہو۔ اور جو بھلائی اپنے لیے آگے بھیج رکھو گے، اس کو خدا کے ہاں پا لو گے۔ کچھ شک نہیں کہ خدا تمہارے سب کاموں کو دیکھ رہا ہے"
+  },
+  {
+   "ref": "Al-Baqara 2:115",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "وَلِلَّهِ الْمَشْرِقُ وَالْمَغْرِبُ ۚ فَأَيْنَمَا تُوَلُّوا فَثَمَّ وَجْهُ اللَّهِ ۚ إِنَّ اللَّهَ وَاسِعٌ عَلِيمٌ",
+   "en": "And to Allah belongs the east and the west. So wherever you [might] turn, there is the Face of Allah. Indeed, Allah is all-Encompassing and Knowing.",
+   "ur": "اور مشرق اور مغرب سب خدا ہی کا ہے۔ تو جدھر تم رخ کرو۔ ادھر خدا کی ذات ہے۔ بے شک خدا صاحبِ وسعت اور باخبر ہے"
+  },
+  {
+   "ref": "Al-Baqara 2:152",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ",
+   "en": "So remember Me; I will remember you. And be grateful to Me and do not deny Me.",
+   "ur": "سو تم مجھے یاد کرو۔ میں تمہیں یاد کیا کروں گا۔ اور میرے احسان مانتے رہنا اور ناشکری نہ کرنا"
+  },
+  {
+   "ref": "Al-Baqara 2:153",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا اسْتَعِينُوا بِالصَّبْرِ وَالصَّلَاةِ ۚ إِنَّ اللَّهَ مَعَ الصَّابِرِينَ",
+   "en": "O you who have believed, seek help through patience and prayer. Indeed, Allah is with the patient.",
+   "ur": "اے ایمان والو صبر اور نماز سے مدد لیا کرو بےشک خدا صبر کرنے والوں کے ساتھ ہے"
+  },
+  {
+   "ref": "Al-Baqara 2:163",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "وَإِلَٰهُكُمْ إِلَٰهٌ وَاحِدٌ ۖ لَا إِلَٰهَ إِلَّا هُوَ الرَّحْمَٰنُ الرَّحِيمُ",
+   "en": "And your god is one God. There is no deity [worthy of worship] except Him, the Entirely Merciful, the Especially Merciful.",
+   "ur": "اور (لوگو) تمہارا معبود خدائے واحد ہے اس بڑے مہربان (اور) رحم کرنے کے سوا کوئی عبادت کے لائق نہیں"
+  },
+  {
+   "ref": "Al-Baqara 2:186",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ ۖ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ ۖ فَلْيَسْتَجِيبُوا لِي وَلْيُؤْمِنُوا بِي لَعَلَّهُمْ يَرْشُدُونَ",
+   "en": "And when My servants ask you, [O Muhammad], concerning Me - indeed I am near. I respond to the invocation of the supplicant when he calls upon Me. So let them respond to Me [by obedience] and believe in Me that they may be [rightly] guided.",
+   "ur": "اور (اے پیغمبر) جب تم سے میرے بندے میرے بارے میں دریافت کریں تو (کہہ دو کہ) میں تو (تمہارے) پاس ہوں جب کوئی پکارنے والا مجھے پکارتا ہے تو میں اس کی دعا قبول کرتا ہوں تو ان کو چاہیئے کہ میرے حکموں کو مانیں اور مجھ پر ایمان لائیں تاکہ نیک رستہ پائیں"
+  },
+  {
+   "ref": "Al-Baqara 2:195",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "وَأَنْفِقُوا فِي سَبِيلِ اللَّهِ وَلَا تُلْقُوا بِأَيْدِيكُمْ إِلَى التَّهْلُكَةِ ۛ وَأَحْسِنُوا ۛ إِنَّ اللَّهَ يُحِبُّ الْمُحْسِنِينَ",
+   "en": "And spend in the way of Allah and do not throw [yourselves] with your [own] hands into destruction [by refraining]. And do good; indeed, Allah loves the doers of good.",
+   "ur": "اور خدا کی راہ میں (مال) خرچ کرو اور اپنے آپ کو ہلاکت میں نہ ڈالو اور نیکی کرو بےشک خدا نیکی کرنے والوں کو دوست رکھتا ہے"
+  },
+  {
+   "ref": "Al-Baqara 2:261",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "مَثَلُ الَّذِينَ يُنْفِقُونَ أَمْوَالَهُمْ فِي سَبِيلِ اللَّهِ كَمَثَلِ حَبَّةٍ أَنْبَتَتْ سَبْعَ سَنَابِلَ فِي كُلِّ سُنْبُلَةٍ مِائَةُ حَبَّةٍ ۗ وَاللَّهُ يُضَاعِفُ لِمَنْ يَشَاءُ ۗ وَاللَّهُ وَاسِعٌ عَلِيمٌ",
+   "en": "The example of those who spend their wealth in the way of Allah is like a seed [of grain] which grows seven spikes; in each spike is a hundred grains. And Allah multiplies [His reward] for whom He wills. And Allah is all-Encompassing and Knowing.",
+   "ur": "جو لوگ اپنا مال خدا کی راہ میں خرچ کرتے ہیں ان (کے مال) کی مثال اس دانے کی سی ہے جس سے سات بالیں اگیں اور ہر ایک بال میں سو سو دانے ہوں اور خدا جس (کے مال) کو چاہتا ہے زیادہ کرتا ہے۔ وہ بڑی کشائش والا اور سب کچھ جاننے والا ہے"
+  },
+  {
+   "ref": "Al-Baqara 2:263",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "۞ قَوْلٌ مَعْرُوفٌ وَمَغْفِرَةٌ خَيْرٌ مِنْ صَدَقَةٍ يَتْبَعُهَا أَذًى ۗ وَاللَّهُ غَنِيٌّ حَلِيمٌ",
+   "en": "Kind speech and forgiveness are better than charity followed by injury. And Allah is Free of need and Forbearing.",
+   "ur": "جس خیرات دینے کے بعد (لینے والے کو) ایذا دی جائے اس سے تو نرم بات کہہ دینی اور (اس کی بے ادبی سے) درگزر کرنا بہتر ہے اور خدا بےپروا اور بردبار ہے"
+  },
+  {
+   "ref": "Al-Baqara 2:268",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "الشَّيْطَانُ يَعِدُكُمُ الْفَقْرَ وَيَأْمُرُكُمْ بِالْفَحْشَاءِ ۖ وَاللَّهُ يَعِدُكُمْ مَغْفِرَةً مِنْهُ وَفَضْلًا ۗ وَاللَّهُ وَاسِعٌ عَلِيمٌ",
+   "en": "Satan threatens you with poverty and orders you to immorality, while Allah promises you forgiveness from Him and bounty. And Allah is all-Encompassing and Knowing.",
+   "ur": "(اور دیکھنا) شیطان (کا کہنا نہ ماننا وہ) تمہیں تنگ دستی کا خوف دلاتا اور بےحیائی کے کام کر نے کو کہتا ہے۔ اور خدا تم سے اپنی بخشش اور رحمت کا وعدہ کرتا ہے۔ اور خدا بڑی کشائش والا (اور) سب کچھ جاننے والا ہے"
+  },
+  {
+   "ref": "Al-Baqara 2:271",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "إِنْ تُبْدُوا الصَّدَقَاتِ فَنِعِمَّا هِيَ ۖ وَإِنْ تُخْفُوهَا وَتُؤْتُوهَا الْفُقَرَاءَ فَهُوَ خَيْرٌ لَكُمْ ۚ وَيُكَفِّرُ عَنْكُمْ مِنْ سَيِّئَاتِكُمْ ۗ وَاللَّهُ بِمَا تَعْمَلُونَ خَبِيرٌ",
+   "en": "If you disclose your charitable expenditures, they are good; but if you conceal them and give them to the poor, it is better for you, and He will remove from you some of your misdeeds [thereby]. And Allah, with what you do, is [fully] Acquainted.",
+   "ur": "اگر تم خیرات ظاہر دو تو وہ بھی خوب ہے اور اگر پوشیدہ دو اور دو بھی اہل حاجت کو تو وہ خوب تر ہے اور (اس طرح کا دینا) تمہارے گناہوں کو بھی دور کردے گا۔ اور خدا کو تمہارے سب کاموں کی خبر ہے"
+  },
+  {
+   "ref": "Al-Baqara 2:276",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "يَمْحَقُ اللَّهُ الرِّبَا وَيُرْبِي الصَّدَقَاتِ ۗ وَاللَّهُ لَا يُحِبُّ كُلَّ كَفَّارٍ أَثِيمٍ",
+   "en": "Allah destroys interest and gives increase for charities. And Allah does not like every sinning disbeliever.",
+   "ur": "خدا سود کو نابود (یعنی بےبرکت) کرتا اور خیرات (کی برکت) کو بڑھاتا ہے اور خدا کسی ناشکرے گنہگار کو دوست نہیں رکھتا"
+  },
+  {
+   "ref": "Al-Baqara 2:277",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "إِنَّ الَّذِينَ آمَنُوا وَعَمِلُوا الصَّالِحَاتِ وَأَقَامُوا الصَّلَاةَ وَآتَوُا الزَّكَاةَ لَهُمْ أَجْرُهُمْ عِنْدَ رَبِّهِمْ وَلَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ",
+   "en": "Indeed, those who believe and do righteous deeds and establish prayer and give zakah will have their reward with their Lord, and there will be no fear concerning them, nor will they grieve.",
+   "ur": "جو لوگ ایمان لائے اور نیک عمل کرتے اور نماز پڑھتے اور زکوٰة دیتے رہے ان کو ان کے کاموں کا صلہ خدا کے ہاں ملے گا اور (قیامت کے دن) ان کو نہ کچھ خوف ہوا اور نہ وہ غمناک ہوں گے"
+  },
+  {
+   "ref": "Al-Baqara 2:280",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "وَإِنْ كَانَ ذُو عُسْرَةٍ فَنَظِرَةٌ إِلَىٰ مَيْسَرَةٍ ۚ وَأَنْ تَصَدَّقُوا خَيْرٌ لَكُمْ ۖ إِنْ كُنْتُمْ تَعْلَمُونَ",
+   "en": "And if someone is in hardship, then [let there be] postponement until [a time of] ease. But if you give [from your right as] charity, then it is better for you, if you only knew.",
+   "ur": "اور اگر قرض لینے والا تنگ دست ہو تو (اسے) کشائش (کے حاصل ہونے) تک مہلت (دو) اور اگر (زر قرض) بخش ہی دو توتمہارے لئے زیادہ اچھا ہے بشرطیکہ سمجھو"
+  },
+  {
+   "ref": "Al-Baqara 2:281",
+   "ref_ur": "سُورَةُ البَقَرَةِ",
+   "ar": "وَاتَّقُوا يَوْمًا تُرْجَعُونَ فِيهِ إِلَى اللَّهِ ۖ ثُمَّ تُوَفَّىٰ كُلُّ نَفْسٍ مَا كَسَبَتْ وَهُمْ لَا يُظْلَمُونَ",
+   "en": "And fear a Day when you will be returned to Allah. Then every soul will be compensated for what it earned, and they will not be treated unjustly.",
+   "ur": "اور اس دن سے ڈرو جب کہ تم خدا کے حضور میں لوٹ کر جاؤ گے اور ہر شخص اپنے اعمال کا پورا پورا بدلہ پائے گا۔ اور کسی کا کچھ نقصان نہ ہوگا"
+  },
+  {
+   "ref": "Aal-i-Imraan 3:8",
+   "ref_ur": "سُورَةُ آلِ عِمۡرَانَ",
+   "ar": "رَبَّنَا لَا تُزِغْ قُلُوبَنَا بَعْدَ إِذْ هَدَيْتَنَا وَهَبْ لَنَا مِنْ لَدُنْكَ رَحْمَةً ۚ إِنَّكَ أَنْتَ الْوَهَّابُ",
+   "en": "[Who say], \"Our Lord, let not our hearts deviate after You have guided us and grant us from Yourself mercy. Indeed, You are the Bestower.",
+   "ur": "اے پروردگار جب تو نے ہمیں ہدایت بخشی ہے تو اس کے بعد ہمارے دلوں میں کجی نہ پیدا کر دیجیو اور ہمیں اپنے ہاں سے نعمت عطا فرما تو تو بڑا عطا فرمانے والا ہے"
+  },
+  {
+   "ref": "Aal-i-Imraan 3:31",
+   "ref_ur": "سُورَةُ آلِ عِمۡرَانَ",
+   "ar": "قُلْ إِنْ كُنْتُمْ تُحِبُّونَ اللَّهَ فَاتَّبِعُونِي يُحْبِبْكُمُ اللَّهُ وَيَغْفِرْ لَكُمْ ذُنُوبَكُمْ ۗ وَاللَّهُ غَفُورٌ رَحِيمٌ",
+   "en": "Say, [O Muhammad], \"If you should love Allah, then follow me, [so] Allah will love you and forgive you your sins. And Allah is Forgiving and Merciful.\"",
+   "ur": "(اے پیغمبر لوگوں سے) کہہ دو کہ اگر تم خدا کو دوست رکھتے ہو تو میری پیروی کرو خدا بھی تمہیں دوست رکھے گا اور تمہارے گناہ معاف کر دے گا اور خدا بخشنے والا مہربان ہے"
+  },
+  {
+   "ref": "Aal-i-Imraan 3:92",
+   "ref_ur": "سُورَةُ آلِ عِمۡرَانَ",
+   "ar": "لَنْ تَنَالُوا الْبِرَّ حَتَّىٰ تُنْفِقُوا مِمَّا تُحِبُّونَ ۚ وَمَا تُنْفِقُوا مِنْ شَيْءٍ فَإِنَّ اللَّهَ بِهِ عَلِيمٌ",
+   "en": "Never will you attain the good [reward] until you spend [in the way of Allah] from that which you love. And whatever you spend - indeed, Allah is Knowing of it.",
+   "ur": "(مومنو!) جب تک تم ان چیزوں میں سے جو تمھیں عزیز ہیں (راہِ خدا میں) صرف نہ کرو گے کبھی نیکی حاصل نہ کر سکو گے اور جو چیز تم صرف کرو گے خدا اس کو جانتا ہے"
+  },
+  {
+   "ref": "Aal-i-Imraan 3:102",
+   "ref_ur": "سُورَةُ آلِ عِمۡرَانَ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللَّهَ حَقَّ تُقَاتِهِ وَلَا تَمُوتُنَّ إِلَّا وَأَنْتُمْ مُسْلِمُونَ",
+   "en": "O you who have believed, fear Allah as He should be feared and do not die except as Muslims [in submission to Him].",
+   "ur": "مومنو! خدا سے ڈرو جیسا کہ اس سے ڈرنے کا حق ہے اور مرنا تو مسلمان ہی مرنا"
+  },
+  {
+   "ref": "Aal-i-Imraan 3:104",
+   "ref_ur": "سُورَةُ آلِ عِمۡرَانَ",
+   "ar": "وَلْتَكُنْ مِنْكُمْ أُمَّةٌ يَدْعُونَ إِلَى الْخَيْرِ وَيَأْمُرُونَ بِالْمَعْرُوفِ وَيَنْهَوْنَ عَنِ الْمُنْكَرِ ۚ وَأُولَٰئِكَ هُمُ الْمُفْلِحُونَ",
+   "en": "And let there be [arising] from you a nation inviting to [all that is] good, enjoining what is right and forbidding what is wrong, and those will be the successful.",
+   "ur": "اور تم میں ایک جماعت ایسی ہونی چاہیئے جو لوگوں کو نیکی کی طرف بلائے اور اچھے کام کرنے کا حکم دے اور برے کاموں سے منع کرے یہی لوگ ہیں جو نجات پانے والے ہیں"
+  },
+  {
+   "ref": "Aal-i-Imraan 3:133-134",
+   "ref_ur": "سُورَةُ آلِ عِمۡرَانَ",
+   "ar": "۞ وَسَارِعُوا إِلَىٰ مَغْفِرَةٍ مِنْ رَبِّكُمْ وَجَنَّةٍ عَرْضُهَا السَّمَاوَاتُ وَالْأَرْضُ أُعِدَّتْ لِلْمُتَّقِينَ الَّذِينَ يُنْفِقُونَ فِي السَّرَّاءِ وَالضَّرَّاءِ وَالْكَاظِمِينَ الْغَيْظَ وَالْعَافِينَ عَنِ النَّاسِ ۗ وَاللَّهُ يُحِبُّ الْمُحْسِنِينَ",
+   "en": "And hasten to forgiveness from your Lord and a garden as wide as the heavens and earth, prepared for the righteous Who spend [in the cause of Allah] during ease and hardship and who restrain anger and who pardon the people - and Allah loves the doers of good;",
+   "ur": "اپنے پروردگار کی بخشش اور بہشت کی طرف لپکو جس کا عرض آسمان اور زمین کے برابر ہے اور جو (خدا سے) ڈرنے والوں کے لیے تیار کی گئی ہے جو آسودگی اور تنگی میں (اپنا مال خدا کی راہ میں) خرچ کرتےہیں اور غصے کو روکتے اور لوگوں کے قصور معاف کرتے ہیں اور خدا نیکو کاروں کو دوست رکھتا ہے"
+  },
+  {
+   "ref": "Aal-i-Imraan 3:185",
+   "ref_ur": "سُورَةُ آلِ عِمۡرَانَ",
+   "ar": "كُلُّ نَفْسٍ ذَائِقَةُ الْمَوْتِ ۗ وَإِنَّمَا تُوَفَّوْنَ أُجُورَكُمْ يَوْمَ الْقِيَامَةِ ۖ فَمَنْ زُحْزِحَ عَنِ النَّارِ وَأُدْخِلَ الْجَنَّةَ فَقَدْ فَازَ ۗ وَمَا الْحَيَاةُ الدُّنْيَا إِلَّا مَتَاعُ الْغُرُورِ",
+   "en": "Every soul will taste death, and you will only be given your [full] compensation on the Day of Resurrection. So he who is drawn away from the Fire and admitted to Paradise has attained [his desire]. And what is the life of this world except the enjoyment of delusion.",
+   "ur": "ہر متنفس کو موت کا مزا چکھنا ہے اور تم کو قیامت کے دن تمہارے اعمال کا پورا پورا بدلا دیا جائے گا۔ تو جو شخص آتش جہنم سے دور رکھا گیا اور بہشت میں داخل کیا گیا وہ مراد کو پہنچ گیا اور دنیا کی زندگی تو دھوکے کا سامان ہے"
+  },
+  {
+   "ref": "Aal-i-Imraan 3:190",
+   "ref_ur": "سُورَةُ آلِ عِمۡرَانَ",
+   "ar": "إِنَّ فِي خَلْقِ السَّمَاوَاتِ وَالْأَرْضِ وَاخْتِلَافِ اللَّيْلِ وَالنَّهَارِ لَآيَاتٍ لِأُولِي الْأَلْبَابِ",
+   "en": "Indeed, in the creation of the heavens and the earth and the alternation of the night and the day are signs for those of understanding.",
+   "ur": "بے شک آسمانوں اور زمین کی پیدائش اور رات اور دن کے بدل بدل کے آنے جانے میں عقل والوں کے لیے نشانیاں ہیں"
+  },
+  {
+   "ref": "An-Nisaa 4:28",
+   "ref_ur": "سُورَةُ النِّسَاءِ",
+   "ar": "يُرِيدُ اللَّهُ أَنْ يُخَفِّفَ عَنْكُمْ ۚ وَخُلِقَ الْإِنْسَانُ ضَعِيفًا",
+   "en": "And Allah wants to lighten for you [your difficulties]; and mankind was created weak.",
+   "ur": "خدا چاہتا ہے کہ تم پر سے بوجھ ہلکا کرے اور انسان (طبعاً) کمزور پیدا ہوا ہے"
+  },
+  {
+   "ref": "An-Nisaa 4:29",
+   "ref_ur": "سُورَةُ النِّسَاءِ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا لَا تَأْكُلُوا أَمْوَالَكُمْ بَيْنَكُمْ بِالْبَاطِلِ إِلَّا أَنْ تَكُونَ تِجَارَةً عَنْ تَرَاضٍ مِنْكُمْ ۚ وَلَا تَقْتُلُوا أَنْفُسَكُمْ ۚ إِنَّ اللَّهَ كَانَ بِكُمْ رَحِيمًا",
+   "en": "O you who have believed, do not consume one another's wealth unjustly but only [in lawful] business by mutual consent. And do not kill yourselves [or one another]. Indeed, Allah is to you ever Merciful.",
+   "ur": "مومنو! ایک دوسرے کا مال ناحق نہ کھاؤ ہاں اگر آپس کی رضامندی سے تجارت کا لین دین ہو (اور اس سے مالی فائدہ حاصل ہو جائے تو وہ جائز ہے) اور اپنے آپ کو ہلاک نہ کرو کچھ شک نہیں کہ خدا تم پر مہربان ہے"
+  },
+  {
+   "ref": "An-Nisaa 4:31",
+   "ref_ur": "سُورَةُ النِّسَاءِ",
+   "ar": "إِنْ تَجْتَنِبُوا كَبَائِرَ مَا تُنْهَوْنَ عَنْهُ نُكَفِّرْ عَنْكُمْ سَيِّئَاتِكُمْ وَنُدْخِلْكُمْ مُدْخَلًا كَرِيمًا",
+   "en": "If you avoid the major sins which you are forbidden, We will remove from you your lesser sins and admit you to a noble entrance [into Paradise].",
+   "ur": "اگر تم بڑے بڑے گناہوں سے جن سے تم کو منع کیا جاتا ہے اجتناب رکھو گے تو ہم تمہارے (چھوٹے چھوٹے) گناہ معاف کردیں گے اور تمہیں عزت کے مکانوں میں داخل کریں گے"
+  },
+  {
+   "ref": "An-Nisaa 4:58",
+   "ref_ur": "سُورَةُ النِّسَاءِ",
+   "ar": "۞ إِنَّ اللَّهَ يَأْمُرُكُمْ أَنْ تُؤَدُّوا الْأَمَانَاتِ إِلَىٰ أَهْلِهَا وَإِذَا حَكَمْتُمْ بَيْنَ النَّاسِ أَنْ تَحْكُمُوا بِالْعَدْلِ ۚ إِنَّ اللَّهَ نِعِمَّا يَعِظُكُمْ بِهِ ۗ إِنَّ اللَّهَ كَانَ سَمِيعًا بَصِيرًا",
+   "en": "Indeed, Allah commands you to render trusts to whom they are due and when you judge between people to judge with justice. Excellent is that which Allah instructs you. Indeed, Allah is ever Hearing and Seeing.",
+   "ur": "خدا تم کو حکم دیتا ہے کہ امانت والوں کی امانتیں ان کے حوالے کردیا کرو اور جب لوگوں میں فیصلہ کرنے لگو تو انصاف سے فیصلہ کیا کرو خدا تمہیں بہت خوب نصیحت کرتا ہے بےشک خدا سنتا اور دیکھتا ہے"
+  },
+  {
+   "ref": "An-Nisaa 4:86",
+   "ref_ur": "سُورَةُ النِّسَاءِ",
+   "ar": "وَإِذَا حُيِّيتُمْ بِتَحِيَّةٍ فَحَيُّوا بِأَحْسَنَ مِنْهَا أَوْ رُدُّوهَا ۗ إِنَّ اللَّهَ كَانَ عَلَىٰ كُلِّ شَيْءٍ حَسِيبًا",
+   "en": "And when you are greeted with a greeting, greet [in return] with one better than it or [at least] return it [in a like manner]. Indeed, Allah is ever, over all things, an Accountant.",
+   "ur": "اور جب تم کو کوئی دعا دے تو (جواب میں) تم اس سے بہتر (کلمے) سے (اسے) دعا دو یا انہیں لفظوں سے دعا دو بےشک خدا ہر چیز کا حساب لینے والا ہے"
+  },
+  {
+   "ref": "An-Nisaa 4:110",
+   "ref_ur": "سُورَةُ النِّسَاءِ",
+   "ar": "وَمَنْ يَعْمَلْ سُوءًا أَوْ يَظْلِمْ نَفْسَهُ ثُمَّ يَسْتَغْفِرِ اللَّهَ يَجِدِ اللَّهَ غَفُورًا رَحِيمًا",
+   "en": "And whoever does a wrong or wrongs himself but then seeks forgiveness of Allah will find Allah Forgiving and Merciful.",
+   "ur": "اور جو شخص کوئی برا کام کر بیٹھے یا اپنے حق میں ظلم کرلے پھر خدا سے بخشش مانگے تو خدا کو بخشنے والا اور مہربان پائے گا"
+  },
+  {
+   "ref": "An-Nisaa 4:147",
+   "ref_ur": "سُورَةُ النِّسَاءِ",
+   "ar": "مَا يَفْعَلُ اللَّهُ بِعَذَابِكُمْ إِنْ شَكَرْتُمْ وَآمَنْتُمْ ۚ وَكَانَ اللَّهُ شَاكِرًا عَلِيمًا",
+   "en": "What would Allah do with your punishment if you are grateful and believe? And ever is Allah Appreciative and Knowing.",
+   "ur": "اگر تم (خدا کے شکرگزار رہو اور (اس پر) ایمان لے آؤ تو خدا تم کو عذاب دے کر کیا کرے گا۔ اور خدا تو قدرشناس اور دانا ہے"
+  },
+  {
+   "ref": "Al-Maaida 5:8",
+   "ref_ur": "سُورَةُ المَائـِدَةِ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا كُونُوا قَوَّامِينَ لِلَّهِ شُهَدَاءَ بِالْقِسْطِ ۖ وَلَا يَجْرِمَنَّكُمْ شَنَآنُ قَوْمٍ عَلَىٰ أَلَّا تَعْدِلُوا ۚ اعْدِلُوا هُوَ أَقْرَبُ لِلتَّقْوَىٰ ۖ وَاتَّقُوا اللَّهَ ۚ إِنَّ اللَّهَ خَبِيرٌ بِمَا تَعْمَلُونَ",
+   "en": "O you who have believed, be persistently standing firm for Allah, witnesses in justice, and do not let the hatred of a people prevent you from being just. Be just; that is nearer to righteousness. And fear Allah; indeed, Allah is Acquainted with what you do.",
+   "ur": "اے ایمان والوں! خدا کے لیے انصاف کی گواہی دینے کے لیے کھڑے ہو جایا کرو۔ اور لوگوں کی دشمنی تم کو اس بات پر آمادہ نہ کرے کہ انصاف چھوڑ دو۔ انصاف کیا کرو کہ یہی پرہیزگاری کی بات ہے اور خدا سے ڈرتے رہو۔ کچھ شک نہیں کہ خدا تمہارے سب اعمال سے خبردار ہے"
+  },
+  {
+   "ref": "Al-An'aam 6:59",
+   "ref_ur": "سُورَةُ الأَنۡعَامِ",
+   "ar": "۞ وَعِنْدَهُ مَفَاتِحُ الْغَيْبِ لَا يَعْلَمُهَا إِلَّا هُوَ ۚ وَيَعْلَمُ مَا فِي الْبَرِّ وَالْبَحْرِ ۚ وَمَا تَسْقُطُ مِنْ وَرَقَةٍ إِلَّا يَعْلَمُهَا وَلَا حَبَّةٍ فِي ظُلُمَاتِ الْأَرْضِ وَلَا رَطْبٍ وَلَا يَابِسٍ إِلَّا فِي كِتَابٍ مُبِينٍ",
+   "en": "And with Him are the keys of the unseen; none knows them except Him. And He knows what is on the land and in the sea. Not a leaf falls but that He knows it. And no grain is there within the darknesses of the earth and no moist or dry [thing] but that it is [written] in a clear record.",
+   "ur": "اور اسی کے پاس غیب کی کنجیاں ہیں جن کو اس کے سوا کوئی نہیں جانتا۔ اور اسے جنگلوں اور دریاؤں کی سب چیزوں کا علم ہے۔ اور کوئی پتہ نہیں جھڑتا مگر وہ اس کو جانتا ہے اور زمین کے اندھیروں میں کوئی دانہ اور کوئی ہری اور سوکھی چیز نہیں ہے مگر کتاب روشن میں (لکھی ہوئی) ہے"
+  },
+  {
+   "ref": "Al-An'aam 6:103",
+   "ref_ur": "سُورَةُ الأَنۡعَامِ",
+   "ar": "لَا تُدْرِكُهُ الْأَبْصَارُ وَهُوَ يُدْرِكُ الْأَبْصَارَ ۖ وَهُوَ اللَّطِيفُ الْخَبِيرُ",
+   "en": "Vision perceives Him not, but He perceives [all] vision; and He is the Subtle, the Acquainted.",
+   "ur": "(وہ ایسا ہے کہ) نگاہیں اس کا ادراک نہیں کرسکتیں اور وہ نگاہوں کا ادراک کرسکتا ہے اور وہ بھید جاننے والا خبردار ہے"
+  },
+  {
+   "ref": "Al-An'aam 6:120",
+   "ref_ur": "سُورَةُ الأَنۡعَامِ",
+   "ar": "وَذَرُوا ظَاهِرَ الْإِثْمِ وَبَاطِنَهُ ۚ إِنَّ الَّذِينَ يَكْسِبُونَ الْإِثْمَ سَيُجْزَوْنَ بِمَا كَانُوا يَقْتَرِفُونَ",
+   "en": "And leave what is apparent of sin and what is concealed thereof. Indeed, those who earn [blame for] sin will be recompensed for that which they used to commit.",
+   "ur": "اور ظاہری اور پوشیدہ (ہر طرح کا) گناہ ترک کر دو جو لوگ گناہ کرتے ہیں وہ عنقریب اپنے کئے کی سزا پائیں گے"
+  },
+  {
+   "ref": "Al-An'aam 6:160",
+   "ref_ur": "سُورَةُ الأَنۡعَامِ",
+   "ar": "مَنْ جَاءَ بِالْحَسَنَةِ فَلَهُ عَشْرُ أَمْثَالِهَا ۖ وَمَنْ جَاءَ بِالسَّيِّئَةِ فَلَا يُجْزَىٰ إِلَّا مِثْلَهَا وَهُمْ لَا يُظْلَمُونَ",
+   "en": "Whoever comes [on the Day of Judgement] with a good deed will have ten times the like thereof [to his credit], and whoever comes with an evil deed will not be recompensed except the like thereof; and they will not be wronged.",
+   "ur": "اور جو کوئی (خدا کے حضور) نیکی لے کر آئے گا اس کو ویسی دس نیکیاں ملیں گی اور جو برائی لائے گا اسے سزا ویسے ہی ملے گی اور ان پر ظلم نہیں کیا جائے گا"
+  },
+  {
+   "ref": "Al-An'aam 6:162-163",
+   "ref_ur": "سُورَةُ الأَنۡعَامِ",
+   "ar": "قُلْ إِنَّ صَلَاتِي وَنُسُكِي وَمَحْيَايَ وَمَمَاتِي لِلَّهِ رَبِّ الْعَالَمِينَ لَا شَرِيكَ لَهُ ۖ وَبِذَٰلِكَ أُمِرْتُ وَأَنَا أَوَّلُ الْمُسْلِمِينَ",
+   "en": "Say, \"Indeed, my prayer, my rites of sacrifice, my living and my dying are for Allah, Lord of the worlds. No partner has He. And this I have been commanded, and I am the first [among you] of the Muslims.\"",
+   "ur": "(یہ بھی) کہہ دو کہ میری نماز اور میری عبادت اور میرا جینا اور میرا مرنا سب خدائے رب العالمین ہی کے لیے ہے جس کا کوئی شریک نہیں اور مجھ کو اسی بات کا حکم ملا ہے اور میں سب سے اول فرمانبردار ہوں"
+  },
+  {
+   "ref": "Al-A'raaf 7:23",
+   "ref_ur": "سُورَةُ الأَعۡرَافِ",
+   "ar": "قَالَا رَبَّنَا ظَلَمْنَا أَنْفُسَنَا وَإِنْ لَمْ تَغْفِرْ لَنَا وَتَرْحَمْنَا لَنَكُونَنَّ مِنَ الْخَاسِرِينَ",
+   "en": "They said, \"Our Lord, we have wronged ourselves, and if You do not forgive us and have mercy upon us, we will surely be among the losers.\"",
+   "ur": "دونوں عرض کرنے لگے کہ پروردگار ہم نے اپنی جانوں پر ظلم کیا اور اگر تو ہمیں نہیں بخشے گا اور ہم پر رحم نہیں کرے گا تو ہم تباہ ہو جائیں گے"
+  },
+  {
+   "ref": "Al-A'raaf 7:31",
+   "ref_ur": "سُورَةُ الأَعۡرَافِ",
+   "ar": "۞ يَا بَنِي آدَمَ خُذُوا زِينَتَكُمْ عِنْدَ كُلِّ مَسْجِدٍ وَكُلُوا وَاشْرَبُوا وَلَا تُسْرِفُوا ۚ إِنَّهُ لَا يُحِبُّ الْمُسْرِفِينَ",
+   "en": "O children of Adam, take your adornment at every masjid, and eat and drink, but be not excessive. Indeed, He likes not those who commit excess.",
+   "ur": "اے نبی آدم! ہر نماز کے وقت اپنے تئیں مزّین کیا کرو اور کھاؤ اور پیؤ اور بےجا نہ اڑاؤ کہ خدا بےجا اڑانے والوں کو دوست نہیں رکھتا"
+  },
+  {
+   "ref": "Al-A'raaf 7:55",
+   "ref_ur": "سُورَةُ الأَعۡرَافِ",
+   "ar": "ادْعُوا رَبَّكُمْ تَضَرُّعًا وَخُفْيَةً ۚ إِنَّهُ لَا يُحِبُّ الْمُعْتَدِينَ",
+   "en": "Call upon your Lord in humility and privately; indeed, He does not like transgressors.",
+   "ur": "(لوگو) اپنے پروردگار سے عاجزی سے اور چپکے چپکے دعائیں مانگا کرو۔ وہ حد سے بڑھنے والوں کو دوست نہیں رکھتا"
+  },
+  {
+   "ref": "Al-A'raaf 7:56",
+   "ref_ur": "سُورَةُ الأَعۡرَافِ",
+   "ar": "وَلَا تُفْسِدُوا فِي الْأَرْضِ بَعْدَ إِصْلَاحِهَا وَادْعُوهُ خَوْفًا وَطَمَعًا ۚ إِنَّ رَحْمَتَ اللَّهِ قَرِيبٌ مِنَ الْمُحْسِنِينَ",
+   "en": "And cause not corruption upon the earth after its reformation. And invoke Him in fear and aspiration. Indeed, the mercy of Allah is near to the doers of good.",
+   "ur": "اور ملک میں اصلاح کے بعد خرابی نہ کرنا اور خدا سے خوف کرتے ہوئے اور امید رکھ کر دعائیں مانگتے رہنا۔ کچھ شک نہیں کہ خدا کی رحمت نیکی کرنے والوں سے قریب ہے"
+  },
+  {
+   "ref": "Al-A'raaf 7:180",
+   "ref_ur": "سُورَةُ الأَعۡرَافِ",
+   "ar": "وَلِلَّهِ الْأَسْمَاءُ الْحُسْنَىٰ فَادْعُوهُ بِهَا ۖ وَذَرُوا الَّذِينَ يُلْحِدُونَ فِي أَسْمَائِهِ ۚ سَيُجْزَوْنَ مَا كَانُوا يَعْمَلُونَ",
+   "en": "And to Allah belong the best names, so invoke Him by them. And leave [the company of] those who practice deviation concerning His names. They will be recompensed for what they have been doing.",
+   "ur": "اور خدا کے سب نام اچھے ہی اچھے ہیں۔ تو اس کو اس کے ناموں سے پکارا کرو اور جو لوگ اس کے ناموں میں کجی اختیار کرتے ہیں ان کو چھوڑ دو۔ وہ جو کچھ کر رہے ہیں عنقریب اس کی سزا پائیں گے"
+  },
+  {
+   "ref": "Al-A'raaf 7:199",
+   "ref_ur": "سُورَةُ الأَعۡرَافِ",
+   "ar": "خُذِ الْعَفْوَ وَأْمُرْ بِالْعُرْفِ وَأَعْرِضْ عَنِ الْجَاهِلِينَ",
+   "en": "Take what is given freely, enjoin what is good, and turn away from the ignorant.",
+   "ur": "(اے محمدﷺ) عفو اختیار کرو اور نیک کام کرنے کا حکم دو اور جاہلوں سے کنارہ کرلو"
+  },
+  {
+   "ref": "Al-A'raaf 7:205",
+   "ref_ur": "سُورَةُ الأَعۡرَافِ",
+   "ar": "وَاذْكُرْ رَبَّكَ فِي نَفْسِكَ تَضَرُّعًا وَخِيفَةً وَدُونَ الْجَهْرِ مِنَ الْقَوْلِ بِالْغُدُوِّ وَالْآصَالِ وَلَا تَكُنْ مِنَ الْغَافِلِينَ",
+   "en": "And remember your Lord within yourself in humility and in fear without being apparent in speech - in the mornings and the evenings. And do not be among the heedless.",
+   "ur": "اور اپنے پروردگار کو دل ہی دل میں عاجزی اور خوف سے اور پست آواز سے صبح وشام یاد کرتے رہو اور (دیکھنا) غافل نہ ہونا"
+  },
+  {
+   "ref": "At-Tawba 9:51",
+   "ref_ur": "سُورَةُ التَّوۡبَةِ",
+   "ar": "قُلْ لَنْ يُصِيبَنَا إِلَّا مَا كَتَبَ اللَّهُ لَنَا هُوَ مَوْلَانَا ۚ وَعَلَى اللَّهِ فَلْيَتَوَكَّلِ الْمُؤْمِنُونَ",
+   "en": "Say, \"Never will we be struck except by what Allah has decreed for us; He is our protector.\" And upon Allah let the believers rely.",
+   "ur": "کہہ دو کہ ہم کو کوئی مصیبت نہیں پہنچ سکتی بجز اس کے جو خدا نے ہمارے لیے لکھ دی ہو وہی ہمارا کارساز ہے۔ اور مومنوں کو خدا ہی کا بھروسہ رکھنا چاہیئے"
+  },
+  {
+   "ref": "At-Tawba 9:105",
+   "ref_ur": "سُورَةُ التَّوۡبَةِ",
+   "ar": "وَقُلِ اعْمَلُوا فَسَيَرَى اللَّهُ عَمَلَكُمْ وَرَسُولُهُ وَالْمُؤْمِنُونَ ۖ وَسَتُرَدُّونَ إِلَىٰ عَالِمِ الْغَيْبِ وَالشَّهَادَةِ فَيُنَبِّئُكُمْ بِمَا كُنْتُمْ تَعْمَلُونَ",
+   "en": "And say, \"Do [as you will], for Allah will see your deeds, and [so, will] His Messenger and the believers. And you will be returned to the Knower of the unseen and the witnessed, and He will inform you of what you used to do.\"",
+   "ur": "اور ان سے کہہ دو کہ عمل کئے جاؤ۔ خدا اور اس کا رسول اور مومن (سب) تمہارے عملوں کو دیکھ لیں گے۔ اور تم غائب وحاضر کے جاننے والے (خدائے واحد) کی طرف لوٹائے جاؤ گے پھر جو کچھ تم کرتے رہے ہو وہ سب تم کو بتا دے گا"
+  },
+  {
+   "ref": "At-Tawba 9:119",
+   "ref_ur": "سُورَةُ التَّوۡبَةِ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللَّهَ وَكُونُوا مَعَ الصَّادِقِينَ",
+   "en": "O you who have believed, fear Allah and be with those who are true.",
+   "ur": "اے اہل ایمان! خدا سے ڈرتے رہو اور راست بازوں کے ساتھ رہو"
+  },
+  {
+   "ref": "Yunus 10:44",
+   "ref_ur": "سُورَةُ يُونُسَ",
+   "ar": "إِنَّ اللَّهَ لَا يَظْلِمُ النَّاسَ شَيْئًا وَلَٰكِنَّ النَّاسَ أَنْفُسَهُمْ يَظْلِمُونَ",
+   "en": "Indeed, Allah does not wrong the people at all, but it is the people who are wronging themselves.",
+   "ur": "خدا تو لوگوں پر کچھ ظلم نہیں کرتا لیکن لوگ ہی اپنے آپ پر ظلم کرتے ہیں"
+  },
+  {
+   "ref": "Yunus 10:57",
+   "ref_ur": "سُورَةُ يُونُسَ",
+   "ar": "يَا أَيُّهَا النَّاسُ قَدْ جَاءَتْكُمْ مَوْعِظَةٌ مِنْ رَبِّكُمْ وَشِفَاءٌ لِمَا فِي الصُّدُورِ وَهُدًى وَرَحْمَةٌ لِلْمُؤْمِنِينَ",
+   "en": "O mankind, there has to come to you instruction from your Lord and healing for what is in the breasts and guidance and mercy for the believers.",
+   "ur": "لوگو تمہارے پروردگار کی طرف سے نصیحت اور دلوں کی بیماریوں کی شفا۔ اور مومنوں کے لیے ہدایت اور رحمت آپہنچی ہے"
+  },
+  {
+   "ref": "Yunus 10:62",
+   "ref_ur": "سُورَةُ يُونُسَ",
+   "ar": "أَلَا إِنَّ أَوْلِيَاءَ اللَّهِ لَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ",
+   "en": "Unquestionably, [for] the allies of Allah there will be no fear concerning them, nor will they grieve",
+   "ur": "سن رکھو کہ جو خدا کے دوست ہیں ان کو نہ کچھ خوف ہوگا اور نہ وہ غمناک ہوں گے"
+  },
+  {
+   "ref": "Hud 11:6",
+   "ref_ur": "سُورَةُ هُودٍ",
+   "ar": "۞ وَمَا مِنْ دَابَّةٍ فِي الْأَرْضِ إِلَّا عَلَى اللَّهِ رِزْقُهَا وَيَعْلَمُ مُسْتَقَرَّهَا وَمُسْتَوْدَعَهَا ۚ كُلٌّ فِي كِتَابٍ مُبِينٍ",
+   "en": "And there is no creature on earth but that upon Allah is its provision, and He knows its place of dwelling and place of storage. All is in a clear register.",
+   "ur": "اور زمین پر کوئی چلنے پھرنے والا نہیں مگر اس کا رزق خدا کے ذمے ہے وہ جہاں رہتا ہے، اسے بھی جانتا ہے اور جہاں سونپا جاتا ہے اسے بھی۔ یہ سب کچھ کتاب روشن میں (لکھا ہوا) ہے"
+  },
+  {
+   "ref": "Hud 11:114",
+   "ref_ur": "سُورَةُ هُودٍ",
+   "ar": "وَأَقِمِ الصَّلَاةَ طَرَفَيِ النَّهَارِ وَزُلَفًا مِنَ اللَّيْلِ ۚ إِنَّ الْحَسَنَاتِ يُذْهِبْنَ السَّيِّئَاتِ ۚ ذَٰلِكَ ذِكْرَىٰ لِلذَّاكِرِينَ",
+   "en": "And establish prayer at the two ends of the day and at the approach of the night. Indeed, good deeds do away with misdeeds. That is a reminder for those who remember.",
+   "ur": "اور دن کے دونوں سروں (یعنی صبح اور شام کے اوقات میں) اور رات کی چند (پہلی) ساعات میں نماز پڑھا کرو۔ کچھ شک نہیں کہ نیکیاں گناہوں کو دور کر دیتی ہیں۔ یہ ان کے لیے نصیحت ہے جو نصیحت قبول کرنے والے ہیں"
+  },
+  {
+   "ref": "Hud 11:115",
+   "ref_ur": "سُورَةُ هُودٍ",
+   "ar": "وَاصْبِرْ فَإِنَّ اللَّهَ لَا يُضِيعُ أَجْرَ الْمُحْسِنِينَ",
+   "en": "And be patient, for indeed, Allah does not allow to be lost the reward of those who do good.",
+   "ur": "اور صبر کیے رہو کہ خدا نیکوکاروں کا اجر ضائع نہیں کرتا"
+  },
+  {
+   "ref": "Ar-Ra'd 13:28",
+   "ref_ur": "سُورَةُ الرَّعۡدِ",
+   "ar": "الَّذِينَ آمَنُوا وَتَطْمَئِنُّ قُلُوبُهُمْ بِذِكْرِ اللَّهِ ۗ أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ",
+   "en": "Those who have believed and whose hearts are assured by the remembrance of Allah. Unquestionably, by the remembrance of Allah hearts are assured.\"",
+   "ur": "(یعنی) جو لوگ ایمان لاتے اور جن کے دل یادِ خدا سے آرام پاتے ہیں (ان کو) اور سن رکھو کہ خدا کی یاد سے دل آرام پاتے ہیں"
+  },
+  {
+   "ref": "Ibrahim 14:7",
+   "ref_ur": "سُورَةُ إِبۡرَاهِيمَ",
+   "ar": "وَإِذْ تَأَذَّنَ رَبُّكُمْ لَئِنْ شَكَرْتُمْ لَأَزِيدَنَّكُمْ ۖ وَلَئِنْ كَفَرْتُمْ إِنَّ عَذَابِي لَشَدِيدٌ",
+   "en": "And [remember] when your Lord proclaimed, 'If you are grateful, I will surely increase you [in favor]; but if you deny, indeed, My punishment is severe.' \"",
+   "ur": "اور جب تمہارے پروردگار نے (تم کو) آگاہ کیا کہ اگر شکر کرو گے تو میں تمہیں زیادہ دوں گا اور اگر ناشکری کرو گے تو (یاد رکھو کہ) میرا عذاب بھی سخت ہے"
+  },
+  {
+   "ref": "Ibrahim 14:34",
+   "ref_ur": "سُورَةُ إِبۡرَاهِيمَ",
+   "ar": "وَآتَاكُمْ مِنْ كُلِّ مَا سَأَلْتُمُوهُ ۚ وَإِنْ تَعُدُّوا نِعْمَتَ اللَّهِ لَا تُحْصُوهَا ۗ إِنَّ الْإِنْسَانَ لَظَلُومٌ كَفَّارٌ",
+   "en": "And He gave you from all you asked of Him. And if you should count the favor of Allah, you could not enumerate them. Indeed, mankind is [generally] most unjust and ungrateful.",
+   "ur": "اور جو کچھ تم نے مانگا سب میں سے تم کو عنایت کیا۔ اور اگر خدا کے احسان گننے لگو تو شمار نہ کرسکو۔ (مگر لوگ نعمتوں کا شکر نہیں کرتے) کچھ شک نہیں کہ انسان بڑا بےانصاف اور ناشکرا ہے"
+  },
+  {
+   "ref": "An-Nahl 16:18",
+   "ref_ur": "سُورَةُ النَّحۡلِ",
+   "ar": "وَإِنْ تَعُدُّوا نِعْمَةَ اللَّهِ لَا تُحْصُوهَا ۗ إِنَّ اللَّهَ لَغَفُورٌ رَحِيمٌ",
+   "en": "And if you should count the favors of Allah, you could not enumerate them. Indeed, Allah is Forgiving and Merciful.",
+   "ur": "اور اگر تم خدا کی نعمتوں کو شمار کرنا چاہو تو گن نہ سکو۔ بےشک خدا بخشنے والا مہربان ہے"
+  },
+  {
+   "ref": "An-Nahl 16:53",
+   "ref_ur": "سُورَةُ النَّحۡلِ",
+   "ar": "وَمَا بِكُمْ مِنْ نِعْمَةٍ فَمِنَ اللَّهِ ۖ ثُمَّ إِذَا مَسَّكُمُ الضُّرُّ فَإِلَيْهِ تَجْأَرُونَ",
+   "en": "And whatever you have of favor - it is from Allah. Then when adversity touches you, to Him you cry for help.",
+   "ur": "اور جو نعمتیں تم کو میسر ہیں سب خدا کی طرف سے ہیں۔ پھر جب تم کو کوئی تکلیف پہنچتی ہے تو اسی کے آگے چلاتے ہو"
+  },
+  {
+   "ref": "An-Nahl 16:90",
+   "ref_ur": "سُورَةُ النَّحۡلِ",
+   "ar": "۞ إِنَّ اللَّهَ يَأْمُرُ بِالْعَدْلِ وَالْإِحْسَانِ وَإِيتَاءِ ذِي الْقُرْبَىٰ وَيَنْهَىٰ عَنِ الْفَحْشَاءِ وَالْمُنْكَرِ وَالْبَغْيِ ۚ يَعِظُكُمْ لَعَلَّكُمْ تَذَكَّرُونَ",
+   "en": "Indeed, Allah orders justice and good conduct and giving to relatives and forbids immorality and bad conduct and oppression. He admonishes you that perhaps you will be reminded.",
+   "ur": "خدا تم کو انصاف اور احسان کرنے اور رشتہ داروں کو (خرچ سے مدد) دینے کا حکم دیتا ہے۔ اور بےحیائی اور نامعقول کاموں سے اور سرکشی سے منع کرتا ہے (اور) تمہیں نصیحت کرتا ہے تاکہ تم یاد رکھو"
+  },
+  {
+   "ref": "An-Nahl 16:96",
+   "ref_ur": "سُورَةُ النَّحۡلِ",
+   "ar": "مَا عِنْدَكُمْ يَنْفَدُ ۖ وَمَا عِنْدَ اللَّهِ بَاقٍ ۗ وَلَنَجْزِيَنَّ الَّذِينَ صَبَرُوا أَجْرَهُمْ بِأَحْسَنِ مَا كَانُوا يَعْمَلُونَ",
+   "en": "Whatever you have will end, but what Allah has is lasting. And We will surely give those who were patient their reward according to the best of what they used to do.",
+   "ur": "جو کچھ تمہارے پاس ہے وہ ختم ہو جاتا ہے اور جو خدا کے پاس ہے وہ باقی ہے کہ (کبھی ختم نہیں ہوگا) اور جن لوگوں نے صبر کیا ہم اُن کو ان کے اعمال کا بہت اچھا بدلہ دیں گے"
+  },
+  {
+   "ref": "An-Nahl 16:97",
+   "ref_ur": "سُورَةُ النَّحۡلِ",
+   "ar": "مَنْ عَمِلَ صَالِحًا مِنْ ذَكَرٍ أَوْ أُنْثَىٰ وَهُوَ مُؤْمِنٌ فَلَنُحْيِيَنَّهُ حَيَاةً طَيِّبَةً ۖ وَلَنَجْزِيَنَّهُمْ أَجْرَهُمْ بِأَحْسَنِ مَا كَانُوا يَعْمَلُونَ",
+   "en": "Whoever does righteousness, whether male or female, while he is a believer - We will surely cause him to live a good life, and We will surely give them their reward [in the Hereafter] according to the best of what they used to do.",
+   "ur": "جو شخص نیک اعمال کرے گا مرد ہو یا عورت وہ مومن بھی ہوگا تو ہم اس کو (دنیا میں) پاک (اور آرام کی) زندگی سے زندہ رکھیں گے اور (آخرت میں) اُن کے اعمال کا نہایت اچھا صلہ دیں گے"
+  },
+  {
+   "ref": "An-Nahl 16:125",
+   "ref_ur": "سُورَةُ النَّحۡلِ",
+   "ar": "ادْعُ إِلَىٰ سَبِيلِ رَبِّكَ بِالْحِكْمَةِ وَالْمَوْعِظَةِ الْحَسَنَةِ ۖ وَجَادِلْهُمْ بِالَّتِي هِيَ أَحْسَنُ ۚ إِنَّ رَبَّكَ هُوَ أَعْلَمُ بِمَنْ ضَلَّ عَنْ سَبِيلِهِ ۖ وَهُوَ أَعْلَمُ بِالْمُهْتَدِينَ",
+   "en": "Invite to the way of your Lord with wisdom and good instruction, and argue with them in a way that is best. Indeed, your Lord is most knowing of who has strayed from His way, and He is most knowing of who is [rightly] guided.",
+   "ur": "(اے پیغمبر) لوگوں کو دانش اور نیک نصیحت سے اپنے پروردگار کے رستے کی طرف بلاؤ۔ اور بہت ہی اچھے طریق سے ان سے مناظرہ کرو۔ جو اس کے رستے سے بھٹک گیا تمہارا پروردگار اسے بھی خوب جانتا ہے اور جو رستے پر چلنے والے ہیں ان سے بھی خوب واقف ہے"
+  },
+  {
+   "ref": "An-Nahl 16:128",
+   "ref_ur": "سُورَةُ النَّحۡلِ",
+   "ar": "إِنَّ اللَّهَ مَعَ الَّذِينَ اتَّقَوْا وَالَّذِينَ هُمْ مُحْسِنُونَ",
+   "en": "Indeed, Allah is with those who fear Him and those who are doers of good.",
+   "ur": "کچھ شک نہیں کہ جو پرہیزگار ہیں اور جو نیکوکار ہیں خدا ان کا مددگار ہے"
+  },
+  {
+   "ref": "Al-Israa 17:15",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "مَنِ اهْتَدَىٰ فَإِنَّمَا يَهْتَدِي لِنَفْسِهِ ۖ وَمَنْ ضَلَّ فَإِنَّمَا يَضِلُّ عَلَيْهَا ۚ وَلَا تَزِرُ وَازِرَةٌ وِزْرَ أُخْرَىٰ ۗ وَمَا كُنَّا مُعَذِّبِينَ حَتَّىٰ نَبْعَثَ رَسُولًا",
+   "en": "Whoever is guided is only guided for [the benefit of] his soul. And whoever errs only errs against it. And no bearer of burdens will bear the burden of another. And never would We punish until We sent a messenger.",
+   "ur": "جو شخص ہدایت اختیار کرتا ہے تو اپنے لئے اختیار کرتا ہے۔ اور جو گمراہ ہوتا ہے گمراہی کا ضرر بھی اسی کو ہوگا۔ اور کوئی شخص کسی دوسرے کا بوجھ نہیں اٹھائے گا۔ اور جب تک ہم پیغمبر نہ بھیج لیں عذاب نہیں دیا کرتے"
+  },
+  {
+   "ref": "Al-Israa 17:23",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "۞ وَقَضَىٰ رَبُّكَ أَلَّا تَعْبُدُوا إِلَّا إِيَّاهُ وَبِالْوَالِدَيْنِ إِحْسَانًا ۚ إِمَّا يَبْلُغَنَّ عِنْدَكَ الْكِبَرَ أَحَدُهُمَا أَوْ كِلَاهُمَا فَلَا تَقُلْ لَهُمَا أُفٍّ وَلَا تَنْهَرْهُمَا وَقُلْ لَهُمَا قَوْلًا كَرِيمًا",
+   "en": "And your Lord has decreed that you not worship except Him, and to parents, good treatment. Whether one or both of them reach old age [while] with you, say not to them [so much as], \"uff,\" and do not repel them but speak to them a noble word.",
+   "ur": "اور تمہارے پروردگار نے ارشاد فرمایا ہے کہ اس کے سوا کسی کی عبادت نہ کرو اور ماں باپ کے ساتھ بھلائی کرتے رہو۔ اگر ان میں سے ایک یا دونوں تمہارے سامنے بڑھاپے کو پہنچ جائیں تو اُن کو اُف تک نہ کہنا اور نہ انہیں جھڑکنا اور اُن سے بات ادب کے ساتھ کرنا"
+  },
+  {
+   "ref": "Al-Israa 17:24",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَاخْفِضْ لَهُمَا جَنَاحَ الذُّلِّ مِنَ الرَّحْمَةِ وَقُلْ رَبِّ ارْحَمْهُمَا كَمَا رَبَّيَانِي صَغِيرًا",
+   "en": "And lower to them the wing of humility out of mercy and say, \"My Lord, have mercy upon them as they brought me up [when I was] small.\"",
+   "ur": "اور عجزو نیاز سے ان کے آگے جھکے رہو اور ان کے حق میں دعا کرو کہ اے پروردگار جیسا انہوں نے مجھے بچپن میں (شفقت سے) پرورش کیا ہے تو بھی اُن (کے حال) پر رحمت فرما"
+  },
+  {
+   "ref": "Al-Israa 17:26",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَآتِ ذَا الْقُرْبَىٰ حَقَّهُ وَالْمِسْكِينَ وَابْنَ السَّبِيلِ وَلَا تُبَذِّرْ تَبْذِيرًا",
+   "en": "And give the relative his right, and [also] the poor and the traveler, and do not spend wastefully.",
+   "ur": "اور رشتہ داروں اور محتاجوں اور مسافروں کو ان کا حق ادا کرو۔ اور فضول خرچی سے مال نہ اُڑاؤ"
+  },
+  {
+   "ref": "Al-Israa 17:27",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "إِنَّ الْمُبَذِّرِينَ كَانُوا إِخْوَانَ الشَّيَاطِينِ ۖ وَكَانَ الشَّيْطَانُ لِرَبِّهِ كَفُورًا",
+   "en": "Indeed, the wasteful are brothers of the devils, and ever has Satan been to his Lord ungrateful.",
+   "ur": "کہ فضول خرچی کرنے والے تو شیطان کے بھائی ہیں۔ اور شیطان اپنے پروردگار (کی نعمتوں) کا کفر ان کرنے والا (یعنی ناشکرا) ہے"
+  },
+  {
+   "ref": "Al-Israa 17:29",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَلَا تَجْعَلْ يَدَكَ مَغْلُولَةً إِلَىٰ عُنُقِكَ وَلَا تَبْسُطْهَا كُلَّ الْبَسْطِ فَتَقْعُدَ مَلُومًا مَحْسُورًا",
+   "en": "And do not make your hand [as] chained to your neck or extend it completely and [thereby] become blamed and insolvent.",
+   "ur": "اور اپنے ہاتھ کو نہ تو گردن سے بندھا ہوا (یعنی بہت تنگ) کرلو (کہ کسی کچھ دو ہی نہیں) اور نہ بالکل کھول ہی دو (کہ سبھی دے ڈالو اور انجام یہ ہو) کہ ملامت زدہ اور درماندہ ہو کر بیٹھ جاؤ"
+  },
+  {
+   "ref": "Al-Israa 17:32",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَلَا تَقْرَبُوا الزِّنَا ۖ إِنَّهُ كَانَ فَاحِشَةً وَسَاءَ سَبِيلًا",
+   "en": "And do not approach unlawful sexual intercourse. Indeed, it is ever an immorality and is evil as a way.",
+   "ur": "اور زنا کے بھی پاس نہ جانا کہ وہ بےحیائی اور بری راہ ہے"
+  },
+  {
+   "ref": "Al-Israa 17:34",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَلَا تَقْرَبُوا مَالَ الْيَتِيمِ إِلَّا بِالَّتِي هِيَ أَحْسَنُ حَتَّىٰ يَبْلُغَ أَشُدَّهُ ۚ وَأَوْفُوا بِالْعَهْدِ ۖ إِنَّ الْعَهْدَ كَانَ مَسْئُولًا",
+   "en": "And do not approach the property of an orphan, except in the way that is best, until he reaches maturity. And fulfill [every] commitment. Indeed, the commitment is ever [that about which one will be] questioned.",
+   "ur": "اور یتیم کے مال کے پاس بھی نہ پھٹکنا مگر ایسے طریق سے کہ بہت بہتر ہو یہاں تک کہ ہو جوانی کو پہنچ جائے۔ اور عہد کو پورا کرو کہ عہد کے بارے میں ضرور پرسش ہوگی"
+  },
+  {
+   "ref": "Al-Israa 17:35",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَأَوْفُوا الْكَيْلَ إِذَا كِلْتُمْ وَزِنُوا بِالْقِسْطَاسِ الْمُسْتَقِيمِ ۚ ذَٰلِكَ خَيْرٌ وَأَحْسَنُ تَأْوِيلًا",
+   "en": "And give full measure when you measure, and weigh with an even balance. That is the best [way] and best in result.",
+   "ur": "اور جب (کوئی چیز) ناپ کر دینے لگو تو پیمانہ پورا بھرا کرو اور (جب تول کر دو تو) ترازو سیدھی رکھ کر تولا کرو۔ یہ بہت اچھی بات اور انجام کے لحاظ سے بھی بہت بہتر ہے"
+  },
+  {
+   "ref": "Al-Israa 17:36",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَلَا تَقْفُ مَا لَيْسَ لَكَ بِهِ عِلْمٌ ۚ إِنَّ السَّمْعَ وَالْبَصَرَ وَالْفُؤَادَ كُلُّ أُولَٰئِكَ كَانَ عَنْهُ مَسْئُولًا",
+   "en": "And do not pursue that of which you have no knowledge. Indeed, the hearing, the sight and the heart - about all those [one] will be questioned.",
+   "ur": "اور (اے بندے) جس چیز کا تجھے علم نہیں اس کے پیچھے نہ پڑ۔ کہ کان اور آنکھ اور دل ان سب (جوارح) سے ضرور باز پرس ہوگی"
+  },
+  {
+   "ref": "Al-Israa 17:37",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَلَا تَمْشِ فِي الْأَرْضِ مَرَحًا ۖ إِنَّكَ لَنْ تَخْرِقَ الْأَرْضَ وَلَنْ تَبْلُغَ الْجِبَالَ طُولًا",
+   "en": "And do not walk upon the earth exultantly. Indeed, you will never tear the earth [apart], and you will never reach the mountains in height.",
+   "ur": "اور زمین پر اکڑ کر (اور تن کر) مت چل کہ تو زمین کو پھاڑ تو نہیں ڈالے گا اور نہ لمبا ہو کر پہاڑوں (کی چوٹی) تک پہنچ جائے گا"
+  },
+  {
+   "ref": "Al-Israa 17:53",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَقُلْ لِعِبَادِي يَقُولُوا الَّتِي هِيَ أَحْسَنُ ۚ إِنَّ الشَّيْطَانَ يَنْزَغُ بَيْنَهُمْ ۚ إِنَّ الشَّيْطَانَ كَانَ لِلْإِنْسَانِ عَدُوًّا مُبِينًا",
+   "en": "And tell My servants to say that which is best. Indeed, Satan induces [dissension] among them. Indeed Satan is ever, to mankind, a clear enemy.",
+   "ur": "اور میرے بندوں سے کہہ دو کہ (لوگوں سے) ایسی باتیں کہا کریں جو بہت پسندیدہ ہوں۔ کیونکہ شیطان (بری باتوں سے) ان میں فساد ڈلوا دیتا ہے۔ کچھ شک نہیں کہ شیطان انسان کا کھلا دشمن ہے"
+  },
+  {
+   "ref": "Al-Israa 17:70",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "۞ وَلَقَدْ كَرَّمْنَا بَنِي آدَمَ وَحَمَلْنَاهُمْ فِي الْبَرِّ وَالْبَحْرِ وَرَزَقْنَاهُمْ مِنَ الطَّيِّبَاتِ وَفَضَّلْنَاهُمْ عَلَىٰ كَثِيرٍ مِمَّنْ خَلَقْنَا تَفْضِيلًا",
+   "en": "And We have certainly honored the children of Adam and carried them on the land and sea and provided for them of the good things and preferred them over much of what We have created, with [definite] preference.",
+   "ur": "اور ہم نے بنی آدم کو عزت بخشی اور ان کو جنگل اور دریا میں سواری دی اور پاکیزہ روزی عطا کی اور اپنی بہت سی مخلوقات پر فضیلت دی"
+  },
+  {
+   "ref": "Al-Israa 17:81",
+   "ref_ur": "سُورَةُ الإِسۡرَاءِ",
+   "ar": "وَقُلْ جَاءَ الْحَقُّ وَزَهَقَ الْبَاطِلُ ۚ إِنَّ الْبَاطِلَ كَانَ زَهُوقًا",
+   "en": "And say, \"Truth has come, and falsehood has departed. Indeed is falsehood, [by nature], ever bound to depart.\"",
+   "ur": "اور کہہ دو کہ حق آگیا اور باطل نابود ہوگیا۔ بےشک باطل نابود ہونے والا ہے"
+  },
+  {
+   "ref": "Al-Kahf 18:23-24",
+   "ref_ur": "سُورَةُ الكَهۡفِ",
+   "ar": "وَلَا تَقُولَنَّ لِشَيْءٍ إِنِّي فَاعِلٌ ذَٰلِكَ غَدًا إِلَّا أَنْ يَشَاءَ اللَّهُ ۚ وَاذْكُرْ رَبَّكَ إِذَا نَسِيتَ وَقُلْ عَسَىٰ أَنْ يَهْدِيَنِ رَبِّي لِأَقْرَبَ مِنْ هَٰذَا رَشَدًا",
+   "en": "And never say of anything, \"Indeed, I will do that tomorrow,\" Except [when adding], \"If Allah wills.\" And remember your Lord when you forget [it] and say, \"Perhaps my Lord will guide me to what is nearer than this to right conduct.\"",
+   "ur": "اور کسی کام کی نسبت نہ کہنا کہ میں اسے کل کردوں گا مگر (انشاء الله کہہ کر یعنی اگر) خدا چاہے تو (کردوں گا) اور جب خدا کا نام لینا بھول جاؤ تو یاد آنے پر لے لو۔ اور کہہ دو کہ امید ہے کہ میرا پروردگار مجھے اس سے بھی زیادہ ہدایت کی باتیں بتائے"
+  },
+  {
+   "ref": "Al-Kahf 18:46",
+   "ref_ur": "سُورَةُ الكَهۡفِ",
+   "ar": "الْمَالُ وَالْبَنُونَ زِينَةُ الْحَيَاةِ الدُّنْيَا ۖ وَالْبَاقِيَاتُ الصَّالِحَاتُ خَيْرٌ عِنْدَ رَبِّكَ ثَوَابًا وَخَيْرٌ أَمَلًا",
+   "en": "Wealth and children are [but] adornment of the worldly life. But the enduring good deeds are better to your Lord for reward and better for [one's] hope.",
+   "ur": "مال اور بیٹے تو دنیا کی زندگی کی (رونق و) زینت ہیں۔ اور نیکیاں جو باقی رہنے والی ہیں وہ ثواب کے لحاظ سے تمہارے پروردگار کے ہاں بہت اچھی اور امید کے لحاظ سے بہت بہتر ہیں"
+  },
+  {
+   "ref": "Al-Kahf 18:109",
+   "ref_ur": "سُورَةُ الكَهۡفِ",
+   "ar": "قُلْ لَوْ كَانَ الْبَحْرُ مِدَادًا لِكَلِمَاتِ رَبِّي لَنَفِدَ الْبَحْرُ قَبْلَ أَنْ تَنْفَدَ كَلِمَاتُ رَبِّي وَلَوْ جِئْنَا بِمِثْلِهِ مَدَدًا",
+   "en": "Say, \"If the sea were ink for [writing] the words of my Lord, the sea would be exhausted before the words of my Lord were exhausted, even if We brought the like of it as a supplement.\"",
+   "ur": "کہہ دو کہ اگر سمندر میرے پروردگار کی باتوں کے (لکھنے کے) لئے سیاہی ہو تو قبل اس کے کہ میرے پروردگار کی باتیں تمام ہوں سمندر ختم ہوجائے اگرچہ ہم ویسا ہی اور (سمندر) اس کی مدد کو لائیں"
+  },
+  {
+   "ref": "Taa-Haa 20:132",
+   "ref_ur": "سُورَةُ طه",
+   "ar": "وَأْمُرْ أَهْلَكَ بِالصَّلَاةِ وَاصْطَبِرْ عَلَيْهَا ۖ لَا نَسْأَلُكَ رِزْقًا ۖ نَحْنُ نَرْزُقُكَ ۗ وَالْعَاقِبَةُ لِلتَّقْوَىٰ",
+   "en": "And enjoin prayer upon your family [and people] and be steadfast therein. We ask you not for provision; We provide for you, and the [best] outcome is for [those of] righteousness.",
+   "ur": "اور اپنے گھر والوں کو نماز کا حکم کرو اور اس پر قائم رہو۔ ہم تم سے روزی کے خواستگار نہیں۔ بلکہ تمہیں ہم روزی دیتے ہیں اور (نیک) انجام (اہل) تقویٰ کا ہے"
+  },
+  {
+   "ref": "Al-Anbiyaa 21:35",
+   "ref_ur": "سُورَةُ الأَنبِيَاءِ",
+   "ar": "كُلُّ نَفْسٍ ذَائِقَةُ الْمَوْتِ ۗ وَنَبْلُوكُمْ بِالشَّرِّ وَالْخَيْرِ فِتْنَةً ۖ وَإِلَيْنَا تُرْجَعُونَ",
+   "en": "Every soul will taste death. And We test you with evil and with good as trial; and to Us you will be returned.",
+   "ur": "ہر متنفس کو موت کا مزا چکھنا ہے۔ اور ہم تو لوگوں کو سختی اور آسودگی میں آزمائش کے طور پر مبتلا کرتے ہیں۔ اور تم ہماری طرف ہی لوٹ کر آؤ گے"
+  },
+  {
+   "ref": "Al-Muminoon 23:1-2",
+   "ref_ur": "سُورَةُ المُؤۡمِنُونَ",
+   "ar": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ قَدْ أَفْلَحَ الْمُؤْمِنُونَ الَّذِينَ هُمْ فِي صَلَاتِهِمْ خَاشِعُونَ",
+   "en": "Certainly will the believers have succeeded: They who are during their prayer humbly submissive",
+   "ur": "بےشک ایمان والے رستگار ہوگئے جو نماز میں عجزو نیاز کرتے ہیں"
+  },
+  {
+   "ref": "Al-Muminoon 23:115",
+   "ref_ur": "سُورَةُ المُؤۡمِنُونَ",
+   "ar": "أَفَحَسِبْتُمْ أَنَّمَا خَلَقْنَاكُمْ عَبَثًا وَأَنَّكُمْ إِلَيْنَا لَا تُرْجَعُونَ",
+   "en": "Then did you think that We created you uselessly and that to Us you would not be returned?\"",
+   "ur": "کیا تم یہ خیال کرتے ہو کہ ہم نے تم کو بےفائدہ پیدا کیا ہے اور یہ تم ہماری طرف لوٹ کر نہیں آؤ گے؟"
+  },
+  {
+   "ref": "An-Noor 24:30",
+   "ref_ur": "سُورَةُ النُّورِ",
+   "ar": "قُلْ لِلْمُؤْمِنِينَ يَغُضُّوا مِنْ أَبْصَارِهِمْ وَيَحْفَظُوا فُرُوجَهُمْ ۚ ذَٰلِكَ أَزْكَىٰ لَهُمْ ۗ إِنَّ اللَّهَ خَبِيرٌ بِمَا يَصْنَعُونَ",
+   "en": "Tell the believing men to reduce [some] of their vision and guard their private parts. That is purer for them. Indeed, Allah is Acquainted with what they do.",
+   "ur": "مومن مردوں سے کہہ دو کہ اپنی نظریں نیچی رکھا کریں اور اپنی شرم گاہوں کی حفاظت کیا کریں۔ یہ ان کے لئے بڑی پاکیزگی کی بات ہے اور جو کام یہ کرتے ہیں خدا ان سے خبردار ہے"
+  },
+  {
+   "ref": "Al-Furqaan 25:63",
+   "ref_ur": "سُورَةُ الفُرۡقَانِ",
+   "ar": "وَعِبَادُ الرَّحْمَٰنِ الَّذِينَ يَمْشُونَ عَلَى الْأَرْضِ هَوْنًا وَإِذَا خَاطَبَهُمُ الْجَاهِلُونَ قَالُوا سَلَامًا",
+   "en": "And the servants of the Most Merciful are those who walk upon the earth easily, and when the ignorant address them [harshly], they say [words of] peace,",
+   "ur": "اور خدا کے بندے تو وہ ہیں جو زمین پر آہستگی سے چلتے ہیں اور جب جاہل لوگ ان سے (جاہلانہ) گفتگو کرتے ہیں تو سلام کہتے ہیں"
+  },
+  {
+   "ref": "Al-Furqaan 25:67",
+   "ref_ur": "سُورَةُ الفُرۡقَانِ",
+   "ar": "وَالَّذِينَ إِذَا أَنْفَقُوا لَمْ يُسْرِفُوا وَلَمْ يَقْتُرُوا وَكَانَ بَيْنَ ذَٰلِكَ قَوَامًا",
+   "en": "And [they are] those who, when they spend, do so not excessively or sparingly but are ever, between that, [justly] moderate",
+   "ur": "اور وہ جب خرچ کرتے ہیں تو نہ بےجا اُڑاتے ہیں اور نہ تنگی کو کام میں لاتے ہیں بلکہ اعتدال کے ساتھ۔ نہ ضرورت سے زیادہ نہ کم"
+  },
+  {
+   "ref": "Al-Ankaboot 29:2",
+   "ref_ur": "سُورَةُ العَنكَبُوتِ",
+   "ar": "أَحَسِبَ النَّاسُ أَنْ يُتْرَكُوا أَنْ يَقُولُوا آمَنَّا وَهُمْ لَا يُفْتَنُونَ",
+   "en": "Do the people think that they will be left to say, \"We believe\" and they will not be tried?",
+   "ur": "کیا لوگ یہ خیال کئے ہوئے ہیں کہ صرف یہ کہنے سے کہ ہم ایمان لے آئے چھوڑ دیئے جائیں گے اور اُن کی آزمائش نہیں کی جائے گی"
+  },
+  {
+   "ref": "Al-Ankaboot 29:57",
+   "ref_ur": "سُورَةُ العَنكَبُوتِ",
+   "ar": "كُلُّ نَفْسٍ ذَائِقَةُ الْمَوْتِ ۖ ثُمَّ إِلَيْنَا تُرْجَعُونَ",
+   "en": "Every soul will taste death. Then to Us will you be returned.",
+   "ur": "ہر متنفس موت کا مزہ چکھنے والا ہے۔ پھر تم ہماری ہی طرف لوٹ کر آؤ گے"
+  },
+  {
+   "ref": "Al-Ankaboot 29:69",
+   "ref_ur": "سُورَةُ العَنكَبُوتِ",
+   "ar": "وَالَّذِينَ جَاهَدُوا فِينَا لَنَهْدِيَنَّهُمْ سُبُلَنَا ۚ وَإِنَّ اللَّهَ لَمَعَ الْمُحْسِنِينَ",
+   "en": "And those who strive for Us - We will surely guide them to Our ways. And indeed, Allah is with the doers of good.",
+   "ur": "اور جن لوگوں نے ہمارے لئے کوشش کی ہم اُن کو ضرور اپنے رستے دکھا دیں گے۔ اور خدا تو نیکو کاروں کے ساتھ ہے"
+  },
+  {
+   "ref": "Ar-Room 30:41",
+   "ref_ur": "سُورَةُ الرُّومِ",
+   "ar": "ظَهَرَ الْفَسَادُ فِي الْبَرِّ وَالْبَحْرِ بِمَا كَسَبَتْ أَيْدِي النَّاسِ لِيُذِيقَهُمْ بَعْضَ الَّذِي عَمِلُوا لَعَلَّهُمْ يَرْجِعُونَ",
+   "en": "Corruption has appeared throughout the land and sea by [reason of] what the hands of people have earned so He may let them taste part of [the consequence of] what they have done that perhaps they will return [to righteousness].",
+   "ur": "خشکی اور تری میں لوگوں کے اعمال کے سبب فساد پھیل گیا ہے تاکہ خدا اُن کو اُن کے بعض اعمال کا مزہ چکھائے عجب نہیں کہ وہ باز آجائیں"
+  },
+  {
+   "ref": "Luqman 31:17",
+   "ref_ur": "سُورَةُ لُقۡمَانَ",
+   "ar": "يَا بُنَيَّ أَقِمِ الصَّلَاةَ وَأْمُرْ بِالْمَعْرُوفِ وَانْهَ عَنِ الْمُنْكَرِ وَاصْبِرْ عَلَىٰ مَا أَصَابَكَ ۖ إِنَّ ذَٰلِكَ مِنْ عَزْمِ الْأُمُورِ",
+   "en": "O my son, establish prayer, enjoin what is right, forbid what is wrong, and be patient over what befalls you. Indeed, [all] that is of the matters [requiring] determination.",
+   "ur": "بیٹا نماز کی پابندی رکھنا اور (لوگوں کو) اچھے کاموں کے کرنے کا امر اور بری باتوں سے منع کرتے رہنا اور جو مصیبت تجھ پر واقع ہو اس پر صبر کرنا۔ بیشک یہ بڑی ہمت کے کام ہیں"
+  },
+  {
+   "ref": "Luqman 31:18",
+   "ref_ur": "سُورَةُ لُقۡمَانَ",
+   "ar": "وَلَا تُصَعِّرْ خَدَّكَ لِلنَّاسِ وَلَا تَمْشِ فِي الْأَرْضِ مَرَحًا ۖ إِنَّ اللَّهَ لَا يُحِبُّ كُلَّ مُخْتَالٍ فَخُورٍ",
+   "en": "And do not turn your cheek [in contempt] toward people and do not walk through the earth exultantly. Indeed, Allah does not like everyone self-deluded and boastful.",
+   "ur": "اور (ازراہ غرور) لوگوں سے گال نہ پھلانا اور زمین میں اکڑ کر نہ چلنا۔ کہ خدا کسی اترانے والے خود پسند کو پسند نہیں کرتا"
+  },
+  {
+   "ref": "Luqman 31:19",
+   "ref_ur": "سُورَةُ لُقۡمَانَ",
+   "ar": "وَاقْصِدْ فِي مَشْيِكَ وَاغْضُضْ مِنْ صَوْتِكَ ۚ إِنَّ أَنْكَرَ الْأَصْوَاتِ لَصَوْتُ الْحَمِيرِ",
+   "en": "And be moderate in your pace and lower your voice; indeed, the most disagreeable of sounds is the voice of donkeys.\"",
+   "ur": "اور اپنی چال میں اعتدال کئے رہنا اور (بولتے وقت) آواز نیچی رکھنا کیونکہ (اُونچی آواز گدھوں کی ہے اور کچھ شک نہیں کہ) سب آوازوں سے بُری آواز گدھوں کی ہے"
+  },
+  {
+   "ref": "Al-Ahzaab 33:21",
+   "ref_ur": "سُورَةُ الأَحۡزَابِ",
+   "ar": "لَقَدْ كَانَ لَكُمْ فِي رَسُولِ اللَّهِ أُسْوَةٌ حَسَنَةٌ لِمَنْ كَانَ يَرْجُو اللَّهَ وَالْيَوْمَ الْآخِرَ وَذَكَرَ اللَّهَ كَثِيرًا",
+   "en": "There has certainly been for you in the Messenger of Allah an excellent pattern for anyone whose hope is in Allah and the Last Day and [who] remembers Allah often.",
+   "ur": "تم کو پیغمبر خدا کی پیروی (کرنی) بہتر ہے (یعنی) اس شخص کو جسے خدا (سے ملنے) اور روز قیامت (کے آنے) کی اُمید ہو اور وہ خدا کا ذکر کثرت سے کرتا ہو"
+  },
+  {
+   "ref": "Al-Ahzaab 33:41",
+   "ref_ur": "سُورَةُ الأَحۡزَابِ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا اذْكُرُوا اللَّهَ ذِكْرًا كَثِيرًا",
+   "en": "O you who have believed, remember Allah with much remembrance",
+   "ur": "اے اہل ایمان خدا کا بہت ذکر کیا کرو"
+  },
+  {
+   "ref": "Al-Ahzaab 33:56",
+   "ref_ur": "سُورَةُ الأَحۡزَابِ",
+   "ar": "إِنَّ اللَّهَ وَمَلَائِكَتَهُ يُصَلُّونَ عَلَى النَّبِيِّ ۚ يَا أَيُّهَا الَّذِينَ آمَنُوا صَلُّوا عَلَيْهِ وَسَلِّمُوا تَسْلِيمًا",
+   "en": "Indeed, Allah confers blessing upon the Prophet, and His angels [ask Him to do so]. O you who have believed, ask [Allah to confer] blessing upon him and ask [Allah to grant him] peace.",
+   "ur": "خدا اور اس کے فرشتے پیغمبر پر درود بھیجتے ہیں۔ مومنو تم بھی ان پر دُرود اور سلام بھیجا کرو"
+  },
+  {
+   "ref": "Al-Ahzaab 33:70",
+   "ref_ur": "سُورَةُ الأَحۡزَابِ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللَّهَ وَقُولُوا قَوْلًا سَدِيدًا",
+   "en": "O you who have believed, fear Allah and speak words of appropriate justice.",
+   "ur": "مومنو خدا سے ڈرا کرو اور بات سیدھی کہا کرو"
+  },
+  {
+   "ref": "Az-Zumar 39:10",
+   "ref_ur": "سُورَةُ الزُّمَرِ",
+   "ar": "قُلْ يَا عِبَادِ الَّذِينَ آمَنُوا اتَّقُوا رَبَّكُمْ ۚ لِلَّذِينَ أَحْسَنُوا فِي هَٰذِهِ الدُّنْيَا حَسَنَةٌ ۗ وَأَرْضُ اللَّهِ وَاسِعَةٌ ۗ إِنَّمَا يُوَفَّى الصَّابِرُونَ أَجْرَهُمْ بِغَيْرِ حِسَابٍ",
+   "en": "Say, \"O My servants who have believed, fear your Lord. For those who do good in this world is good, and the earth of Allah is spacious. Indeed, the patient will be given their reward without account.\"",
+   "ur": "کہہ دو کہ اے میرے بندو جو ایمان لائے ہو اپنے پروردگار سے ڈرو۔ جنہوں نے اس دنیا میں نیکی کی ان کے لئے بھلائی ہے۔ اور خدا کی زمین کشادہ ہے۔ جو صبر کرنے والے ہیں ان کو بےشمار ثواب ملے گا"
+  },
+  {
+   "ref": "Az-Zumar 39:53",
+   "ref_ur": "سُورَةُ الزُّمَرِ",
+   "ar": "۞ قُلْ يَا عِبَادِيَ الَّذِينَ أَسْرَفُوا عَلَىٰ أَنْفُسِهِمْ لَا تَقْنَطُوا مِنْ رَحْمَةِ اللَّهِ ۚ إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا ۚ إِنَّهُ هُوَ الْغَفُورُ الرَّحِيمُ",
+   "en": "Say, \"O My servants who have transgressed against themselves [by sinning], do not despair of the mercy of Allah. Indeed, Allah forgives all sins. Indeed, it is He who is the Forgiving, the Merciful.\"",
+   "ur": "(اے پیغمبر میری طرف سے لوگوں کو) کہہ دو کہ اے میرے بندو جنہوں نے اپنی جانوں پر زیادتی کی ہے خدا کی رحمت سے ناامید نہ ہونا۔ خدا تو سب گناہوں کو بخش دیتا ہے۔ (اور) وہ تو بخشنے والا مہربان ہے"
+  },
+  {
+   "ref": "Ghafir 40:60",
+   "ref_ur": "سُورَةُ غَافِرٍ",
+   "ar": "وَقَالَ رَبُّكُمُ ادْعُونِي أَسْتَجِبْ لَكُمْ ۚ إِنَّ الَّذِينَ يَسْتَكْبِرُونَ عَنْ عِبَادَتِي سَيَدْخُلُونَ جَهَنَّمَ دَاخِرِينَ",
+   "en": "And your Lord says, \"Call upon Me; I will respond to you.\" Indeed, those who disdain My worship will enter Hell [rendered] contemptible.",
+   "ur": "اور تمہارے پروردگار نے کہا ہے کہ تم مجھ سے دعا کرو میں تمہاری (دعا) قبول کروں گا۔ جو لوگ میری عبادت سے ازراہ تکبر کنیاتے ہیں۔ عنقریب جہنم میں ذلیل ہو کر داخل ہوں گے"
+  },
+  {
+   "ref": "Fussilat 41:34",
+   "ref_ur": "سُورَةُ فُصِّلَتۡ",
+   "ar": "وَلَا تَسْتَوِي الْحَسَنَةُ وَلَا السَّيِّئَةُ ۚ ادْفَعْ بِالَّتِي هِيَ أَحْسَنُ فَإِذَا الَّذِي بَيْنَكَ وَبَيْنَهُ عَدَاوَةٌ كَأَنَّهُ وَلِيٌّ حَمِيمٌ",
+   "en": "And not equal are the good deed and the bad. Repel [evil] by that [deed] which is better; and thereupon the one whom between you and him is enmity [will become] as though he was a devoted friend.",
+   "ur": "اور بھلائی اور برائی برابر نہیں ہوسکتی۔ تو (سخت کلامی کا) ایسے طریق سے جواب دو جو بہت اچھا ہو (ایسا کرنے سے تم دیکھو گے) کہ جس میں اور تم میں دشمنی تھی گویا وہ تمہارا گرم جوش دوست ہے"
+  },
+  {
+   "ref": "Ash-Shura 42:40",
+   "ref_ur": "سُورَةُ الشُّورَىٰ",
+   "ar": "وَجَزَاءُ سَيِّئَةٍ سَيِّئَةٌ مِثْلُهَا ۖ فَمَنْ عَفَا وَأَصْلَحَ فَأَجْرُهُ عَلَى اللَّهِ ۚ إِنَّهُ لَا يُحِبُّ الظَّالِمِينَ",
+   "en": "And the retribution for an evil act is an evil one like it, but whoever pardons and makes reconciliation - his reward is [due] from Allah. Indeed, He does not like wrongdoers.",
+   "ur": "اور برائی کا بدلہ تو اسی طرح کی برائی ہے۔ مگر جو درگزر کرے اور (معاملے کو) درست کردے تو اس کا بدلہ خدا کے ذمے ہے۔ اس میں شک نہیں کہ وہ ظلم کرنے والوں کو پسند نہیں کرتا"
+  },
+  {
+   "ref": "Ash-Shura 42:43",
+   "ref_ur": "سُورَةُ الشُّورَىٰ",
+   "ar": "وَلَمَنْ صَبَرَ وَغَفَرَ إِنَّ ذَٰلِكَ لَمِنْ عَزْمِ الْأُمُورِ",
+   "en": "And whoever is patient and forgives - indeed, that is of the matters [requiring] determination.",
+   "ur": "اور جو صبر کرے اور قصور معاف کردے تو یہ ہمت کے کام ہیں"
+  },
+  {
+   "ref": "Muhammad 47:7",
+   "ref_ur": "سُورَةُ مُحَمَّدٍ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا إِنْ تَنْصُرُوا اللَّهَ يَنْصُرْكُمْ وَيُثَبِّتْ أَقْدَامَكُمْ",
+   "en": "O you who have believed, if you support Allah, He will support you and plant firmly your feet.",
+   "ur": "اے اہل ایمان! اگر تم خدا کی مدد کرو گے تو وہ بھی تمہاری مدد کرے گا اور تم کو ثابت قدم رکھے گا"
+  },
+  {
+   "ref": "Al-Hujuraat 49:6",
+   "ref_ur": "سُورَةُ الحُجُرَاتِ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا إِنْ جَاءَكُمْ فَاسِقٌ بِنَبَإٍ فَتَبَيَّنُوا أَنْ تُصِيبُوا قَوْمًا بِجَهَالَةٍ فَتُصْبِحُوا عَلَىٰ مَا فَعَلْتُمْ نَادِمِينَ",
+   "en": "O you who have believed, if there comes to you a disobedient one with information, investigate, lest you harm a people out of ignorance and become, over what you have done, regretful.",
+   "ur": "مومنو! اگر کوئی بدکردار تمہارے پاس کوئی خبر لے کر آئے تو خوب تحقیق کرلیا کرو (مبادا) کہ کسی قوم کو نادانی سے نقصان پہنچا دو۔ پھر تم کو اپنے کئے پر نادم ہونا پڑے"
+  },
+  {
+   "ref": "Al-Hujuraat 49:10",
+   "ref_ur": "سُورَةُ الحُجُرَاتِ",
+   "ar": "إِنَّمَا الْمُؤْمِنُونَ إِخْوَةٌ فَأَصْلِحُوا بَيْنَ أَخَوَيْكُمْ ۚ وَاتَّقُوا اللَّهَ لَعَلَّكُمْ تُرْحَمُونَ",
+   "en": "The believers are but brothers, so make settlement between your brothers. And fear Allah that you may receive mercy.",
+   "ur": "مومن تو آپس میں بھائی بھائی ہیں۔ تو اپنے دو بھائیوں میں صلح کرادیا کرو۔ اور خدا سے ڈرتے رہو تاکہ تم پر رحمت کی جائے"
+  },
+  {
+   "ref": "Al-Hujuraat 49:13",
+   "ref_ur": "سُورَةُ الحُجُرَاتِ",
+   "ar": "يَا أَيُّهَا النَّاسُ إِنَّا خَلَقْنَاكُمْ مِنْ ذَكَرٍ وَأُنْثَىٰ وَجَعَلْنَاكُمْ شُعُوبًا وَقَبَائِلَ لِتَعَارَفُوا ۚ إِنَّ أَكْرَمَكُمْ عِنْدَ اللَّهِ أَتْقَاكُمْ ۚ إِنَّ اللَّهَ عَلِيمٌ خَبِيرٌ",
+   "en": "O mankind, indeed We have created you from male and female and made you peoples and tribes that you may know one another. Indeed, the most noble of you in the sight of Allah is the most righteous of you. Indeed, Allah is Knowing and Acquainted.",
+   "ur": "لوگو! ہم نے تم کو ایک مرد اور ایک عورت سے پیدا کیا اور تمہاری قومیں اور قبیلے بنائے۔ تاکہ ایک دوسرے کو شناخت کرو۔ اور خدا کے نزدیک تم میں زیادہ عزت والا وہ ہے جو زیادہ پرہیزگار ہے۔ بےشک خدا سب کچھ جاننے والا (اور) سب سے خبردار ہے"
+  },
+  {
+   "ref": "Qaaf 50:16",
+   "ref_ur": "سُورَةُ قٓ",
+   "ar": "وَلَقَدْ خَلَقْنَا الْإِنْسَانَ وَنَعْلَمُ مَا تُوَسْوِسُ بِهِ نَفْسُهُ ۖ وَنَحْنُ أَقْرَبُ إِلَيْهِ مِنْ حَبْلِ الْوَرِيدِ",
+   "en": "And We have already created man and know what his soul whispers to him, and We are closer to him than [his] jugular vein",
+   "ur": "اور ہم ہی نے انسان کو پیدا کیا ہے اور جو خیالات اس کے دل میں گزرتے ہیں ہم ان کو جانتے ہیں۔ اور ہم اس کی رگ جان سے بھی اس سے زیادہ قریب ہیں"
+  },
+  {
+   "ref": "Adh-Dhaariyat 51:56",
+   "ref_ur": "سُورَةُ الذَّارِيَاتِ",
+   "ar": "وَمَا خَلَقْتُ الْجِنَّ وَالْإِنْسَ إِلَّا لِيَعْبُدُونِ",
+   "en": "And I did not create the jinn and mankind except to worship Me.",
+   "ur": "اور میں نے جنوں اور انسانوں کو اس لئے پیدا کیا ہے کہ میری عبادت کریں"
+  },
+  {
+   "ref": "An-Najm 53:39",
+   "ref_ur": "سُورَةُ النَّجۡمِ",
+   "ar": "وَأَنْ لَيْسَ لِلْإِنْسَانِ إِلَّا مَا سَعَىٰ",
+   "en": "And that there is not for man except that [good] for which he strives",
+   "ur": "اور یہ کہ انسان کو وہی ملتا ہے جس کی وہ کوشش کرتا ہے"
+  },
+  {
+   "ref": "Ar-Rahmaan 55:13",
+   "ref_ur": "سُورَةُ الرَّحۡمَٰن",
+   "ar": "فَبِأَيِّ آلَاءِ رَبِّكُمَا تُكَذِّبَانِ",
+   "en": "So which of the favors of your Lord would you deny?",
+   "ur": "تو (اے گروہ جن وانس) تم اپنے پروردگار کی کون کون سی نعمت کو جھٹلاؤ گے؟"
+  },
+  {
+   "ref": "Ar-Rahmaan 55:60",
+   "ref_ur": "سُورَةُ الرَّحۡمَٰن",
+   "ar": "هَلْ جَزَاءُ الْإِحْسَانِ إِلَّا الْإِحْسَانُ",
+   "en": "Is the reward for good [anything] but good?",
+   "ur": "نیکی کا بدلہ نیکی کے سوا کچھ نہیں ہے"
+  },
+  {
+   "ref": "Al-Hashr 59:18",
+   "ref_ur": "سُورَةُ الحَشۡرِ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللَّهَ وَلْتَنْظُرْ نَفْسٌ مَا قَدَّمَتْ لِغَدٍ ۖ وَاتَّقُوا اللَّهَ ۚ إِنَّ اللَّهَ خَبِيرٌ بِمَا تَعْمَلُونَ",
+   "en": "O you who have believed, fear Allah. And let every soul look to what it has put forth for tomorrow - and fear Allah. Indeed, Allah is Acquainted with what you do.",
+   "ur": "اے ایمان والوں! خدا سے ڈرتے رہو اور ہر شخص کو دیکھنا چاہیئے کہ اس نے کل (یعنی فردائے قیامت) کے لئے کیا (سامان) بھیجا ہے اور (ہم پھر کہتے ہیں کہ) خدا سے ڈرتے رہو بےشک خدا تمہارے سب اعمال سے خبردار ہے"
+  },
+  {
+   "ref": "Al-Hashr 59:19",
+   "ref_ur": "سُورَةُ الحَشۡرِ",
+   "ar": "وَلَا تَكُونُوا كَالَّذِينَ نَسُوا اللَّهَ فَأَنْسَاهُمْ أَنْفُسَهُمْ ۚ أُولَٰئِكَ هُمُ الْفَاسِقُونَ",
+   "en": "And be not like those who forgot Allah, so He made them forget themselves. Those are the defiantly disobedient.",
+   "ur": "اور ان لوگوں جیسے نہ ہونا جنہوں نے خدا کو بھلا دیا تو خدا نے انہیں ایسا کردیا کہ خود اپنے تئیں بھول گئے۔ یہ بدکردار لوگ ہیں"
+  },
+  {
+   "ref": "As-Saff 61:2-3",
+   "ref_ur": "سُورَةُ الصَّفِّ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا لِمَ تَقُولُونَ مَا لَا تَفْعَلُونَ كَبُرَ مَقْتًا عِنْدَ اللَّهِ أَنْ تَقُولُوا مَا لَا تَفْعَلُونَ",
+   "en": "O you who have believed, why do you say what you do not do? Great is hatred in the sight of Allah that you say what you do not do.",
+   "ur": "مومنو! تم ایسی باتیں کیوں کہا کرتے ہو جو کیا نہیں کرتے خدا اس بات سے سخت بیزار ہے کہ ایسی بات کہو جو کرو نہیں"
+  },
+  {
+   "ref": "Al-Munaafiqoon 63:9",
+   "ref_ur": "سُورَةُ المُنَافِقُونَ",
+   "ar": "يَا أَيُّهَا الَّذِينَ آمَنُوا لَا تُلْهِكُمْ أَمْوَالُكُمْ وَلَا أَوْلَادُكُمْ عَنْ ذِكْرِ اللَّهِ ۚ وَمَنْ يَفْعَلْ ذَٰلِكَ فَأُولَٰئِكَ هُمُ الْخَاسِرُونَ",
+   "en": "O you who have believed, let not your wealth and your children divert you from remembrance of Allah. And whoever does that - then those are the losers.",
+   "ur": "مومنو! تمہارا مال اور اولاد تم کو خدا کی یاد سے غافل نہ کردے۔ اور جو ایسا کرے گا تو وہ لوگ خسارہ اٹھانے والے ہیں"
+  },
+  {
+   "ref": "At-Taghaabun 64:11",
+   "ref_ur": "سُورَةُ التَّغَابُنِ",
+   "ar": "مَا أَصَابَ مِنْ مُصِيبَةٍ إِلَّا بِإِذْنِ اللَّهِ ۗ وَمَنْ يُؤْمِنْ بِاللَّهِ يَهْدِ قَلْبَهُ ۚ وَاللَّهُ بِكُلِّ شَيْءٍ عَلِيمٌ",
+   "en": "No disaster strikes except by permission of Allah. And whoever believes in Allah - He will guide his heart. And Allah is Knowing of all things.",
+   "ur": "کوئی مصیبت نازل نہیں ہوتی مگر خدا کے حکم سے۔ اور جو شخص خدا پر ایمان لاتا ہے وہ اس کے دل کو ہدایت دیتا ہے۔ اور خدا ہر چیز سے باخبر ہے"
+  },
+  {
+   "ref": "At-Taghaabun 64:15",
+   "ref_ur": "سُورَةُ التَّغَابُنِ",
+   "ar": "إِنَّمَا أَمْوَالُكُمْ وَأَوْلَادُكُمْ فِتْنَةٌ ۚ وَاللَّهُ عِنْدَهُ أَجْرٌ عَظِيمٌ",
+   "en": "Your wealth and your children are but a trial, and Allah has with Him a great reward.",
+   "ur": "تمہارا مال اور تمہاری اولاد تو آزمائش ہے۔ اور خدا کے ہاں بڑا اجر ہے"
+  },
+  {
+   "ref": "At-Taghaabun 64:16",
+   "ref_ur": "سُورَةُ التَّغَابُنِ",
+   "ar": "فَاتَّقُوا اللَّهَ مَا اسْتَطَعْتُمْ وَاسْمَعُوا وَأَطِيعُوا وَأَنْفِقُوا خَيْرًا لِأَنْفُسِكُمْ ۗ وَمَنْ يُوقَ شُحَّ نَفْسِهِ فَأُولَٰئِكَ هُمُ الْمُفْلِحُونَ",
+   "en": "So fear Allah as much as you are able and listen and obey and spend [in the way of Allah]; it is better for your selves. And whoever is protected from the stinginess of his soul - it is those who will be the successful.",
+   "ur": "سو جہاں تک ہوسکے خدا سے ڈرو اور (اس کے احکام کو) سنو اور (اس کے) فرمانبردار رہو اور (اس کی راہ میں) خرچ کرو (یہ) تمہارے حق میں بہتر ہے۔ اور جو شخص طبعیت کے بخل سے بچایا گیا تو ایسے ہی لوگ راہ پانے والے ہیں"
+  },
+  {
+   "ref": "At-Talaaq 65:7",
+   "ref_ur": "سُورَةُ الطَّلَاقِ",
+   "ar": "لِيُنْفِقْ ذُو سَعَةٍ مِنْ سَعَتِهِ ۖ وَمَنْ قُدِرَ عَلَيْهِ رِزْقُهُ فَلْيُنْفِقْ مِمَّا آتَاهُ اللَّهُ ۚ لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا مَا آتَاهَا ۚ سَيَجْعَلُ اللَّهُ بَعْدَ عُسْرٍ يُسْرًا",
+   "en": "Let a man of wealth spend from his wealth, and he whose provision is restricted - let him spend from what Allah has given him. Allah does not charge a soul except [according to] what He has given it. Allah will bring about, after hardship, ease.",
+   "ur": "صاحب وسعت کو اپنی وسعت کے مطابق خرچ کرنا چاہیئے۔ اور جس کے رزق میں تنگی ہو وہ جتنا خدا نے اس کو دیا ہے اس کے موافق خرچ کرے۔ خدا کسی کو تکلیف نہیں دیتا مگر اسی کے مطابق جو اس کو دیا ہے۔ اور خدا عنقریب تنگی کے بعد کشائش بخشے گا"
+  },
+  {
+   "ref": "Al-Mulk 67:2",
+   "ref_ur": "سُورَةُ المُلۡكِ",
+   "ar": "الَّذِي خَلَقَ الْمَوْتَ وَالْحَيَاةَ لِيَبْلُوَكُمْ أَيُّكُمْ أَحْسَنُ عَمَلًا ۚ وَهُوَ الْعَزِيزُ الْغَفُورُ",
+   "en": "[He] who created death and life to test you [as to] which of you is best in deed - and He is the Exalted in Might, the Forgiving -",
+   "ur": "اسی نے موت اور زندگی کو پیدا کیا تاکہ تمہاری آزمائش کرے کہ تم میں کون اچھے عمل کرتا ہے۔ اور وہ زبردست (اور) بخشنے والا ہے"
+  },
+  {
+   "ref": "Al-Insaan 76:8-9",
+   "ref_ur": "سُورَةُ الإِنسَانِ",
+   "ar": "وَيُطْعِمُونَ الطَّعَامَ عَلَىٰ حُبِّهِ مِسْكِينًا وَيَتِيمًا وَأَسِيرًا إِنَّمَا نُطْعِمُكُمْ لِوَجْهِ اللَّهِ لَا نُرِيدُ مِنْكُمْ جَزَاءً وَلَا شُكُورًا",
+   "en": "And they give food in spite of love for it to the needy, the orphan, and the captive, [Saying], \"We feed you only for the countenance of Allah. We wish not from you reward or gratitude.",
+   "ur": "اور باوجود یہ کہ ان کو خود طعام کی خواہش (اور حاجت) ہے فقیروں اور یتیموں اور قیدیوں کو کھلاتے ہیں (اور کہتے ہیں کہ) ہم تم کو خالص خدا کے لئے کھلاتے ہیں۔ نہ تم سے عوض کے خواستگار ہیں نہ شکرگزاری کے (طلبگار)"
+  },
+  {
+   "ref": "An-Naazi'aat 79:40-41",
+   "ref_ur": "سُورَةُ النَّازِعَاتِ",
+   "ar": "وَأَمَّا مَنْ خَافَ مَقَامَ رَبِّهِ وَنَهَى النَّفْسَ عَنِ الْهَوَىٰ فَإِنَّ الْجَنَّةَ هِيَ الْمَأْوَىٰ",
+   "en": "But as for he who feared the position of his Lord and prevented the soul from [unlawful] inclination, Then indeed, Paradise will be [his] refuge.",
+   "ur": "اور جو اپنے پروردگار کے سامنے کھڑے ہونے سے ڈرتا اور جی کو خواہشوں سے روکتا رہا اس کا ٹھکانہ بہشت ہے"
+  },
+  {
+   "ref": "Al-Mutaffifin 83:1",
+   "ref_ur": "سُورَةُ المُطَفِّفِينَ",
+   "ar": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ وَيْلٌ لِلْمُطَفِّفِينَ",
+   "en": "Woe to those who give less [than due],",
+   "ur": "ناپ اور تول میں کمی کرنے والوں کے لیے خرابی ہے"
+  },
+  {
+   "ref": "Al-A'laa 87:14",
+   "ref_ur": "سُورَةُ الأَعۡلَىٰ",
+   "ar": "قَدْ أَفْلَحَ مَنْ تَزَكَّىٰ",
+   "en": "He has certainly succeeded who purifies himself",
+   "ur": "بے شک وہ مراد کو پہنچ گیا جو پاک ہوا"
+  },
+  {
+   "ref": "Al-A'laa 87:16-17",
+   "ref_ur": "سُورَةُ الأَعۡلَىٰ",
+   "ar": "بَلْ تُؤْثِرُونَ الْحَيَاةَ الدُّنْيَا وَالْآخِرَةُ خَيْرٌ وَأَبْقَىٰ",
+   "en": "But you prefer the worldly life, While the Hereafter is better and more enduring.",
+   "ur": "مگر تم لوگ تو دنیا کی زندگی کو اختیار کرتے ہو حالانکہ آخرت بہت بہتر اور پائندہ تر ہے"
+  },
+  {
+   "ref": "Al-Fajr 89:27-30",
+   "ref_ur": "سُورَةُ الفَجۡرِ",
+   "ar": "يَا أَيَّتُهَا النَّفْسُ الْمُطْمَئِنَّةُ ارْجِعِي إِلَىٰ رَبِّكِ رَاضِيَةً مَرْضِيَّةً فَادْخُلِي فِي عِبَادِي وَادْخُلِي جَنَّتِي",
+   "en": "[To the righteous it will be said], \"O reassured soul, Return to your Lord, well-pleased and pleasing [to Him], And enter among My [righteous] servants And enter My Paradise.\"",
+   "ur": "اے اطمینان پانے والی روح! اپنے پروردگار کی طرف لوٹ چل۔ تو اس سے راضی وہ تجھ سے راضی تو میرے (ممتاز) بندوں میں شامل ہو جا اور میری بہشت میں داخل ہو جا"
+  },
+  {
+   "ref": "Ad-Dhuhaa 93:9-11",
+   "ref_ur": "سُورَةُ الضُّحَىٰ",
+   "ar": "فَأَمَّا الْيَتِيمَ فَلَا تَقْهَرْ وَأَمَّا السَّائِلَ فَلَا تَنْهَرْ وَأَمَّا بِنِعْمَةِ رَبِّكَ فَحَدِّثْ",
+   "en": "So as for the orphan, do not oppress [him]. And as for the petitioner, do not repel [him]. But as for the favor of your Lord, report [it].",
+   "ur": "تو تم بھی یتیم پر ستم نہ کرنا اور مانگنے والے کو جھڑکی نہ دینا اور اپنے پروردگار کی نعمتوں کا بیان کرتے رہنا"
+  },
+  {
+   "ref": "Ash-Sharh 94:5-6",
+   "ref_ur": "سُورَةُ الشَّرۡحِ",
+   "ar": "فَإِنَّ مَعَ الْعُسْرِ يُسْرًا إِنَّ مَعَ الْعُسْرِ يُسْرًا",
+   "en": "For indeed, with hardship [will be] ease. Indeed, with hardship [will be] ease.",
+   "ur": "ہاں ہاں مشکل کے ساتھ آسانی بھی ہے (اور) بے شک مشکل کے ساتھ آسانی ہے"
+  },
+  {
+   "ref": "At-Tin 95:4",
+   "ref_ur": "سُورَةُ التِّينِ",
+   "ar": "لَقَدْ خَلَقْنَا الْإِنْسَانَ فِي أَحْسَنِ تَقْوِيمٍ",
+   "en": "We have certainly created man in the best of stature;",
+   "ur": "کہ ہم نے انسان کو بہت اچھی صورت میں پیدا کیا ہے"
+  },
+  {
+   "ref": "Al-Alaq 96:1",
+   "ref_ur": "سُورَةُ العَلَقِ",
+   "ar": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ اقْرَأْ بِاسْمِ رَبِّكَ الَّذِي خَلَقَ",
+   "en": "Recite in the name of your Lord who created -",
+   "ur": "(اے محمدﷺ) اپنے پروردگار کا نام لے کر پڑھو جس نے (عالم کو) پیدا کیا"
+  },
+  {
+   "ref": "Al-Alaq 96:3-5",
+   "ref_ur": "سُورَةُ العَلَقِ",
+   "ar": "اقْرَأْ وَرَبُّكَ الْأَكْرَمُ الَّذِي عَلَّمَ بِالْقَلَمِ عَلَّمَ الْإِنْسَانَ مَا لَمْ يَعْلَمْ",
+   "en": "Recite, and your Lord is the most Generous - Who taught by the pen - Taught man that which he knew not.",
+   "ur": "پڑھو اور تمہارا پروردگار بڑا کریم ہے جس نے قلم کے ذریعے سے علم سکھایا اور انسان کو وہ باتیں سکھائیں جس کا اس کو علم نہ تھا"
+  },
+  {
+   "ref": "Az-Zalzala 99:7-8",
+   "ref_ur": "سُورَةُ الزَّلۡزَلَةِ",
+   "ar": "فَمَنْ يَعْمَلْ مِثْقَالَ ذَرَّةٍ خَيْرًا يَرَهُ وَمَنْ يَعْمَلْ مِثْقَالَ ذَرَّةٍ شَرًّا يَرَهُ",
+   "en": "So whoever does an atom's weight of good will see it, And whoever does an atom's weight of evil will see it.",
+   "ur": "تو جس نے ذرہ بھر نیکی کی ہو گی وہ اس کو دیکھ لے گا اور جس نے ذرہ بھر برائی کی ہوگی وہ اسے دیکھ لے گا"
+  },
+  {
+   "ref": "At-Takaathur 102:1-2",
+   "ref_ur": "سُورَةُ التَّكَاثُرِ",
+   "ar": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ أَلْهَاكُمُ التَّكَاثُرُ حَتَّىٰ زُرْتُمُ الْمَقَابِرَ",
+   "en": "Competition in [worldly] increase diverts you Until you visit the graveyards.",
+   "ur": "(لوگو) تم کو (مال کی) بہت سی طلب نے غافل کر دیا یہاں تک کہ تم نے قبریں جا دیکھیں"
+  },
+  {
+   "ref": "Al-Asr 103:1-3",
+   "ref_ur": "سُورَةُ العَصۡرِ",
+   "ar": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ وَالْعَصْرِ إِنَّ الْإِنْسَانَ لَفِي خُسْرٍ إِلَّا الَّذِينَ آمَنُوا وَعَمِلُوا الصَّالِحَاتِ وَتَوَاصَوْا بِالْحَقِّ وَتَوَاصَوْا بِالصَّبْرِ",
+   "en": "By time, Indeed, mankind is in loss, Except for those who have believed and done righteous deeds and advised each other to truth and advised each other to patience.",
+   "ur": "عصر کی قسم کہ انسان نقصان میں ہے مگر وہ لوگ جو ایمان لائے اور نیک عمل کرتے رہے اور آپس میں حق (بات) کی تلقین اور صبر کی تاکید کرتے رہے"
+  },
+  {
+   "ref": "Al-Humaza 104:1",
+   "ref_ur": "سُورَةُ الهُمَزَةِ",
+   "ar": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ وَيْلٌ لِكُلِّ هُمَزَةٍ لُمَزَةٍ",
+   "en": "Woe to every scorner and mocker",
+   "ur": "ہر طعن آمیز اشارتیں کرنے والے چغل خور کی خرابی ہے"
+  },
+  {
+   "ref": "Al-Ikhlaas 112:1-4",
+   "ref_ur": "سُورَةُ الإِخۡلَاصِ",
+   "ar": "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ قُلْ هُوَ اللَّهُ أَحَدٌ اللَّهُ الصَّمَدُ لَمْ يَلِدْ وَلَمْ يُولَدْ وَلَمْ يَكُنْ لَهُ كُفُوًا أَحَدٌ",
+   "en": "Say, \"He is Allah, [who is] One, Allah, the Eternal Refuge. He neither begets nor is born, Nor is there to Him any equivalent.\"",
+   "ur": "کہو کہ وہ (ذات پاک جس کا نام) الله (ہے) ایک ہے معبود برحق جو بےنیاز ہے نہ کسی کا باپ ہے اور نہ کسی کا بیٹا اور کوئی اس کا ہمسر نہیں"
+  }
+ ]
+}

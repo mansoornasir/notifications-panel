@@ -255,7 +255,7 @@ config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM, ADMIN_ALLO
 static/display/   TV page (prayer.js: prayer time calculation)
 static/push/      students' sign-up page for phone notifications, and its service worker
 static/admin/     control panel
-static/fonts/     Inter + Noto Nastaliq Urdu (SIL OFL, bundled for offline use)
+static/fonts/     Inter + Gulzar Nastaliq (SIL OFL, bundled for offline use)
 deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
             laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
             set-clock.sh (root helper for the control panel's clock button),

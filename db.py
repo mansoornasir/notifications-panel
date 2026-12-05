@@ -71,6 +71,24 @@ CREATE TABLE IF NOT EXISTS push_subs (  -- phones that asked for notifications (
   fails INTEGER NOT NULL DEFAULT 0,      -- failed sends in a row; dropped at 5
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+CREATE TABLE IF NOT EXISTS date_sheets (  -- exam date sheets (examsheet.py): today's papers show on the display
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,                     -- e.g. Mid Term Examinations Fall 2026
+  status TEXT NOT NULL DEFAULT 'draft',    -- draft (being checked) | pending (waiting for an admin) | published
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS exam_papers (
+  id INTEGER PRIMARY KEY,
+  sheet_id INTEGER NOT NULL,
+  date TEXT NOT NULL,                      -- YYYY-MM-DD
+  start TEXT NOT NULL,                     -- HH:MM, 24-hour
+  end TEXT NOT NULL,
+  class TEXT NOT NULL,                     -- e.g. BSCS 1st Section A
+  room TEXT NOT NULL DEFAULT '',
+  paper TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS exam_papers_date ON exam_papers(date);
 """
 
 # Columns added after the first release. prepare() adds them to older databases and backups.
@@ -78,21 +96,23 @@ ADDED_COLUMNS = {
     "items": {
         "link": "TEXT NOT NULL DEFAULT ''",             # URL shown as a QR code
         "screens": "TEXT NOT NULL DEFAULT '[]'",        # JSON list of screen names ([] = all screens)
-        "status": "TEXT NOT NULL DEFAULT 'published'",  # published | pending (waiting for an admin)
+        "status": "TEXT NOT NULL DEFAULT 'published'",  # published | pending (waiting for an admin) | paused (kept, not shown)
         "created_by": "TEXT NOT NULL DEFAULT ''",
         "attention": "INTEGER NOT NULL DEFAULT 0",      # 1: urgent item flashes to grab attention
         "programmes": "TEXT NOT NULL DEFAULT '[]'",     # JSON list, e.g. ["BSSE"]: a notice shown only on those students' card taps
         "pushed_at": "TEXT NOT NULL DEFAULT ''",        # last time it was sent to phones (push.py)
         "pushed_n": "INTEGER NOT NULL DEFAULT 0",       # phones it reached that time
+        "pinned": "INTEGER NOT NULL DEFAULT 0",         # 1: emergency event, shown alone in the main area (no rotation)
     },
     "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
+    "exam_papers": {"flag": "TEXT NOT NULL DEFAULT ''"},  # why the reader was unsure ('' = checked), kept with drafts
     "cms_students": {"card": "INTEGER NOT NULL DEFAULT 0",
                      "enrolled_by": "TEXT NOT NULL DEFAULT ''"},  # staff user who watched the student enrol
 }
 
 FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",
           "category", "starts_at", "ends_at", "priority", "duration_s", "link", "screens",
-          "attention", "programmes"]
+          "attention", "programmes", "pinned"]
 JSON_FIELDS = ("media", "screens", "programmes")
 ACTIVITY_KEEP = 2000
 
@@ -111,6 +131,7 @@ DEFAULT_SETTINGS = {
     "holiday_off": "1",  # 1 = screen off all day on Academic calendar entries of type holiday
     "language": "en",   # display labels: en | ur | both
     "prayers": "0",  # prayer times panel on the screens: 1 = shown, off by default
+    "daily_hadith": "1", "daily_quran": "1", "daily_code": "1",  # slides of the day (daily.py): 1 = shown
     "prayer_lat": "34.0151",   # Peshawar; the prayer times panel is hidden when the location is cleared
     "prayer_lon": "71.5249",
     "prayer_asr": "hanafi",  # hanafi | standard
@@ -442,6 +463,60 @@ def log(con, username, action, detail=""):
 
 def list_activity(con, limit=300):
     return [dict(r) for r in con.execute("SELECT * FROM activity ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+def list_sheets(con):
+    """Date sheets, newest first, each with its papers (in date, time and column order) and first/last day."""
+    sheets = [dict(r) for r in con.execute("SELECT * FROM date_sheets ORDER BY id DESC")]
+    for s in sheets:
+        s["papers"] = [dict(r) for r in con.execute(
+            "SELECT date, start, end, class, room, paper, flag FROM exam_papers WHERE sheet_id = ? ORDER BY date, start, id",
+            (s["id"],))]
+        s["first"] = min((p["date"] for p in s["papers"]), default="")
+        s["last"] = max((p["date"] for p in s["papers"]), default="")
+    return sheets
+
+
+def save_sheet(con, sheet_id, title, papers, status, user=""):
+    """Create (sheet_id None) or replace a date sheet and all its papers, in one transaction. Returns its id."""
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if sheet_id is None:
+            sheet_id = con.execute("INSERT INTO date_sheets(title, status, created_by) VALUES (?, ?, ?)",
+                                   (title, status, user)).lastrowid
+        else:
+            con.execute("UPDATE date_sheets SET title = ?, status = ? WHERE id = ?", (title, status, sheet_id))
+            con.execute("DELETE FROM exam_papers WHERE sheet_id = ?", (sheet_id,))
+        con.executemany("INSERT INTO exam_papers(sheet_id, date, start, end, class, room, paper, flag) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        [(sheet_id, p["date"], p["start"], p["end"], p["class"], p["room"], p["paper"], p["flag"]) for p in papers])
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    return sheet_id
+
+
+def delete_sheet(con, sheet_id):
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        con.execute("DELETE FROM exam_papers WHERE sheet_id = ?", (sheet_id,))
+        con.execute("DELETE FROM date_sheets WHERE id = ?", (sheet_id,))
+        con.execute("COMMIT")
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+
+
+def exam_display(con, days):
+    """For /api/display: papers of published sheets on the given days, and each sheet's exam period."""
+    papers = [dict(r) for r in con.execute(
+        "SELECT p.date, p.start, p.end, p.class, p.room, p.paper, s.title FROM exam_papers p JOIN date_sheets s "
+        f"ON s.id = p.sheet_id WHERE s.status = 'published' AND p.date IN ({', '.join('?' * len(days))}) "
+        "ORDER BY p.date, p.start, p.id", days)]
+    periods = [dict(r) for r in con.execute(
+        "SELECT s.id, s.title, MIN(p.date) AS first, MAX(p.date) AS last FROM date_sheets s JOIN exam_papers p "
+        "ON s.id = p.sheet_id WHERE s.status = 'published' GROUP BY s.id")]
+    return papers, periods
 
 
 def get_settings(con):

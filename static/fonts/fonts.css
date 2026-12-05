@@ -4,10 +4,10 @@
   font-weight: 100 900;
   font-display: block;
 }
-/* Only used for Arabic-script characters, so Latin text keeps Inter. */
+/* Gulzar (Lahori Nastaliq, close to the Noori Nastaleeq students read). Only used for Arabic-script characters, so Latin text keeps Inter. */
 @font-face {
   font-family: "Nastaliq";
-  src: url("/fonts/NotoNastaliqUrdu.ttf") format("truetype");
+  src: url("/fonts/Gulzar.ttf") format("truetype");
   font-weight: 400 700;
   font-display: block;
   unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;

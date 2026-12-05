@@ -96,6 +96,8 @@ main { flex: 1; padding: 28px 32px; max-width: 1000px; }
 .pill.expired { background: #eceff2; color: #6a7380; }
 .pill.urgent { background: #fde7e7; color: #a11d1d; }
 .pill.pending { background: #fff1d6; color: #8a5300; }
+.pill.paused { background: #eceff2; color: #4a525c; }
+.item.is-paused .info, .item.is-paused .thumb { opacity: 0.55; }
 .item.is-pending { border-color: #f0c36a; background: #fffbf2; }
 .empty { padding: 40px; text-align: center; color: var(--muted); background: var(--card); border: 1px dashed #cfd5dc; border-radius: 10px; }
 
@@ -142,6 +144,20 @@ table.log { width: 100%; border-collapse: collapse; background: var(--card); fon
 table.log th, table.log td { text-align: start; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.log th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+/* Exam date sheet check: the PDF beside the grid read from it */
+main.wide { max-width: none; }
+.sheet-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }
+.sheet-review.no-pdf { grid-template-columns: minmax(0, 1fr); }
+.sheet-pdf { width: 100%; height: 75vh; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.sheet-grid { max-height: 68vh; margin-top: 10px; }
+.sheet-grid th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+.sheet-grid td { padding: 3px 4px; }
+.sheet-grid input { width: 100%; min-width: 0; padding: 4px 6px; font-size: 13px; }
+.sheet-grid input[type=date] { min-width: 130px; } .sheet-grid input[type=time] { min-width: 96px; }
+.sheet-grid input[aria-label=class] { min-width: 130px; } .sheet-grid input[aria-label=room] { min-width: 80px; } .sheet-grid input[aria-label=paper] { min-width: 160px; }
+.sheet-grid tr.flag td { background: #fff4cc; }
+.sheet-grid td:last-child { white-space: nowrap; }
+@media (max-width: 1100px) { .sheet-review { grid-template-columns: minmax(0, 1fr); } }
 .errors { background: #fde7e7; border: 1px solid #f3b4b4; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
 .errors ul { margin: 6px 0 0; padding-inline-start: 20px; }
 ul.urls { margin: 0 0 12px; padding-inline-start: 20px; }

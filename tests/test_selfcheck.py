@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import cms  # noqa: E402
 import config  # noqa: E402
 import db  # noqa: E402
+import examsheet  # noqa: E402
 import push  # noqa: E402
 import server  # noqa: E402
 import qr  # noqa: E402
@@ -1462,6 +1463,193 @@ class SelfCheck(unittest.TestCase):
             fake.server_close()
             pushd.shutdown()
             pushd.server_close()
+
+    def test_23_slides_of_the_day(self):
+        import datetime
+        import daily
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        calls = []
+
+        def fake_get(url, body=None):  # LeetCode only: hadith and verses are never downloaded
+            calls.append(url)
+            if fail_code:
+                raise OSError("blocked")
+            return {"data": {"activeDailyCodingChallengeQuestion": {"date": utc, "link": "/problems/two-sum/",
+                    "question": {"title": "Two Sum", "difficulty": "Easy", "topicTags": [{"name": "Array"}]}}}}
+
+        texts = daily.read_json(daily.TEXTS)
+        self.assertGreater(len(texts["hadith"]), 40)
+        self.assertGreater(len(texts["quran"]), 100)
+        for h in texts["hadith"]:  # the saying itself, not the chain of narrators ("ہم سے ... نے بیان کیا")
+            self.assertTrue(h["ref"].startswith(("Sahih al-Bukhari ", "Sahih Muslim ")), h["ref"])
+            self.assertNotIn("بیان کیا", h["ur"][:60], h["ref"])
+        self.assertEqual(len({t["ref"] for t in texts["hadith"] + texts["quran"]}),
+                         len(texts["hadith"]) + len(texts["quran"]))
+        self.assertIn("Al-Asr 103:1-3", [v["ref"] for v in texts["quran"]])  # a range is one slide
+
+        utc = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+        real_get, daily.get = daily.get, fake_get
+        try:
+            # Today's file from before the list changed: picked again from the list
+            daily.write_json(daily.TODAY, {"date": datetime.date.today().isoformat(),
+                                           "hadith": {"ref": "Sahih Muslim 3932", "en": "x", "ur": "y"}})
+            fail_code = True
+            self.assertFalse(daily.refresh())  # coding fails: hadith and verse still come, the error is reported
+            self.assertIn("coding challenge", daily.STATUS["error"])
+            d = daily.read_json(daily.TODAY)
+            self.assertIn(d["hadith"], texts["hadith"])
+            self.assertIn(d["quran"], texts["quran"])
+            fail_code = False
+            n = len(calls)
+            self.assertTrue(daily.refresh())
+            d = json.loads(self.req("GET", "/api/display")[1])["daily"]
+            self.assertEqual(sorted(d), ["code", "hadith", "quran"])
+            self.assertEqual(d["code"]["link"], "https://leetcode.com/problems/two-sum/")
+            self.assertTrue(daily.refresh())
+            self.assertEqual(len(calls), n + 1)  # done for today: no more requests
+            # Each can be switched off
+            self.assertEqual(self.req("PUT", "/api/settings", {"daily_code": "yes"})[0], 400)
+            self.assertEqual(self.req("PUT", "/api/settings", {"daily_code": "0", "daily_hadith": "0"})[0], 200)
+            self.assertEqual(list(json.loads(self.req("GET", "/api/display")[1])["daily"]), ["quran"])
+            # A new day: new picks, only the coding question is fetched
+            daily.refresh(today=datetime.date.today() + datetime.timedelta(days=1))
+            self.assertEqual(len(calls), n + 2)
+            self.assertNotEqual(daily.read_json(daily.TODAY)["hadith"], d.get("hadith"))
+        finally:
+            daily.get = real_get
+            self.req("PUT", "/api/settings", {"daily_code": "1", "daily_hadith": "1"})
+
+    def test_24_emergency_event(self):
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        code, body, _ = self.req("POST", "/api/items", {"kind": "notice", "title": "Exam moved to Hall B", "pinned": True})
+        self.assertEqual(code, 200)
+        nid = json.loads(body)["id"]
+        tid = json.loads(self.req("POST", "/api/items", {"kind": "ticker", "title": "t", "pinned": True})[1])["id"]
+        items = {i["id"]: i for i in json.loads(self.req("GET", "/api/display")[1])["items"]}
+        self.assertEqual((items[nid]["pinned"], items[nid]["priority"]), (1, "urgent"))  # pinned is always red
+        self.assertEqual(items[tid]["pinned"], 0)  # only main-area items can be pinned
+        for i in (nid, tid):
+            self.req("DELETE", f"/api/items/{i}")
+
+    def test_25_pause_and_make_emergency(self):
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        nid = json.loads(self.req("POST", "/api/items", {"kind": "notice", "title": "Sports week"})[1])["id"]
+        tid = json.loads(self.req("POST", "/api/items", {"kind": "ticker", "title": "t"})[1])["id"]
+        shown = lambda: {i["id"]: i for i in json.loads(self.req("GET", "/api/display")[1])["items"]}
+
+        self.assertEqual(self.req("POST", f"/api/items/{nid}/pause", {"on": True})[0], 200)
+        self.assertNotIn(nid, shown())
+        # Editing a paused item keeps it paused
+        self.assertEqual(self.req("PUT", f"/api/items/{nid}", {"kind": "notice", "title": "Sports week!"})[0], 200)
+        self.assertNotIn(nid, shown())
+        self.req("POST", f"/api/items/{nid}/pause", {"on": False})
+        self.assertIn(nid, shown())
+
+        self.assertEqual(self.req("POST", f"/api/items/{nid}/emergency", {"on": True})[0], 200)
+        i = shown()[nid]
+        self.assertEqual((i["pinned"], i["priority"], i["ends_at"]), (1, "normal", time.strftime("%Y-%m-%dT23:59")))
+        self.req("POST", f"/api/items/{nid}/emergency", {"on": False})
+        self.assertEqual(shown()[nid]["pinned"], 0)
+        self.assertEqual(self.req("POST", f"/api/items/{tid}/emergency", {"on": True})[0], 400)  # tickers never
+        for i in (nid, tid):
+            self.req("DELETE", f"/api/items/{i}")
+
+    def test_28_screens_wake_on_changes(self):
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        time.sleep(0.2)  # the login's own wake-up runs just after its reply
+        v = json.loads(self.req("GET", "/api/changes")[1])["v"]  # no version yet: answers at once
+        got = {}
+        waiter = threading.Thread(target=lambda: got.update(json.loads(self.req("GET", "/api/changes?since=" + v)[1])))
+        waiter.start()
+        time.sleep(0.3)
+        self.assertTrue(waiter.is_alive())  # nothing saved: it waits
+        nid = json.loads(self.req("POST", "/api/items", {"kind": "notice", "title": "Wake"})[1])["id"]
+        waiter.join(5)
+        self.assertFalse(waiter.is_alive())
+        self.assertNotEqual(got["v"], v)
+        v = got["v"]
+        self.assertEqual(self.req("PUT", "/api/items/999999", {"kind": "notice", "title": "x"})[0], 404)
+        self.assertEqual(server.changes_since(v, timeout=0.1), v)  # a failed write wakes nobody
+        self.req("DELETE", f"/api/items/{nid}")
+        self.assertNotEqual(server.changes_since(v, timeout=2), v)
+
+    def test_26_date_sheet_parser(self):
+        # Word boxes laid out like the department's PDF (pdftotext -bbox-layout): 5 points a letter, 2.8 between
+        # words of a cell; "^" joins a superscript to its number (1^st -> "1", "st" touching).
+        def phrase(cx, y, text):
+            toks = text.split(" ")
+            w = sum(len(t.replace("^", "")) * 5 for t in toks) + 2.8 * (len(toks) - 1)
+            x, out = cx - w / 2, []
+            for t in toks:
+                for n, part in enumerate(t.split("^")):
+                    out.append((x, y + (-1 if n else 0), x + len(part) * 5, y + 11, part))
+                    x += len(part) * 5 - 0.1
+                x += 2.9
+            return out
+        cols = [300, 410, 520]
+        page = phrase(380, 40, "Date sheet Mid Term Examinations Fall 2026") + phrase(600, 30, "Dated: 27/10/2025")
+        page += phrase(80, 100, "Date") + phrase(180, 100, "Time")
+        page += phrase(300, 100, "BSCS 1^st Section A") + phrase(410, 100, "BSCS 1^st Section B") + phrase(520, 100, "BSAI 1^st Exam Hall")
+        page += phrase(300, 113, "Room 1") + phrase(410, 113, "Room 3")
+        page += phrase(80, 130, "02-11-26") + sum((phrase(c, 130, "ICT") for c in cols), [])
+        page += phrase(80, 143, "03-11-26") + phrase(300, 143, "Software") + phrase(410, 143, "Software") + phrase(520, 143, "Physics")
+        page += phrase(300, 156, "Engineering") + phrase(410, 156, "Engineering")  # one cell on two lines
+        page += phrase(180, 137, "8:30 – 10:00")  # merged over 02 and 03
+        page += phrase(80, 169, "04-11-26") + phrase(355, 169, "Basic Math-I")  # one cell over two classes; BSAI grey
+        page += phrase(80, 182, "05-11-26") + phrase(520, 182, "Deep Learning") + phrase(180, 176, "12:30 – 2:00")
+        page += phrase(600, 300, "Internal Controller of Examination")
+        r = examsheet.parse_pages([page])
+        self.assertEqual(r["title"], "Mid Term Examinations Fall 2026")
+        got = {(p["date"], p["class"]): p for p in r["papers"]}
+        self.assertEqual(len(r["papers"]), 3 + 3 + 2 + 1)
+        a, b, ai = "BSCS 1st Section A", "BSCS 1st Section B", "BSAI 1st"
+        self.assertEqual((got["2026-11-02", a]["room"], got["2026-11-02", ai]["room"]), ("Room 1", "Exam Hall"))
+        self.assertEqual(got["2026-11-03", b]["paper"], "Software Engineering")
+        self.assertEqual([got["2026-11-04", c]["paper"] for c in (a, b)], ["Basic Math-I"] * 2)
+        self.assertNotIn(("2026-11-04", ai), got)  # a grey cell: no paper
+        self.assertEqual((got["2026-11-02", a]["start"], got["2026-11-02", a]["end"]), ("08:30", "10:00"))
+        self.assertEqual((got["2026-11-05", ai]["start"], got["2026-11-05", ai]["end"]), ("12:30", "14:00"))  # no AM/PM: afternoon
+        self.assertTrue(got["2026-11-03", a]["flag"] and got["2026-11-04", a]["flag"])  # next to a time change: check
+        self.assertFalse(got["2026-11-02", a]["flag"])
+        self.assertEqual(examsheet.parse_time("8:30 AM - 1:00 PM"), ("08:30", "13:00"))
+        with self.assertRaises(ValueError):
+            examsheet.validate([{"date": "2026-11-02", "start": "10:00", "end": "09:00", "class": "x", "paper": "y"}])
+
+    def test_27_date_sheets(self):
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        today = time.strftime("%Y-%m-%d")
+        later = time.strftime("%Y-%m-%d", time.localtime(time.time() + 9 * 86400))
+        papers = [{"date": today, "start": "08:30", "end": "10:00", "class": "BSCS 1st Section A", "room": "Room 1", "paper": "ICT"},
+                  {"date": later, "start": "08:30", "end": "10:00", "class": "BSCS 1st Section A", "room": "Room 1", "paper": "Physics"}]
+        self.assertEqual(self.req("POST", "/api/datesheets", {"title": "", "papers": papers})[0], 400)
+        code, body, _ = self.req("POST", "/api/datesheets", {"title": "Mid Term Examinations", "papers": papers})
+        self.assertEqual(code, 200)
+        sid = json.loads(body)["id"]
+        shown = lambda: json.loads(self.req("GET", "/api/display")[1])
+        self.assertEqual(shown()["exams"], [])  # a draft is not on the screens
+        self.assertEqual(self.req("PUT", f"/api/datesheets/{sid}", {"title": "Mid Term Examinations", "papers": papers, "publish": True})[0], 200)
+        d = shown()
+        self.assertEqual([(p["paper"], p["room"]) for p in d["exams"]], [("ICT", "Room 1")])  # only around today
+        cal = [i for i in d["items"] if i["id"] == -sid]
+        self.assertEqual((cal[0]["category"], cal[0]["event_date"], cal[0]["end_date"]), ("exam", today, later))
+        self.assertEqual(self.req("POST", "/api/datesheets/parse", raw=b"not a pdf")[0], 415)
+        anon = urllib.request.build_opener()  # no session cookie
+        self.assertEqual(self.req("POST", "/api/datesheets/parse", raw=b"%PDF-1.4", opener=anon)[0], 401)
+        self.assertEqual(self.req("GET", "/api/datesheets", opener=anon)[0], 401)
+        # A draft keeps the rows the reader was unsure of
+        flagged = [dict(papers[0], flag="Check the time")]
+        did = json.loads(self.req("POST", "/api/datesheets", {"title": "Draft", "papers": flagged})[1])["id"]
+        sheets = json.loads(self.req("GET", "/api/datesheets")[1])["sheets"]
+        self.assertEqual(next(s for s in sheets if s["id"] == did)["papers"][0]["flag"], "Check the time")
+        self.req("DELETE", f"/api/datesheets/{did}")
+        self.assertEqual(self.req("DELETE", f"/api/datesheets/{sid}")[0], 200)
+        self.assertEqual(shown()["exams"], [])
+        self.assertFalse([i for i in shown()["items"] if i["id"] == -sid])
 
 
 if __name__ == "__main__":

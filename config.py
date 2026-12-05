@@ -44,5 +44,6 @@ MIN_FREE_BYTES = 500 * 1024 * 1024
 MAX_BYTES = {"image": 20 * 1024 * 1024, "pdf": 20 * 1024 * 1024, "video": 200 * 1024 * 1024}
 PDF_MAX_PAGES = 10
 PDFTOPPM = os.environ.get("PDFTOPPM") or shutil.which("pdftoppm") or "pdftoppm"
+PDFTOTEXT = os.environ.get("PDFTOTEXT") or shutil.which("pdftotext") or "pdftotext"  # date sheet PDFs (examsheet.py)
 # Root-owned helper that sets the system time; setup-pi.sh installs it and allows it through sudo.
 SET_CLOCK = os.environ.get("SET_CLOCK", "/usr/local/sbin/notice-board-set-clock")

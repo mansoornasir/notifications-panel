@@ -51,6 +51,8 @@ const LABELS = {
     days: "days to go", hours: "hours to go", hour: "hour to go",
     exam: "Exam", holiday: "Holiday", registration: "Registration", event: "Event",
     fajr: "Fajr", zuhr: "Zuhr", jumuah: "Jumu'ah", asr: "Asr", maghrib: "Maghrib", isha: "Isha",
+    daily_hadith: "Hadith of the day", daily_quran: "Quran verse of the day", daily_code: "Coding challenge of the day", exams_today: "Today's papers",
+    Easy: "Easy", Medium: "Medium", Hard: "Hard",
   },
   ur: {
     events: "آنے والی تقریبات", calendar: "تعلیمی کیلنڈر", updates: "تازہ ترین", prayers: "اوقاتِ نماز",
@@ -59,9 +61,11 @@ const LABELS = {
     days: "دن باقی", hours: "گھنٹے باقی", hour: "گھنٹہ باقی",
     exam: "امتحان", holiday: "چھٹی", registration: "رجسٹریشن", event: "تقریب",
     fajr: "فجر", zuhr: "ظہر", jumuah: "جمعہ", asr: "عصر", maghrib: "مغرب", isha: "عشاء",
+    daily_hadith: "آج کی حدیث", daily_quran: "آج کی آیت", daily_code: "آج کا کوڈنگ چیلنج", exams_today: "آج کے پرچے",
+    Easy: "آسان", Medium: "درمیانہ", Hard: "مشکل",
   },
 };
-const HEADINGS = new Set(["events", "calendar", "updates", "prayers", "alert", "scan"]);
+const HEADINGS = new Set(["events", "calendar", "updates", "prayers", "alert", "scan", "daily_hadith", "daily_quran", "daily_code", "exams_today"]);
 const lang = () => (["en", "ur", "both"].includes(data.settings.language) ? data.settings.language : "en");
 function t(key) {
   const l = lang();
@@ -129,12 +133,14 @@ function el(tag, cls, text) {
 const isVideo = (name) => /\.(mp4|webm)$/i.test(name);
 const mediaUrl = (name) => "/media/" + name;
 
-// Shrink text until it fits its box. Sizes inside .text are in em, so its font-size scales them all.
+// Size text to fill its box: a short notice grows up to FIT_MAX times, a long one shrinks to fit.
+// Sizes inside .text are in em, so its font-size scales them all.
+const FIT_MAX = 2;
 function fit(box) {
-  let scale = 1;
-  box.style.fontSize = "";
+  let scale = FIT_MAX;
+  box.style.fontSize = scale + "rem";
   while (box.scrollHeight > box.clientHeight + 2 && scale > 0.45) {
-    scale *= 0.9;
+    scale *= 0.92;
     box.style.fontSize = scale + "rem";
   }
 }
@@ -182,13 +188,25 @@ function countdownLive(item) {
 function buildSlides() {
   let items = data.items.filter((i) => ROTATION.includes(i.kind) && isLive(i) && (i.kind !== "countdown" || countdownLive(i)));
   if (PREVIEW && previewItem && ROTATION.includes(previewItem.kind)) items = [previewItem];
+  // Emergency event: only the newest pinned item shows, nothing rotates (until its Show until, usually end of day)
+  const pinned = items.filter((i) => i.pinned).sort((a, b) => b.id - a.id);
+  if (pinned.length) items = [{ ...pinned[0], priority: "urgent" }]; // always red, whatever its saved priority
   items.sort((a, b) => (a.priority === "urgent" ? 0 : 1) - (b.priority === "urgent" ? 0 : 1) || a.sort - b.sort || a.id - b.id);
-  const slides = [];
+  // Exam day: today's papers first, one slide per time slot that has not ended yet
+  const slides = PREVIEW && previewItem || pinned.length ? [] : examSlides();
   for (const item of items) {
     if (item.kind === "media" || item.kind === "gallery") { // each PDF page or gallery photo is its own slide
       item.media.forEach((file, page) => slides.push({ item, file, page, key: item.id + ":" + file + ":" + page }));
     } else {
       slides.push({ item, file: null, key: item.id + ":" + item.kind + ":" + (item.media[0] || "") });
+    }
+  }
+  // Slides of the day (daily.py) after the notices; not in the editor's preview, which shows one item.
+  if (!(PREVIEW && previewItem) && !pinned.length) {
+    for (const [k, secs] of [["quran", 20], ["hadith", 20], ["code", 12]]) {
+      const d = (data.daily || {})[k];
+      if (d) slides.push({ item: { id: "daily-" + k, kind: "daily", daily: k, d, media: [], duration_s: secs, link: d.link || "" },
+        file: null, key: "daily:" + k + ":" + (d.ref || d.link) });
     }
   }
   return slides;
@@ -221,16 +239,83 @@ function renderCountdown(item) {
   return box;
 }
 
+// Exam date sheets (examsheet.py): the papers of each time slot today, a row per class with its room.
+function examSlides() {
+  if (!clockOk() || !data.exams) return [];
+  const now = new Date(nowMs());
+  const day = now.toLocaleDateString("en-CA"), hm = now.toTimeString().slice(0, 5);
+  const slots = new Map();
+  for (const p of data.exams) {
+    if (p.date !== day || p.end <= hm) continue;
+    const k = p.start + "-" + p.end;
+    slots.set(k, [...(slots.get(k) || []), p]);
+  }
+  return [...slots].sort().map(([k, papers]) => ({ file: null, key: `exams:${day}:${k}:${papers.length}:${papers[0].start <= hm}`,
+    item: { id: "exams-" + k, kind: "exams", papers, media: [], link: "", duration_s: Math.min(30, 12 + papers.length) } }));
+}
+
+function renderExams(papers) {
+  const box = el("div", "slide notice daily exams tone2");
+  const text = el("div", "text");
+  const p0 = papers[0], at = (hm) => fTime(new Date(p0.date + "T" + hm));
+  text.append(el("span", "d-chip", t("exams_today")));
+  const h = el("h2");
+  h.append(el("bdi", null, at(p0.start) + " – " + at(p0.end)));
+  if (p0.start <= new Date(nowMs()).toTimeString().slice(0, 5)) h.append(" ", el("span", "tag now", t("now")));
+  const table = el("table", "x-table");
+  table.dir = "ltr"; // class and paper names are in English
+  for (const p of papers) {
+    const tr = el("tr");
+    tr.append(el("td", "x-class", p.class), el("td", "x-paper", p.paper), el("td", "x-room", p.room));
+    table.append(tr);
+  }
+  const ref = el("p", "d-ref", p0.title);
+  ref.dir = "ltr";
+  text.append(h, table, ref);
+  box.append(text);
+  return box;
+}
+
+// Hadith or verse: the text exactly as fetched, in the screen's language(s), with its reference. Coding: title,
+// difficulty and topics; the QR code (item.link) opens the problem.
+function renderDaily(k, d) {
+  const box = el("div", "slide notice daily daily-" + k + " tone" + { quran: 1, hadith: 3, code: 4 }[k] + (k === "code" ? " has-qr" : ""));
+  const text = el("div", "text");
+  text.append(el("span", "d-chip", t("daily_" + k)));
+  if (k === "code") {
+    text.append(el("h2", null, d.title));
+    const meta = el("div", "d-meta");
+    meta.append(el("span", "d-level " + d.difficulty.toLowerCase(), t(d.difficulty)), ...d.tags.map((x) => el("span", "d-tag", x)));
+    text.append(meta);
+  } else {
+    if (d.ar) { const ar = el("p", "d-ar", d.ar); ar.dir = "rtl"; ar.lang = "ar"; text.append(ar); }
+    // Urdu translation in every display language (easier for the students); English only if Urdu is missing
+    // a no-break space keeps an Urdu full stop or comma from wrapping onto a line of its own
+    if (d.ur) { const ur = el("p", "d-ur", d.ur.replace(/ ([۔،؟!])/g, "\u00a0$1")); ur.dir = "rtl"; ur.lang = "ur"; text.append(ur); }
+    else text.append(el("p", "d-en", d.en));
+    const who = k === "quran" ? (d.ur ? "Jalandhry" : "Sahih International") : "";
+    const ref = el("p", "d-ref", [d.ref, who].filter(Boolean).join(" · "));
+    ref.dir = "ltr";
+    text.append(ref);
+  }
+  box.append(text);
+  return box;
+}
+
 function renderSlide(s) {
   const { item, file } = s;
   let box;
   if (item.kind === "countdown") {
     box = renderCountdown(item);
+  } else if (item.kind === "daily") {
+    box = renderDaily(item.daily, item.d);
+  } else if (item.kind === "exams") {
+    box = renderExams(item.papers);
   } else if (item.kind === "notice") {
     box = el("div", "slide notice tone" + (Math.abs(item.id || 0) % 5) + (item.priority === "urgent" ? " urgent" : "") +
       (item.link && !item.media[0] ? " has-qr" : ""));
     const text = el("div", "text");
-    if (item.priority === "urgent") text.append(el("span", "badge", t("urgent")));
+    if (item.priority === "urgent") text.append(el("span", "badge", t(item.pinned ? "alert" : "urgent")));
     if (item.title) text.append(el("h2", null, item.title));
     if (item.body) text.append(richText(item.body));
     box.append(text);
@@ -686,6 +771,7 @@ function merge() {
 }
 
 async function poll() {
+  const old = new Map(data.items.map((i) => [i.id, JSON.stringify(i)]));
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10000);
@@ -708,6 +794,42 @@ async function poll() {
   }
   renderAll();
   if (currentKey === "empty" && buildSlides().length) nextSlide(); // content arrived: don't wait for the timer
+  else showChanged(old);
+}
+
+// An item just added or edited in the control panel shows at once, instead of waiting for its turn; a slide that
+// was removed, paused or replaced goes away at once.
+function showChanged(old) {
+  if (!old.size) return; // first load
+  const changed = new Set(data.items.filter((i) => old.get(i.id) !== JSON.stringify(i)).map((i) => i.id));
+  const slides = buildSlides();
+  const i = slides.findIndex((s) => changed.has(s.item.id));
+  if (i >= 0) {
+    slideIdx = i - 1;
+    nextSlide();
+  } else if (currentKey && !slides.some((s) => s.key === currentKey)) {
+    nextSlide();
+  }
+}
+
+// The server answers /api/changes when something was saved (or after 25 s): then fetch the new content at once.
+async function watchChanges() {
+  let v = "";
+  for (;;) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 40000);
+      const r = await fetch("/api/changes?since=" + encodeURIComponent(v), { cache: "no-store", signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const next = (await r.json()).v;
+      if (v && next !== v) await poll();
+      v = next;
+      await new Promise((res) => setTimeout(res, 1000)); // many saves in a row: at most one fetch a second
+    } catch (e) {
+      await new Promise((res) => setTimeout(res, 10000)); // server down: the 30 s poll keeps going meanwhile
+    }
+  }
 }
 
 // Reload once a night (clears browser memory growth), but only if the server answers.
@@ -977,6 +1099,7 @@ if (!EDIT) { // the visual editor supplies the content and picks the slide itsel
   nextSlide();
   poll();
   setInterval(poll, POLL_MS);
+  watchChanges();
   setInterval(maybeReload, 60000);
   // Row heights change once the fonts arrive and when the window resizes: fit the lists again
   document.fonts.ready.then(fitAside);

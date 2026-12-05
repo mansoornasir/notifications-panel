@@ -52,6 +52,7 @@ function parseDate(s, endOfDay) {
 }
 function status(i) {
   if (i.status === "pending") return "pending";
+  if (i.status === "paused") return "paused";
   const now = new Date();
   const from = parseDate(i.starts_at), until = parseDate(i.ends_at, true);
   if (until && until < now) return "expired";
@@ -59,7 +60,7 @@ function status(i) {
   if (from && from > now) return "scheduled";
   return "live";
 }
-const STATUS_TEXT = { live: "Live", scheduled: "Scheduled", expired: "Expired", pending: "Waiting for approval" };
+const STATUS_TEXT = { live: "Live", scheduled: "Scheduled", expired: "Expired", pending: "Waiting for approval", paused: "Paused" };
 const fDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const fDT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const showDate = (s) => (s ? (s.length > 10 ? fDT : fDate).format(parseDate(s)) : "");
@@ -95,6 +96,8 @@ const ICONS = {
   hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
+  pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+  play: '<path d="M5 3l14 9-14 9V3z"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
   phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
@@ -188,7 +191,7 @@ const ADMIN_VIEWS = ["emergency", "users", "activity", "cards-enrol", "cards-stu
 
 function currentView() {
   const v = location.hash.slice(1);
-  if (VIEWS[v] || v === "settings") return v;
+  if (VIEWS[v] || v === "settings" || v === "datesheets") return v;
   if (ADMIN_VIEWS.includes(v) && isAdmin()) return v;
   return "notices";
 }
@@ -233,10 +236,12 @@ async function render() {
   const view = currentView();
   document.querySelectorAll("nav a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === view));
   const main = $("view");
+  main.closest("main").classList.toggle("wide", view === "datesheets" && !!sheetDraft); // the PDF beside the grid needs the room
   if (view === "emergency") return main.replaceChildren(renderEmergency());
   if (view === "settings") return main.replaceChildren(...renderSettings());
   if (view.startsWith("cards-")) return main.replaceChildren(...(await renderCards(view)));
   if (view === "users") return main.replaceChildren(...(await renderUsers()));
+  if (view === "datesheets") return main.replaceChildren(...(await renderDateSheets()));
   if (view === "activity") return main.replaceChildren(...(await renderActivity()));
   const v = VIEWS[view];
   const list = items.filter((i) => v.kinds.includes(i.kind)).sort(v.sort);
@@ -244,20 +249,25 @@ async function render() {
     const st = status(i);
     const where = (i.programmes || []).length ? `only on ${i.programmes.join(", ")} students' card taps`
       : i.screens && i.screens.length ? "only " + i.screens.join(", ") : "";
-    return h("div", { class: "item" + (st === "pending" ? " is-pending" : "") },
+    const canFlag = st !== "pending" && (isAdmin() || settings.require_approval !== "1");
+    return h("div", { class: "item" + (st === "pending" ? " is-pending" : st === "paused" ? " is-paused" : "") },
       i.kind === "event" || i.kind === "calendar" || i.kind === "ticker" ? h("div", { class: "kind-ic" }, icon(KIND_ICON[i.kind]))
         : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : i.kind === "lostfound" ? "No photo" : "Text", KIND_ICON[i.kind]),
       h("div", { class: "info" },
         h("div", { class: "t", dir: "auto" }, i.title || i.body.slice(0, 80) || "(untitled)"),
         h("div", { class: "s" },
           h("span", { class: "pill " + st }, STATUS_TEXT[st]),
-          i.priority === "urgent" ? h("span", { class: "pill urgent" }, i.attention ? "Urgent, flashing" : "Urgent") : null,
+          i.pinned ? h("span", { class: "pill urgent" }, "Emergency: only this shows")
+            : i.priority === "urgent" ? h("span", { class: "pill urgent" }, i.attention ? "Urgent, flashing" : "Urgent") : null,
           [...v.describe(i), where, i.starts_at && "from " + showDate(i.starts_at), i.ends_at && "until " + showDate(i.ends_at),
             i.created_by && "by " + i.created_by, i.pushed_at && `sent to ${i.pushed_n} phone${i.pushed_n === 1 ? "" : "s"} ${showDate(i.pushed_at.replace(" ", "T"))}`].filter(Boolean).join(" · "))),
       h("div", { class: "actions" },
         st === "pending" && isAdmin() ? h("button", { class: "primary", onclick: () => approve(i) }, icon("check"), "Approve") : null,
         v.movable ? h("button", { class: "icon", title: "Move up", "aria-label": "Move up", disabled: n === 0, onclick: () => move(i, "up") }, icon("up")) : null,
         v.movable ? h("button", { class: "icon", title: "Move down", "aria-label": "Move down", disabled: n === list.length - 1, onclick: () => move(i, "down") }, icon("down")) : null,
+        canFlag && ROTATION_KINDS.includes(i.kind) && st !== "paused" ? h("button", { class: i.pinned ? "danger" : "", onclick: () => toggleEmergency(i) },
+          icon("alert"), i.pinned ? "Stop emergency" : "Make emergency") : null,
+        canFlag ? h("button", { onclick: () => togglePause(i, st) }, icon(st === "paused" ? "play" : "pause"), st === "paused" ? "Resume" : "Pause") : null,
         i.kind === "lostfound" ? h("button", { onclick: () => markReturned(i) }, icon("check"), i.category === "lost" ? "Found" : "Returned") : null,
         canPush(i, st) ? h("button", { class: "icon", title: "Send to students' phones", "aria-label": "Send to students' phones", onclick: () => sendToPhones(i) }, icon("phone")) : null,
         shareText(i) ? h("button", { class: "icon", title: "Share on WhatsApp", "aria-label": "Share on WhatsApp", onclick: () => shareWhatsApp(i) }, icon("chat")) : null,
@@ -330,6 +340,30 @@ function shareWhatsApp(i) {
 
 async function approve(i) {
   try { await api("POST", `items/${i.id}/approve`); toast("Approved. It shows on the display within 30 seconds."); await load(); } catch (e) { toast(e.message); }
+}
+
+// Pause: off every screen, kept with its settings, back with Resume.
+async function togglePause(i, st) {
+  const on = st !== "paused";
+  try {
+    await api("POST", `items/${i.id}/pause`, { on });
+    toast(on ? "Paused. It leaves the screens within 30 seconds." : "Resumed. It shows again within 30 seconds (if inside its dates).");
+    await load();
+  } catch (e) { toast(e.message); }
+}
+
+// Emergency event: the main area shows only this item, nothing rotates.
+const ROTATION_KINDS = ["notice", "media", "gallery", "countdown"];
+async function toggleEmergency(i) {
+  const on = !i.pinned;
+  if (on && !confirm(`Make "${i.title || "this item"}" an emergency event?\n\nIt turns red and the screens show only it, nothing else rotates, ` +
+    (i.ends_at ? `until ${showDate(i.ends_at)} or until you press Stop emergency.` : "until the end of today. Then it is removed from the screen.") +
+    (items.some((x) => x.pinned && x.id !== i.id && x.status === "published") ? "\n\nAnother emergency event is on: the newest one shows." : ""))) return;
+  try {
+    await api("POST", `items/${i.id}/emergency`, { on });
+    toast(on ? "Emergency event on. The screens change within 30 seconds." : "Emergency ended. Normal rotation is back within 30 seconds.");
+    await load();
+  } catch (e) { toast(e.message); }
 }
 
 async function remove(i) {
@@ -502,6 +536,7 @@ function renderSettings() {
       h("div", { class: "row" }, h("label", null, "City", p.city), h("label", null, "Latitude", p.lat), h("label", null, "Longitude", p.lon), h("label", null, "Asr", p.asr)),
       h("div", { class: "row jamaat" }, PRAYERS.map(([k, n]) => h("label", null, n + " jamaat ", h("span", { class: "hint" }, "(optional)"), jam[k]))),
       h("div", { class: "row end" }, h("button", { class: "primary", onclick: savePrayers }, "Save"))),
+    dailyCard(),
     pushCard(),
     h("details", { class: "advanced" }, h("summary", null, "Advanced: several screens, approval of editors' changes"),
     card("Screens",
@@ -529,6 +564,20 @@ function renderSettings() {
         h("a", { class: "btn", href: "/api/backup", download: "" }, "Download backup"))),
     h("p", { class: "muted" }, `Storage: ${gb(disk.disk_free)} free of ${gb(disk.disk_total)}.`),
   ];
+}
+
+// Hadith, Quran verse and coding challenge of the day: slides in the rotation, each can be turned off.
+function dailyCard() {
+  const box = Object.fromEntries([["hadith", "Hadith of the day (Sahih al-Bukhari and Sahih Muslim)"], ["quran", "Quran verse of the day"],
+    ["code", "Coding challenge of the day, with its difficulty (LeetCode)"]].map(([k, l]) => [k, [h("input", { type: "checkbox", checked: settings["daily_" + k] === "1" }), l]]));
+  const st = disk.daily || {};
+  return card("Slides of the day",
+    Object.values(box).map(([c, l]) => h("label", { class: "check" }, c, l)),
+    h("p", { class: "muted" }, "Shown after the notices in the rotation. The hadith and verses come from a hand-picked list kept on the board (daily-texts.json): ones that are clear without explanation. They change every day without internet. The coding challenge needs internet each day."),
+    st.error ? h("p", { class: "muted" }, "Last fetch problem (it retries every 10 minutes): " + st.error)
+      : h("p", { class: "muted" }, st.date ? "Today's set fetched for " + st.date + "." : "Not fetched yet: within 10 minutes of turning one on, if the board has internet."),
+    h("div", { class: "row end" }, h("button", { class: "primary", onclick: () =>
+      saveSettings(Object.fromEntries(Object.entries(box).map(([k, [c]]) => ["daily_" + k, c.checked ? "1" : "0"]))) }, "Save")));
 }
 
 function pushCard() {
@@ -926,7 +975,18 @@ function openEditor(kind, item) {
     const flash = h("label", { class: "check" }, F.attention, "Flash to grab attention ", h("span", { class: "hint" }, "(shakes in, red border pulses)"));
     flash.hidden = !F.urgent.checked;
     F.urgent.addEventListener("change", () => (flash.hidden = !F.urgent.checked));
-    fields.push(h("div", null, h("label", { class: "check" }, F.urgent, "Urgent (shown first, red)"), flash));
+    F.pinned = h("input", { type: "checkbox", checked: !!it.pinned });
+    // An emergency event is red and lasts the day unless Show until (under More options) says otherwise.
+    F.pinned.addEventListener("change", () => {
+      if (!F.pinned.checked) return;
+      F.urgent.checked = true;
+      flash.hidden = false;
+      if (!F.ends.value) F.ends.value = daysFromNow(0);
+    });
+    F.urgent.addEventListener("change", () => { if (!F.urgent.checked) F.pinned.checked = false; });
+    fields.push(h("div", null, h("label", { class: "check" }, F.urgent, "Urgent (shown first, red)"), flash,
+      h("label", { class: "check" }, F.pinned, "Emergency event: show only this, nothing else rotates ",
+        h("span", { class: "hint" }, "(until the end of today; change Show until under More options)"))));
     more.push(kind === "gallery"
       ? h("label", null, "Seconds per photo ", h("span", { class: "hint" }, `(empty: ${GALLERY_SECONDS})`), F.duration)
       : h("label", null, "Seconds on screen ", h("span", { class: "hint" }, "(empty: the usual time; videos play to the end)"), F.duration));
@@ -1102,6 +1162,7 @@ function collect() {
     media: editing.media,
     priority: F.urgent && F.urgent.checked ? "urgent" : "normal",
     attention: !!(F.urgent && F.urgent.checked && F.attention.checked),
+    pinned: !!(F.pinned && F.pinned.checked),
     duration_s: F.duration ? F.duration.value || null : null,
     category: F.category ? F.category.value : "",
     event_date: F.date ? F.date.value + (F.time && F.time.value ? "T" + F.time.value : "") : null,
@@ -1278,4 +1339,121 @@ async function start() {
     $("view").textContent = "Cannot reach the server: " + e.message;
   }
 }
+
+// ---------- exam date sheets ----------
+// A PDF is read into a proposal (examsheet.py); staff check every cell next to the PDF, then publish. On exam days
+// the screens show today's papers with their rooms.
+let sheetDraft = null; // { id, title, papers, pdf (object URL of the uploaded file) } while one is being checked
+const SHEET_STATUS = { draft: "Draft, not on the screens", pending: "Waiting for approval", published: "Published" };
+
+async function renderDateSheets() {
+  if (sheetDraft) return renderSheetReview();
+  const { sheets } = await api("GET", "datesheets");
+  const file = h("input", { type: "file", accept: ".pdf,application/pdf", hidden: true });
+  file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    toast("Reading the date sheet...");
+    try {
+      const r = await send(f, "/api/datesheets/parse", () => {});
+      sheetDraft = { id: null, title: r.title || f.name.replace(/\.pdf$/i, ""), papers: r.papers, pdf: URL.createObjectURL(f) };
+      render();
+    } catch (e) { toast(e.message); }
+  };
+  const range = (s) => s.first ? showDate(s.first) + (s.last !== s.first ? " – " + showDate(s.last) : "") : "";
+  const rows = sheets.map((s) => h("div", { class: "item" },
+    h("div", { class: "kind-ic" }, icon("calendar")),
+    h("div", { class: "info" },
+      h("div", { class: "t", dir: "auto" }, s.title),
+      h("div", { class: "s" }, h("span", { class: "pill " + (s.status === "published" ? "live" : s.status === "pending" ? "pending" : "expired") }, SHEET_STATUS[s.status]),
+        [range(s), `${s.papers.length} papers`, s.created_by && "by " + s.created_by].filter(Boolean).join(" · "))),
+    h("div", { class: "actions" },
+      s.status === "pending" && isAdmin() ? h("button", { class: "primary", onclick: () => saveSheet({ ...s, pdf: null }, true) }, icon("check"), "Approve") : null,
+      h("button", { onclick: () => { sheetDraft = { id: s.id, title: s.title, papers: s.papers.map((p) => ({ ...p })), pdf: null }; render(); } }, icon("edit"), "Check / edit"),
+      h("button", { class: "danger", onclick: async () => {
+        if (!confirm(`Delete "${s.title}"? Its papers leave the screens. This cannot be undone.`)) return;
+        try { await api("DELETE", "datesheets/" + s.id); toast("Deleted"); render(); } catch (e) { toast(e.message); }
+      } }, icon("trash"), "Delete"))));
+  return [
+    h("div", { class: "head" }, h("h1", null, "Exam date sheets"),
+      h("div", { class: "row" }, file, h("button", { class: "primary", onclick: () => file.click() }, icon("upload"), "New from PDF"))),
+    h("p", { class: "muted" }, "Upload the date sheet PDF you receive before the mid or final term. The board reads its tables; check them against the PDF and publish. " +
+      "On each exam day the screens show that day's papers with their rooms, one time slot at a time, until each paper ends. The exam period also shows in the Academic calendar."),
+    rows.length ? h("div", { class: "list" }, rows) : h("div", { class: "empty" }, "No date sheets yet."),
+  ];
+}
+
+function renderSheetReview() {
+  const d = sheetDraft;
+  d.papers.sort((a, b) => (a.date || "9").localeCompare(b.date || "9") || (a.start || "").localeCompare(b.start || ""));
+  const title = h("input", { type: "text", value: d.title, dir: "auto", oninput: (e) => (d.title = e.target.value) });
+  const cell = (p, k, type) => h("td", null, h("input", { type, value: p[k] || "", "aria-label": k, oninput: (e) => (p[k] = e.target.value) }));
+  const summary = h("p", { class: "muted" });
+  const count = () => {
+    const days = [...new Set(d.papers.map((p) => p.date).filter(Boolean))].sort(), flagged = d.papers.filter((p) => p.flag).length;
+    summary.textContent = `${d.papers.length} papers` + (days.length ? `, ${showDate(days[0])} – ${showDate(days[days.length - 1])}` : "") + ". " +
+      (flagged ? `${flagged} rows in yellow need a look (point at one to see why); press the tick when a row is right. ` : "") +
+      "Compare every row with the PDF: a wrong room sends students to the wrong place.";
+  };
+  // Rows change in place: a full redraw would reload the PDF and lose the place in both.
+  const row = (p) => {
+    const ok = p.flag ? h("button", { type: "button", class: "icon", title: "Checked, it is right", "aria-label": "Checked, it is right",
+      onclick: () => { p.flag = ""; tr.classList.remove("flag"); tr.title = ""; ok.remove(); count(); } }, icon("check")) : null;
+    const tr = h("tr", { class: p.flag ? "flag" : "", title: p.flag || "" },
+      cell(p, "date", "date"), cell(p, "start", "time"), cell(p, "end", "time"), cell(p, "class", "text"), cell(p, "room", "text"), cell(p, "paper", "text"),
+      h("td", null, ok, h("button", { type: "button", class: "icon", title: "Remove this paper", "aria-label": "Remove this paper",
+        onclick: () => { d.papers.splice(d.papers.indexOf(p), 1); tr.remove(); count(); } }, icon("trash"))));
+    return tr;
+  };
+  const body = h("tbody", null, d.papers.map(row));
+  count();
+  const editorNeedsOk = !isAdmin() && settings.require_approval === "1";
+  return [
+    h("div", { class: "head" }, h("h1", null, d.id ? "Check the date sheet" : "Check the new date sheet"),
+      h("div", { class: "row" },
+        h("button", { onclick: () => { if (confirm("Leave without saving?")) { sheetDraft = null; render(); } } }, "Cancel"),
+        h("button", { onclick: () => saveSheet(d, false) }, "Save draft"),
+        h("button", { class: "primary", onclick: () => saveSheet(d, true) }, icon("check"), editorNeedsOk ? "Send for approval" : "Publish"))),
+    summary,
+    d.pdf ? null : h("label", null, "Open the PDF beside the rows, to compare (it is not uploaded again) ",
+      h("input", { type: "file", accept: ".pdf,application/pdf", onchange: (e) => { if (e.target.files[0]) { d.pdf = URL.createObjectURL(e.target.files[0]); render(); } } })),
+    h("div", { class: "sheet-review" + (d.pdf ? "" : " no-pdf") },
+      d.pdf ? h("iframe", { class: "sheet-pdf", src: d.pdf + "#navpanes=0&view=FitH", title: "The uploaded date sheet" }) : null,
+      h("div", null,
+        h("label", null, "Title", title),
+        h("div", { class: "table-wrap sheet-grid" }, h("table", { class: "log" },
+          h("thead", null, h("tr", null, ["Date", "Start", "End", "Class", "Room", "Paper", ""].map((x) => h("th", null, x)))), body)),
+        h("div", { class: "row", style: "margin-top:8px" }, h("button", { type: "button", onclick: () => {
+          const last = d.papers[d.papers.length - 1] || {};
+          const p = { date: last.date || "", start: last.start || "", end: last.end || "", class: "", room: "", paper: "", flag: "" };
+          d.papers.push(p);
+          const tr = row(p);
+          body.append(tr);
+          count();
+          tr.scrollIntoView({ block: "nearest" });
+          tr.querySelectorAll("input")[3].focus();
+        } }, icon("plus"), "Add a paper")))),
+  ];
+}
+
+async function saveSheet(d, publish) {
+  if (publish && d.papers.some((p) => p.flag) && !confirm("Some rows in yellow are not ticked as checked. Publish anyway?")) return;
+  const body = { title: d.title, papers: d.papers, publish };
+  try {
+    // A corrected sheet for the same exams: the old one must leave the screens, or each class shows two rooms.
+    let older = [];
+    if (publish) {
+      const days = d.papers.map((p) => p.date).filter(Boolean).sort();
+      older = (await api("GET", "datesheets")).sheets.filter((s) => s.id !== d.id && s.status === "published" && s.first <= days[days.length - 1] && s.last >= days[0]);
+      if (older.length && !confirm(`Also published for these dates: ${older.map((s) => s.title).join(", ")}.\n\nOK takes it off the screens (back to draft). Cancel keeps both on the screens.`)) older = [];
+    }
+    const r = d.id ? await api("PUT", "datesheets/" + d.id, body) : await api("POST", "datesheets", body);
+    for (const s of older) await api("PUT", "datesheets/" + s.id, { title: s.title, papers: s.papers, publish: false });
+    if (d.pdf) URL.revokeObjectURL(d.pdf);
+    sheetDraft = null;
+    toast(r.status === "published" ? "Published. On exam days the screens show the day's papers." : r.status === "pending" ? "Sent: an admin approves it" : "Saved as a draft");
+    render();
+  } catch (e) { toast(e.message); }
+}
+
 start();

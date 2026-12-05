@@ -28,6 +28,8 @@ import urllib.request
 
 import cms
 import config
+import daily
+import examsheet
 import db
 import importer
 import push
@@ -43,9 +45,27 @@ TYPES = {
 UPLOAD_KIND = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", ".gif": "image",
                ".pdf": "pdf", ".mp4": "video", ".webm": "video"}
 MEDIA_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp|gif|mp4|webm)$")
+ROTATION_KINDS = ("notice", "media", "gallery", "countdown")  # shown in the main area, one after another
 KINDS = {"notice", "media", "gallery", "countdown", "event", "calendar", "ticker", "lostfound"}
 GALLERY_MAX = 60  # photos in one gallery (admin.js has the same number)
 STARTED = secrets.token_hex(4)  # new on every start: screens reload to pick up updated pages
+# Every successful change through the API bumps this; screens wait on /api/changes and fetch new content at once.
+CHANGES = threading.Condition()
+change_n = 0
+
+
+def changes_since(since, timeout=25):
+    """Wait until something changed after version `since` (or the timeout); returns the current version."""
+    with CHANGES:
+        CHANGES.wait_for(lambda: f"{STARTED}:{change_n}" != since, timeout)
+        return f"{STARTED}:{change_n}"
+
+
+def bump_changes():
+    global change_n
+    with CHANGES:
+        change_n += 1
+        CHANGES.notify_all()
 CATEGORIES = {"", "exam", "holiday", "registration", "event", "other", "lost", "found"}
 STATIC_ROOTS = {"display", "admin", "fonts"}
 SEEN = {}  # (screen IP, screen name) -> last time it fetched /api/display (memory only)
@@ -228,6 +248,9 @@ def validate_item(data):
         "priority": data.get("priority") or "normal",
         "link": clean_text(data.get("link"), "Link", 300),
     }
+    out["pinned"] = 1 if kind in ROTATION_KINDS and data.get("pinned") else 0
+    if out["pinned"]:
+        out["priority"] = "urgent"  # an emergency event is always red
     out["attention"] = 1 if out["priority"] == "urgent" and data.get("attention") else 0
     if out["link"]:
         if not re.fullmatch(r"https?://\S+", out["link"]):
@@ -325,6 +348,9 @@ def clean_settings(data):
         raise ApiError(400, "Unknown holiday setting")
     if "prayers" in new and new["prayers"] not in ("0", "1"):
         raise ApiError(400, "Unknown prayer times setting")
+    for k in ("daily_hadith", "daily_quran", "daily_code"):
+        if k in new and new[k] not in ("0", "1"):
+            raise ApiError(400, "Unknown setting for the slides of the day")
     if "prayer_asr" in new and new["prayer_asr"] not in ("hanafi", "standard"):
         raise ApiError(400, "Unknown Asr method")
     for k, lim in (("prayer_lat", 90), ("prayer_lon", 180)):
@@ -845,10 +871,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         self.handle_any("DELETE")
 
+    BUMPS = True  # successful writes wake the screens (bump_changes)
+
+    def send_response(self, code, message=None):
+        self.status = code
+        super().send_response(code, message)
+
     def handle_any(self, method):
         url = urlparse(self.path)
         self.query = parse_qs(url.query)
         self.con = None
+        self.status = 0
         try:
             if method not in ("GET", "HEAD"):
                 origin = self.headers.get("Origin")
@@ -868,6 +901,8 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             if self.con:
                 self.con.close()
+            if self.BUMPS and method not in ("GET", "HEAD") and 200 <= self.status < 400:
+                bump_changes()
 
     @property
     def db(self):
@@ -1093,7 +1128,19 @@ class Handler(BaseHTTPRequestHandler):
                 it["media"] = [m for m in it["media"] if m in have]  # a restored backup may miss files
                 if it["kind"] not in ("media", "gallery") or it["media"]:
                     items.append(it)
-            return self.send_json({"settings": s, "items": items}, etag=True)
+            # Exams: yesterday's to tomorrow's papers (the screen picks today's by its own clock), and each date
+            # sheet's exam period in the Academic calendar, unless staff already added one there.
+            t = time.time()
+            days = [time.strftime("%Y-%m-%d", time.localtime(t + d * 86400)) for d in (-1, 0, 1)]
+            papers, periods = db.exam_display(self.db, days)
+            for p in periods:
+                if not any(i["kind"] == "calendar" and i["category"] == "exam" and i["event_date"]
+                           and i["event_date"][:10] <= p["last"] and (i["end_date"] or i["event_date"])[:10] >= p["first"]
+                           for i in items):
+                    items.append({"id": -p["id"], "kind": "calendar", "category": "exam", "title": p["title"],
+                                  "event_date": p["first"], "end_date": p["last"], "starts_at": None, "ends_at": None,
+                                  "media": [], "screens": [], "priority": "normal", "sort": 0})
+            return self.send_json({"settings": s, "items": items, "daily": daily.public(s), "exams": papers}, etag=True)
 
         if route == ("GET", "qr"):
             try:
@@ -1113,6 +1160,9 @@ class Handler(BaseHTTPRequestHandler):
             self.db.execute("SELECT 1").fetchone()
             # screens follow this clock, and reload when "started" changes (display.js)
             return self.send_json({"ok": True, "now": time.time(), "started": STARTED})
+
+        if route == ("GET", "changes"):  # display.js waits here; no database, so a waiting screen costs a thread only
+            return self.send_json({"v": changes_since((self.query.get("since") or [""])[0])})
 
         if route == ("GET", "screen"):  # polled by deploy/kiosk.sh to switch the HDMI output
             return self.send_json({"on": screen_awake(self.db)})
@@ -1230,6 +1280,50 @@ class Handler(BaseHTTPRequestHandler):
             self.log("added" + (" (waiting for approval)" if status == "pending" else ""), describe(item))
             return self.send_json({"id": item_id, "status": status})
 
+        # Exam date sheets: the PDF is read into a proposal, a person checks it in the panel, then saves it.
+        if route == ("GET", "datesheets"):
+            return self.send_json({"sheets": db.list_sheets(self.db)})
+        if route == ("POST", "datesheets/parse"):
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= config.MAX_BYTES["pdf"]:
+                raise ApiError(413, f"The PDF must be under {config.MAX_BYTES['pdf'] // 1024 // 1024} MB")
+            tmp = config.TMP_DIR / ("sheet-" + secrets.token_hex(8))
+            try:
+                receive(self.rfile, length, tmp)
+                with open(tmp, "rb") as f:
+                    if not magic_ok("pdf", ".pdf", f.read(16)):
+                        raise ApiError(415, "This is not a PDF file")
+                return self.send_json(examsheet.parse_pdf(tmp))
+            except ValueError as e:
+                raise ApiError(400, str(e))
+            finally:
+                tmp.unlink(missing_ok=True)
+        m = re.fullmatch(r"datesheets(?:/(\d+))?", api)
+        if m and method in ("POST", "PUT", "DELETE") and bool(m[1]) == (method != "POST"):
+            sheet_id = int(m[1]) if m[1] else None
+            old = next((s for s in db.list_sheets(self.db) if s["id"] == sheet_id), None) if sheet_id else None
+            if sheet_id and not old:
+                raise ApiError(404, "Date sheet not found")
+            if old and old["status"] == "published" and self.needs_approval():
+                raise ApiError(403, "While approval is on, only an admin can change or delete a published date sheet")
+            if method == "DELETE":
+                db.delete_sheet(self.db, sheet_id)
+                self.log("deleted date sheet", old["title"])
+                return self.send_json({"ok": True})
+            data = self.read_json()
+            title = clean_text(data.get("title"), "Title", 120)
+            if not title:
+                raise ApiError(400, "Give the date sheet a title, e.g. Mid Term Examinations Fall 2026")
+            try:
+                papers = examsheet.validate(data.get("papers"))
+            except ValueError as e:
+                raise ApiError(400, str(e))
+            status = ("pending" if self.needs_approval() else "published") if data.get("publish") else "draft"
+            sheet_id = db.save_sheet(self.db, sheet_id, title, papers, status, me["username"])
+            self.log(("edited" if old else "added") + " date sheet" + {"draft": " (draft)", "pending": " (waiting for approval)"}.get(status, ""),
+                     f"{title}, {len(papers)} papers")
+            return self.send_json({"id": sheet_id, "status": status})
+
         if route == ("POST", "import"):
             kind = (self.query.get("kind") or [""])[0]
             if kind not in ("calendar", "event"):
@@ -1256,7 +1350,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.log(f"imported {len(items)} {kind} entries", name)
             return self.send_json({"items": items, "errors": errors})
 
-        m = re.fullmatch(r"items/(\d+)(/move|/approve|/push)?", api)
+        m = re.fullmatch(r"items/(\d+)(/move|/approve|/push|/pause|/emergency)?", api)
         if m:
             item_id = int(m[1])
             old = db.get_item(self.db, item_id)
@@ -1274,6 +1368,25 @@ class Handler(BaseHTTPRequestHandler):
                 db.set_status(self.db, item_id, "published")
                 self.log("approved", describe(old) + (f" by {old['created_by']}" if old["created_by"] else ""))
                 return self.send_json({"ok": True})
+            if method == "POST" and m[2] in ("/pause", "/emergency"):
+                if self.needs_approval():  # like editing: it takes approved content off the screen unreviewed
+                    raise ApiError(403, "While approval is on, only an admin can pause an item or make it an emergency")
+                if old["status"] == "pending":
+                    raise ApiError(400, "Approve it first")
+                on = bool(self.read_json().get("on"))
+                if m[2] == "/pause":
+                    db.set_status(self.db, item_id, "paused" if on else "published")
+                    self.log("paused" if on else "resumed", describe(old))
+                    return self.send_json({"ok": True})
+                if old["kind"] not in ROTATION_KINDS:
+                    raise ApiError(400, "Only a notice, poster, gallery or countdown can be an emergency event")
+                if on:  # with no end date, only until the end of today, like the editor's checkbox (the display makes it red)
+                    self.db.execute("UPDATE items SET pinned = 1, ends_at = COALESCE(ends_at, ?) "
+                                    "WHERE id = ?", (time.strftime("%Y-%m-%dT23:59"), item_id))
+                else:
+                    self.db.execute("UPDATE items SET pinned = 0 WHERE id = ?", (item_id,))
+                self.log("made an emergency event" if on else "ended the emergency event", describe(old))
+                return self.send_json({"ok": True})
             if method == "POST" and m[2] == "/push":
                 if not push.enabled():
                     raise ApiError(503, "Phone notifications are not set up on this board")
@@ -1288,7 +1401,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "subscribers": push.subscriber_count(self.db)})
             if method == "PUT" and not m[2]:
                 item = validate_item(self.read_json())
-                status = "pending" if self.needs_approval() else "published"
+                status = "pending" if self.needs_approval() else "paused" if old["status"] == "paused" else "published"
                 db.update_item(self.db, item_id, item, status)
                 remove_unreferenced(self.db, set(old["media"]) - set(item["media"]))
                 self.log("edited" + (" (waiting for approval)" if status == "pending" else ""), describe(item))
@@ -1320,7 +1433,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "laptop_backup": {"on": bool(s.get("laptop_key_hash")), "last": s.get("laptop_last", "")}
                                    if me["role"] == "admin" else None,
                                    "https_error": TLS_ERROR if me["role"] == "admin" else "",
-                                   "http_port": config.PORT, "now": time.time(),
+                                   "http_port": config.PORT, "now": time.time(), "daily": daily.status(),
                                    "push": {"on": True, "url": config.PUSH_URL + "/push/", "status": push.STATUS,
                                             "subscribers": push.subscriber_count(self.db)} if push.enabled() else {"on": False},
                                    "warnings": panel_warnings(self.db, me["role"] == "admin")})
@@ -1633,6 +1746,7 @@ class PushHandler(Handler):
     internet through a tunnel or proxy, so it answers only /push/ and nothing of the board or control panel.
     Behind a tunnel on the Pi every request comes from 127.0.0.1: the loopback-only routes must stay unreachable."""
     FILES = {"push.js", "sw.js"}
+    BUMPS = False  # public sign-ups change nothing on the screens
 
     def route(self, method, path):
         parts = [p for p in path.split("/") if p]
@@ -1781,6 +1895,24 @@ def housekeeping():
         traceback.print_exc()
 
 
+def daily_loop():
+    """Fetch the slides of the day. Every 10 minutes until today's are in: after a power cut the network
+    often comes up minutes after the Pi."""
+    while True:
+        try:
+            con = db.connect()
+            try:
+                s, ok = db.get_settings(con), clock_ok(con)
+            finally:
+                con.close()
+            texts, code = "1" in (s.get("daily_hadith"), s.get("daily_quran")), s.get("daily_code") == "1"
+            if ok and (texts or code):  # a wrong clock would file today's picks under another day
+                daily.refresh(texts, code)
+        except Exception:
+            traceback.print_exc()
+        time.sleep(600)
+
+
 def backup_loop():
     while True:
         housekeeping()
@@ -1801,6 +1933,7 @@ def main():
     if code:
         print(f"No admin account yet. Setup code for the control panel: {code}", flush=True)
     threading.Thread(target=backup_loop, daemon=True).start()
+    threading.Thread(target=daily_loop, daemon=True).start()
     httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     httpd.daemon_threads = True
     start_https()

@@ -75,6 +75,44 @@
 </section>
 
 <section>
+<h2>Emergency event</h2>
+<p>For a notice or poster that must be the only thing on the screen today (an exam moved, a closure): in the notice's
+  editor tick <b>Emergency event: show only this</b>. It turns red and nothing else rotates until the end of the day
+  (change <b>Show until</b> under More options for longer or shorter). The side panels and ticker stay. To take over the
+  whole screen with a text message instead, use <b>Emergency alert</b> (admins).</p>
+<p>To make an existing item an emergency event, press <b>Make emergency</b> on its row in the list. With no end
+  date it lasts until the end of today. Press <b>Stop emergency</b> to bring the normal rotation back.</p>
+<p><b>Pause</b> on any row takes the item off the screens but keeps it with all its settings. <b>Resume</b> brings it
+  back. While approval is on, only admins can pause items or make them emergencies.</p>
+</section>
+
+<section>
+<h2>Exam date sheets</h2>
+<p>Before the mid term and the final term, open <b>Exam date sheets</b> and press <b>New from PDF</b>. Choose the date
+  sheet PDF. The board reads its tables (date, time, class, room and paper) and shows them next to the PDF.</p>
+<ul>
+  <li>Check every row against the PDF. A wrong room sends students to the wrong place.</li>
+  <li>Rows in yellow need a look: point at one to see why. They are usually days next to a change of time slot,
+    where the time printed once for many days could belong to either slot. Fix the row if needed, then press its tick.</li>
+  <li>Fix any cell by typing in it. Remove a row with the bin, or add one with <b>Add a paper</b>.</li>
+  <li><b>Save draft</b> keeps it off the screens. <b>Publish</b> puts it on them (while approval is on, editors send it
+    to an admin instead).</li>
+</ul>
+<p>On each exam day the screens show <b>Today's papers</b>: one slide per time slot, a row per class with its paper
+  and room. A slot disappears when its paper ends. The exam period also shows in the Academic calendar, unless it is
+  already there. Only PDFs made from Word or Excel can be read; a scanned or photographed sheet cannot.</p>
+</section>
+
+<section>
+<h2>Slides of the day (admins)</h2>
+<p>A hadith (Sahih al-Bukhari or Sahih Muslim), a Quran verse with its translation, and a coding challenge with its
+  difficulty show after the notices. Turn each on or off under <b>Settings</b> → <b>Slides of the day</b>.</p>
+<p>The hadith and verses are a hand-picked list kept on the board, in <code>daily-texts.json</code>: sayings and verses
+  about character, kindness and remembering Allah that are clear without a story or explanation behind them. The hadith
+  show in Urdu, without the chain of narrators. To add or remove one, edit that file (it says where each text came from).</p>
+</section>
+
+<section>
 <h2>Lost &amp; found</h2>
 <p><b>Lost &amp; found</b> → <b>+ Lost or found item</b>: choose <b>Found</b> or <b>Lost</b>, write what it is, where, and where
   to collect it or whom to tell. A photo helps. It shows in a small box at the bottom right of the screen and goes away by
