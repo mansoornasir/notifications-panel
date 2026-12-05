@@ -744,61 +744,147 @@ function tapHide() {
   tapState = "";
 }
 function tapShow(nodes, seconds, state = "") {
-  const box = el("div", "tap-card");
-  box.append(...nodes);
+  const box = el("div", "tap-card"), body = el("div", "tap-body");
+  body.append(...nodes);
+  box.append(body);
   $("tap").replaceChildren(box);
   $("tap").hidden = false;
+  const fit = box.clientHeight / body.offsetHeight; // the rare very long summary shrinks to fit the notices area
+  if (fit < 1) body.style.zoom = fit;
   tapState = state;
   clearTimeout(tapTimer);
   tapTimer = setTimeout(tapHide, seconds * 1000);
 }
-function tapRow(label, value, cls) {
-  const r = el("div", "tap-row" + (cls ? " " + cls : ""));
-  const v = el("div", "tap-value", value);
-  r.append(el("span", "tap-label", label), v);
-  return [r, v];
+// Feather icons (MIT), as in the control panel; constant markup only, never text from the CMS.
+const TAP_ICONS = {
+  good: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4 12 14.01l-3-3"/>',
+  watch: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/>',
+  bad: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+  none: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  up: '<path d="m23 6-9.5 9.5-5-5L1 18"/><path d="M17 6h6v6"/>',
+  down: '<path d="m23 18-9.5-9.5-5 5L1 6"/><path d="M17 18h6v-6"/>',
+  award: '<circle cx="12" cy="8" r="7"/><path d="M8.21 13.89 7 23l5-3 5 3-1.21-9.12"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  card: '<rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/>',
+  repeat: '<path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/>',
+  bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
+};
+function tapIcon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "tap-i");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = TAP_ICONS[name];
+  return svg;
+}
+// Status colours: good (green), watch (amber: close to a limit), bad (red: below it).
+function tapRow(label, ic, value, level) {
+  const r = el("div", "tap-row" + (level ? " " + level : ""));
+  const l = el("span", "tap-label");
+  l.append(tapIcon(ic), label);
+  r.append(l, el("div", "tap-value", value));
+  return r;
+}
+// Left column: every current course (a student may have eight), or why attendance is missing.
+function tapAttendance(list) {
+  const col = el("div", "tap-att");
+  const h = el("span", "tap-label");
+  h.append(tapIcon("chart"), "Attendance");
+  col.append(h);
+  if (!list) col.append(tapRow("", "watch", "The CMS didn't send it this time.", "bad"));
+  for (const a of list || []) {
+    const level = a.percent == null ? "none" : a.need ? "bad" : a.percent < 85 ? "watch" : "good";
+    const c = el("div", "tap-course " + level), txt = el("div");
+    const line = el("b");
+    if (a.percent == null) line.textContent = "not marked yet";
+    else line.append(el("em", null, a.percent + "%"),
+      a.need ? `below 75%: attend the next ${a.need}` : a.miss ? `can miss ${a.miss} more` : "can't miss any");
+    txt.append(el("span", null, a.course), line);
+    if (a.percent != null) { // bar with the 75% line on it
+      const bar = el("div", "tap-abar"), fill = el("i");
+      fill.style.width = Math.min(100, a.percent) + "%";
+      bar.append(fill);
+      txt.append(bar);
+    }
+    c.append(tapIcon(level), txt);
+    col.append(c);
+  }
+  return col;
 }
 function tapSummary(d) {
   const head = el("div", "tap-head");
   head.append(el("div", "tap-name", d.name || d.reg_no), el("div", "tap-reg", d.reg_no));
   const rows = [];
-  const add = (...a) => rows.push(tapRow(...a)[0]);
+  const add = (...a) => rows.push(tapRow(...a));
+  // CGPA, SGPA and degree progress as tiles in one line; the other facts as rows below.
+  const tiles = el("div", "tap-tiles");
+  const tile = (label, ic, value, small, level) => {
+    const t = el("div", "tap-tile" + (level ? " " + level : ""));
+    const l = el("span", "tap-label");
+    l.append(label, tapIcon(ic));
+    t.append(l, el("b", null, value), el("small", null, small));
+    tiles.append(t);
+    return t;
+  };
+  // high: 3.5 and up; low: under 2.5; below: under the college minimum (probation)
+  const gpa = (v) => (v >= 3.5 ? ["good", "award"] : v < 2.5 ? ["watch", "watch"] : ["", "chart"]);
   const g = d.grades;
   if (g) {
-    if (g.cgpa != null) add("CGPA", g.cgpa.toFixed(2), g.probation ? "warn" : "");
-    if (g.sgpa != null) add(`SGPA ${g.term}`, g.sgpa.toFixed(2) + ({ up: " ▲", down: " ▼" }[g.trend] || ""), g.trend);
-    if (g.probation) add("Probation", "Your CGPA is below the minimum. Please see your advisor.", "warn");
+    if (g.cgpa != null) {
+      const [lv, ic] = g.probation ? ["bad", "bad"] : gpa(g.cgpa);
+      tile("CGPA", ic, g.cgpa.toFixed(2), g.probation ? "below the minimum" : lv === "good" ? "excellent" : lv ? "low" : "overall", lv);
+    }
+    if (g.sgpa != null) {
+      const [lv] = gpa(g.sgpa);
+      tile("SGPA", g.trend === "up" || g.trend === "down" ? g.trend : gpa(g.sgpa)[1], g.sgpa.toFixed(2),
+        g.term, g.trend === "down" && lv !== "good" ? "watch" : lv);
+    }
   }
   if (d.credits) {
     const { earned, total } = d.credits, left = Math.max(0, total - earned);
-    const [r, v] = tapRow("Degree", `${earned} of ${total} credit hours` + (left ? ` · ${left} to go` : " · complete"));
+    const t = tile("Degree", "book", `${earned} / ${total}`, "credit hours" + (left ? ` · ${left} to go` : " · complete"), "deg" + (left ? "" : " good"));
     const bar = el("div", "tap-bar"), fill = el("i");
     fill.style.width = Math.min(100, (100 * earned) / total) + "%";
     bar.append(fill);
-    v.append(bar);
-    rows.push(r);
+    t.append(bar);
   }
-  if (d.repeat.length) add("To repeat", d.repeat.join(", "), "warn");
+  if (tiles.childNodes.length) rows.push(tiles);
+  if (g && g.probation) add("Probation", "bad", "Your CGPA is below the minimum. Please see your advisor.", "bad");
+  if (d.repeat.length) add("To repeat", "repeat", d.repeat.join(", "), "bad");
   if (d.fee) {
-    if (d.fee.clear) add("Fee", "No dues", "ok");
+    if (d.fee.clear) add("Fee", "good", "No dues", "good");
     else {
       const days = Math.round((new Date(d.fee.due + "T00:00") - startOfToday()) / 86400000);
-      add("Fee", d.fee.overdue ? `Overdue since ${fDayMon(new Date(d.fee.due + "T00:00"))}`
+      add("Fee", d.fee.overdue ? "bad" : "card", d.fee.overdue ? `Overdue since ${fDayMon(new Date(d.fee.due + "T00:00"))}`
         : `Challan due ${fDayMon(new Date(d.fee.due + "T00:00"))}` + (days === 0 ? " (today)" : ` (${days} day${days === 1 ? "" : "s"})`),
-      d.fee.overdue || days <= 3 ? "warn" : "");
+      d.fee.overdue ? "bad" : days <= 3 ? "watch" : "");
     }
   }
-  if (d.scholarship) add("Scholarship", d.scholarship + "%", "ok");
-  if (d.registration) add("Registration", d.registration, /denied|blocked|not allowed/i.test(d.registration) ? "warn" : "");
-  for (const q of d.requests) add("Request", `${q.what}: ${q.status}`);
+  if (d.scholarship) add("Scholarship", "award", d.scholarship + "%", "good");
+  if (d.registration) {
+    const blocked = /denied|blocked|not allowed/i.test(d.registration);
+    add("Registration", blocked ? "lock" : "calendar", d.registration, blocked ? "bad" : "");
+  }
+  for (const q of d.requests) add("Request", "file", `${q.what}: ${q.status}`, /approv|complet|done/i.test(q.status) ? "good" : /reject|declin/i.test(q.status) ? "bad" : "");
+  if (d.notifications) add("CMS", "bell", `${d.notifications} new notification${d.notifications === 1 ? "" : "s"}`);
   for (const n of d.notices || []) {
     const text = [n.title, n.body].filter(Boolean).join(": ");
-    add("For you", text.length > 160 ? text.slice(0, 159) + "…" : text);
+    add("For you", "message", text.length > 160 ? text.slice(0, 159) + "…" : text, "info");
   }
-  if (!rows.length) rows.push(el("p", "tap-msg", "Nothing needs your attention."));
-  rows.push(el("p", "tap-foot", "Tap your card again to close." +
-    (d.can_remove ? " To stop using your card here, tap it twice more after that." : "")));
-  return [head, ...rows];
+  const att = d.attendance === null || (d.attendance && d.attendance.length);
+  if (!rows.length && !att) rows.push(el("p", "tap-msg", "Nothing needs your attention."));
+  const cols = el("div", "tap-cols"), right = el("div", "tap-rows");
+  right.append(...rows);
+  if (att) cols.append(tapAttendance(d.attendance));
+  cols.append(right);
+  const foot = el("p", "tap-foot", "Tap your card again to close." +
+    (d.can_remove ? " To stop using your card here, tap it twice more after that." : ""));
+  return [head, cols, foot];
 }
 async function tap(code, gap, removeMe) {
   if (tapBusy) return;

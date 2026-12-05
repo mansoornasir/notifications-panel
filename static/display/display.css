@@ -346,25 +346,70 @@ html[data-motion=off] :where(*:not(#ticker-track, .tk-txt)), html[data-motion=of
 /* Night sleep (the Pi also switches the HDMI signal off; this covers other screens) */
 #sleep { position: fixed; inset: 0; background: #000; z-index: 20; cursor: none; }
 
-/* Student card summary (display.js, tap): over the board, under an emergency alert */
-#tap { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center;
-  background: rgba(10, 14, 24, 0.55); }
-.tap-card { width: min(64rem, 92vw); background: var(--card); color: var(--ink); border-radius: 1.5rem; padding: 2.5rem 3rem;
-  border-top: 0.8rem solid var(--accent); box-shadow: 0 2rem 5rem rgba(0, 0, 0, 0.35); }
+/* Student card summary (display.js, tap): in place of the notices, under an emergency alert */
+#tap { position: absolute; inset: 0; z-index: 9; }
+.tap-card { height: 100%; display: flex; flex-direction: column; justify-content: center; overflow: hidden;
+  background: var(--card); color: var(--ink); border-radius: 1.25rem; border-top: 0.8rem solid var(--accent);
+  box-shadow: 0 0.2rem 1rem rgba(20, 24, 31, 0.06); }
+.tap-body { padding: 2.2rem 3rem; }
+.tap-card:has(.tap-cols) { justify-content: flex-start; } /* a summary starts at the top; short messages stay centred */
 .tap-head { display: flex; justify-content: space-between; align-items: baseline; gap: 2rem;
-  padding-bottom: 1.25rem; margin-bottom: 0.75rem; border-bottom: 2px solid var(--bg); }
-.tap-name { font-size: 2.6rem; font-weight: 800; }
-.tap-reg { font-size: 1.8rem; font-weight: 600; color: var(--muted); }
-.tap-row { display: flex; align-items: center; gap: 2rem; padding: 0.7rem 0; font-size: 1.9rem; }
-.tap-label { flex: none; width: 15rem; font-size: 1.4rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  padding-bottom: 1.25rem; margin-bottom: 1.25rem; border-bottom: 2px solid var(--bg); }
+.tap-name { font-size: 3.4rem; font-weight: 800; }
+.tap-reg { font-size: 2.3rem; font-weight: 600; color: var(--muted); }
+.tap-cols { display: flex; gap: 3.5rem; }
+.tap-rows { flex: 1 1 0; min-width: 0; }
+.tap-card { --good: #15803d; --watch: #b45309; --bad: var(--urgent); --info: var(--accent); }
+.tap-i { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tap-row { display: flex; align-items: center; gap: 1.5rem; padding: 0.5rem 0.8rem; margin: 0 -0.8rem 0.25rem; border-radius: 0.8rem;
+  font-size: 2.1rem; line-height: 1.25; border-left: 0.4rem solid transparent; }
+.tap-label { flex: none; width: 12.8rem; display: flex; align-items: center; gap: 0.6rem; font-size: 1.3rem; font-weight: 700;
+  color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.tap-label .tap-i { font-size: 1.5rem; }
 .tap-value { flex: 1; font-weight: 700; }
-.tap-row.warn .tap-value, .tap-row.down .tap-value { color: var(--urgent); }
-.tap-row.ok .tap-value, .tap-row.up .tap-value { color: #15803d; }
+.tap-row.good .tap-value, .tap-row.good .tap-label { color: var(--good); }
+.tap-row.watch { background: color-mix(in srgb, var(--watch) 9%, transparent); border-left-color: var(--watch); }
+.tap-row.watch .tap-value, .tap-row.watch .tap-label { color: var(--watch); }
+.tap-row.bad { background: color-mix(in srgb, var(--bad) 8%, transparent); border-left-color: var(--bad); }
+.tap-row.bad .tap-value, .tap-row.bad .tap-label { color: var(--bad); }
+.tap-row.info { background: color-mix(in srgb, var(--info) 7%, transparent); border-left-color: var(--info); }
+.tap-row.info .tap-label { color: var(--info); }
+.tap-tiles { display: flex; gap: 1rem; margin: 0.4rem 0 0.9rem; }
+.tap-tile { --c: var(--ink); flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; padding: 0.9rem 1.1rem; border-radius: 1rem;
+  background: var(--bg); border-top: 0.35rem solid color-mix(in srgb, var(--c) 35%, transparent); }
+.tap-tile.deg { flex: 1.6; --c: var(--accent); }
+.tap-tile.good { --c: var(--good); background: color-mix(in srgb, var(--good) 10%, var(--card)); }
+.tap-tile.watch { --c: var(--watch); background: color-mix(in srgb, var(--watch) 11%, var(--card)); }
+.tap-tile.bad { --c: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--card)); }
+.tap-tile .tap-label { width: auto; justify-content: space-between; font-size: 1.2rem; }
+.tap-tile .tap-label .tap-i { font-size: 1.9rem; color: var(--c); }
+.tap-tile b { font-size: 3rem; font-weight: 800; line-height: 1.1; white-space: nowrap; color: var(--c); }
+.tap-tile.deg b { color: var(--ink); }
+.tap-tile small { font-size: 1.35rem; font-weight: 600; color: var(--muted); }
+.tap-tile .tap-bar { background: var(--card); }
 .tap-bar { height: 1rem; margin-top: 0.5rem; border-radius: 1rem; overflow: hidden; background: var(--bg); }
-.tap-bar > i { display: block; height: 100%; background: var(--accent); }
-.tap-msg { padding: 2rem 0; font-size: 2.2rem; font-weight: 600; text-align: center; }
+.tap-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #60a5fa)); }
+.tap-msg { padding: 2rem 0; font-size: 2.9rem; font-weight: 600; text-align: center; }
 .tap-msg.err { color: var(--urgent); }
-.tap-foot { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px solid var(--bg); font-size: 1.4rem; color: var(--muted); text-align: center; }
+.tap-att { flex: 0 0 42%; min-width: 0; display: flex; flex-direction: column; gap: 0.7rem; padding: 0.6rem 3.5rem 0 0; border-right: 2px solid var(--bg); }
+.tap-att > .tap-label { width: auto; }
+.tap-att > .tap-row { margin: 0; }
+.tap-course { --c: var(--muted); display: flex; align-items: flex-start; gap: 1rem; min-width: 0; }
+.tap-course.good { --c: var(--good); }
+.tap-course.watch { --c: var(--watch); }
+.tap-course.bad { --c: var(--bad); }
+.tap-course > .tap-i { font-size: 2.3rem; margin-top: 0.3rem; color: var(--c); }
+.tap-course > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tap-course span { font-size: 1.55rem; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tap-course b { font-size: 2.05rem; line-height: 1.2; }
+.tap-course.none b { font-weight: 500; color: var(--muted); }
+.tap-course.bad b { color: var(--bad); }
+.tap-course em { font-style: normal; display: inline-block; margin-right: 0.6rem; padding: 0 0.6rem; border-radius: 0.5rem; color: #fff; background: var(--c); }
+/* thin bar with a tick at 75%, the college minimum */
+.tap-abar { position: relative; height: 0.45rem; margin-top: 0.35rem; border-radius: 1rem; background: var(--bg); }
+.tap-abar > i { display: block; height: 100%; border-radius: 1rem; background: var(--c); }
+.tap-abar::after { content: ""; position: absolute; left: 75%; top: -0.25rem; bottom: -0.25rem; width: 0.2rem; background: var(--ink); opacity: 0.45; }
+.tap-foot { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--bg); font-size: 1.4rem; color: var(--muted); text-align: center; }
 
 /* Portrait TV (1080x1920): events and calendar move below the main area */
 @media (orientation: portrait) {

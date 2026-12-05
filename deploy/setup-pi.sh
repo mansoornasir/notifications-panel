@@ -8,6 +8,8 @@
 # Main board only:
 #   add  --admin-allow 10.0.5.0/24  to allow the control panel only from these addresses (comma-separated)
 #   add  --https                   to serve the control panel encrypted on port 8443 (self-signed certificate)
+#   add  --push-url https://notices.example.edu.pk   phone notifications: students sign up at this public address,
+#                                  which a tunnel or proxy forwards to port 8081 (README, "Phone notifications")
 set -euo pipefail
 [ "$(id -u)" -ne 0 ] || { echo "Run as the normal desktop user, not root."; exit 1; }
 
@@ -17,6 +19,7 @@ ROTATE=""
 SCREEN=""
 ALLOW=""
 HTTPS=""
+PUSH_URL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --screen-only) SERVER="${2:?--screen-only needs an address}"; shift 2 ;;
@@ -24,6 +27,7 @@ while [ $# -gt 0 ]; do
     --screen-name) SCREEN="${2:?--screen-name needs a name}"; shift 2 ;;
     --admin-allow) ALLOW="${2:?--admin-allow needs addresses, like 10.0.5.0/24}"; shift 2 ;;
     --https) HTTPS=1; shift ;;
+    --push-url) PUSH_URL="${2:?--push-url needs an https:// address}"; shift 2 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
@@ -39,8 +43,11 @@ fi
 if [ -n "$ALLOW" ] && ! [[ "$ALLOW" =~ ^[0-9A-Fa-f.:/,\ ]+$ ]]; then
   echo "--admin-allow takes addresses or networks separated by commas, like 10.0.5.0/24,10.0.6.12"; exit 1
 fi
-if [ -n "$SERVER" ] && { [ -n "$ALLOW" ] || [ -n "$HTTPS" ]; }; then
-  echo "--admin-allow and --https are for the main board, not with --screen-only"; exit 1
+if [ -n "$PUSH_URL" ] && ! [[ "$PUSH_URL" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+  echo "--push-url needs the public address only, like https://notices.example.edu.pk"; exit 1
+fi
+if [ -n "$SERVER" ] && { [ -n "$ALLOW" ] || [ -n "$HTTPS" ] || [ -n "$PUSH_URL" ]; }; then
+  echo "--admin-allow, --https and --push-url are for the main board, not with --screen-only"; exit 1
 fi
 
 APP=/data/notice-board/app
@@ -89,6 +96,7 @@ if [ -z "$SERVER" ]; then
     echo "# Read by the notice-board service. Change with setup-pi.sh, or edit and: sudo systemctl restart notice-board"
     if [ -n "$ALLOW" ]; then echo "ADMIN_ALLOW=\"$ALLOW\""; fi
     if [ -n "$HTTPS" ]; then echo "TLS_CERT=$TLS/cert.pem"; echo "TLS_KEY=$TLS/key.pem"; fi
+    if [ -n "$PUSH_URL" ]; then echo "PUSH_PORT=8081"; echo "PUSH_URL=$PUSH_URL"; fi
   } > /data/notice-board/server.conf
 
   echo "== Clock button in the control panel"

@@ -96,6 +96,8 @@ const ICONS = {
   lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
+  phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
+  chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
 };
 const KIND_ICON = { notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search" };
 const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", emergency: "alert",
@@ -251,12 +253,14 @@ async function render() {
           h("span", { class: "pill " + st }, STATUS_TEXT[st]),
           i.priority === "urgent" ? h("span", { class: "pill urgent" }, i.attention ? "Urgent, flashing" : "Urgent") : null,
           [...v.describe(i), where, i.starts_at && "from " + showDate(i.starts_at), i.ends_at && "until " + showDate(i.ends_at),
-            i.created_by && "by " + i.created_by].filter(Boolean).join(" · "))),
+            i.created_by && "by " + i.created_by, i.pushed_at && `sent to ${i.pushed_n} phone${i.pushed_n === 1 ? "" : "s"} ${showDate(i.pushed_at.replace(" ", "T"))}`].filter(Boolean).join(" · "))),
       h("div", { class: "actions" },
         st === "pending" && isAdmin() ? h("button", { class: "primary", onclick: () => approve(i) }, icon("check"), "Approve") : null,
         v.movable ? h("button", { class: "icon", title: "Move up", "aria-label": "Move up", disabled: n === 0, onclick: () => move(i, "up") }, icon("up")) : null,
         v.movable ? h("button", { class: "icon", title: "Move down", "aria-label": "Move down", disabled: n === list.length - 1, onclick: () => move(i, "down") }, icon("down")) : null,
         i.kind === "lostfound" ? h("button", { onclick: () => markReturned(i) }, icon("check"), i.category === "lost" ? "Found" : "Returned") : null,
+        canPush(i, st) ? h("button", { class: "icon", title: "Send to students' phones", "aria-label": "Send to students' phones", onclick: () => sendToPhones(i) }, icon("phone")) : null,
+        shareText(i) ? h("button", { class: "icon", title: "Share on WhatsApp", "aria-label": "Share on WhatsApp", onclick: () => shareWhatsApp(i) }, icon("chat")) : null,
         h("button", { onclick: () => openEditor(i.kind, i) }, icon("edit"), "Edit"),
         h("button", { class: "danger", onclick: () => remove(i) }, icon("trash"), "Delete")));
   });
@@ -299,6 +303,29 @@ document.addEventListener("click", (e) => document.querySelectorAll("details.new
 
 async function move(i, dir) {
   try { await api("POST", `items/${i.id}/move`, { dir }); await load(); } catch (e) { toast(e.message); }
+}
+
+// Phone notifications (push.py): only items showing now, and not by editors while their changes need approval.
+const canPush = (i, st) => disk.push && disk.push.on && st === "live" && shareText(i) && (isAdmin() || settings.require_approval !== "1");
+async function sendToPhones(i) {
+  const n = disk.push.subscribers;
+  if (!n) return toast("No phone has signed up yet. The sign-up address is under Settings, Phone notifications.");
+  const again = i.pushed_at ? `\n\nIt was already sent on ${showDate(i.pushed_at.replace(" ", "T"))} to ${i.pushed_n} phones. Send it again?` : "";
+  if (!confirm(`Send "${i.title || "this item"}" to ${n} phone${n === 1 ? "" : "s"} now?${again}`)) return;
+  try {
+    await api("POST", `items/${i.id}/push`);
+    toast("Sending to phones. The count shows here in a minute.");
+    setTimeout(load, 8000);
+  } catch (e) { toast(e.message); }
+}
+
+// WhatsApp opens with the text filled in; staff pick the college's channel, community or group and press send.
+function shareText(i) {
+  const when = i.kind === "event" || i.kind === "calendar" || i.kind === "countdown" ? showDate(i.event_date) : "";
+  return [i.title, [when, i.location].filter(Boolean).join(", "), (i.body || "").replace(/\*\*/g, "*")].filter(Boolean).join("\n\n");
+}
+function shareWhatsApp(i) {
+  window.open("https://wa.me/?text=" + encodeURIComponent(shareText(i)), "_blank", "noopener");
 }
 
 async function approve(i) {
@@ -475,6 +502,7 @@ function renderSettings() {
       h("div", { class: "row" }, h("label", null, "City", p.city), h("label", null, "Latitude", p.lat), h("label", null, "Longitude", p.lon), h("label", null, "Asr", p.asr)),
       h("div", { class: "row jamaat" }, PRAYERS.map(([k, n]) => h("label", null, n + " jamaat ", h("span", { class: "hint" }, "(optional)"), jam[k]))),
       h("div", { class: "row end" }, h("button", { class: "primary", onclick: savePrayers }, "Save"))),
+    pushCard(),
     h("details", { class: "advanced" }, h("summary", null, "Advanced: several screens, approval of editors' changes"),
     card("Screens",
       h("p", { class: "muted" }, "With more than one screen, name them here. Each item can then be shown on all screens or only some. A screen opens its own address:"),
@@ -501,6 +529,18 @@ function renderSettings() {
         h("a", { class: "btn", href: "/api/backup", download: "" }, "Download backup"))),
     h("p", { class: "muted" }, `Storage: ${gb(disk.disk_free)} free of ${gb(disk.disk_total)}.`),
   ];
+}
+
+function pushCard() {
+  const p = disk.push || {};
+  if (!p.on) return card("Phone notifications",
+    h("p", { class: "muted" }, "Not set up. Students can get urgent notices on their phones for free, with no app. It needs a public web address for the sign-up page: see \"Phone notifications\" in the README."));
+  return card("Phone notifications",
+    h("p", { class: "muted" }, `${p.subscribers} phone${p.subscribers === 1 ? "" : "s"} signed up. Students open this address, or scan the code, and tap "Turn on notifications":`),
+    h("p", null, h("a", { href: p.url, target: "_blank", rel: "noopener" }, p.url)),
+    h("img", { class: "qr", src: "/api/qr?text=" + encodeURIComponent(p.url), alt: "QR code of the sign-up address", width: 160, height: 160 }),
+    h("p", { class: "muted" }, "To put the code on the screens, add a notice and paste this address in its link field. To send a notice, use the phone button next to it under Notices, Events or Calendar."),
+    p.status && p.status.at ? h("p", { class: "muted" }, `Last send (${p.status.at}): ${p.status.running ? "still sending, " : ""}${p.status.sent} sent, ${p.status.failed} failed, ${p.status.gone} had unsubscribed.`) : null);
 }
 
 function laptopText(l) {

@@ -24,6 +24,11 @@ ADMIN_ALLOW = os.environ.get("ADMIN_ALLOW", "")
 TLS_CERT = os.environ.get("TLS_CERT", "")
 TLS_KEY = os.environ.get("TLS_KEY", "")
 HTTPS_PORT = int(os.environ.get("HTTPS_PORT", "8443"))
+# Phone notifications (push.py): PUSH_PORT serves only the students' sign-up page /push/, for a tunnel or
+# reverse proxy that publishes it at PUSH_URL, a fixed public https:// address (see README, "Phone notifications").
+# 0 = off. Changing PUSH_URL later cuts off every phone that signed up at the old address.
+PUSH_PORT = int(os.environ.get("PUSH_PORT", "0"))
+PUSH_URL = os.environ.get("PUSH_URL", "").rstrip("/") or f"http://localhost:{PUSH_PORT}"
 
 # Nightly full backup to a USB drive that has a folder with this name at its top level.
 USB_ROOT = Path(os.environ.get("USB_ROOT", "/media"))  # Pi OS mounts sticks at /media/<user>/<label>

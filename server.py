@@ -30,6 +30,7 @@ import cms
 import config
 import db
 import importer
+import push
 import qr
 
 TYPES = {
@@ -1255,7 +1256,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.log(f"imported {len(items)} {kind} entries", name)
             return self.send_json({"items": items, "errors": errors})
 
-        m = re.fullmatch(r"items/(\d+)(/move|/approve)?", api)
+        m = re.fullmatch(r"items/(\d+)(/move|/approve|/push)?", api)
         if m:
             item_id = int(m[1])
             old = db.get_item(self.db, item_id)
@@ -1273,6 +1274,18 @@ class Handler(BaseHTTPRequestHandler):
                 db.set_status(self.db, item_id, "published")
                 self.log("approved", describe(old) + (f" by {old['created_by']}" if old["created_by"] else ""))
                 return self.send_json({"ok": True})
+            if method == "POST" and m[2] == "/push":
+                if not push.enabled():
+                    raise ApiError(503, "Phone notifications are not set up on this board")
+                if self.needs_approval():
+                    raise ApiError(403, "While approval is on, only an admin can send to phones")
+                if not clock_ok(self.db):  # push services refuse a board whose signed tokens carry the wrong time
+                    raise ApiError(409, "The board's clock is wrong. Fix it first (see the warning at the top).")
+                if old["status"] != "published" or not is_live(old, time.strftime("%Y-%m-%dT%H:%M")):
+                    raise ApiError(400, "Only an item that is showing now can be sent to phones")
+                if not push.send_all(old, db.get_settings(self.db), me["username"]):
+                    raise ApiError(409, "Another message is still being sent. Try again in a minute.")
+                return self.send_json({"ok": True, "subscribers": push.subscriber_count(self.db)})
             if method == "PUT" and not m[2]:
                 item = validate_item(self.read_json())
                 status = "pending" if self.needs_approval() else "published"
@@ -1308,6 +1321,8 @@ class Handler(BaseHTTPRequestHandler):
                                    if me["role"] == "admin" else None,
                                    "https_error": TLS_ERROR if me["role"] == "admin" else "",
                                    "http_port": config.PORT, "now": time.time(),
+                                   "push": {"on": True, "url": config.PUSH_URL + "/push/", "status": push.STATUS,
+                                            "subscribers": push.subscriber_count(self.db)} if push.enabled() else {"on": False},
                                    "warnings": panel_warnings(self.db, me["role"] == "admin")})
 
         if route == ("GET", "import-template"):
@@ -1613,6 +1628,70 @@ class TLSServer(ThreadingHTTPServer):
             tls.close()
 
 
+class PushHandler(Handler):
+    """The public listener (config.PUSH_PORT) where students sign up for phone notifications. It reaches the
+    internet through a tunnel or proxy, so it answers only /push/ and nothing of the board or control panel.
+    Behind a tunnel on the Pi every request comes from 127.0.0.1: the loopback-only routes must stay unreachable."""
+    FILES = {"push.js", "sw.js"}
+
+    def route(self, method, path):
+        parts = [p for p in path.split("/") if p]
+        if parts[:1] != ["push"]:
+            raise ApiError(404, "Not found")
+        sub = parts[1:]
+        if method in ("GET", "HEAD"):
+            if not sub:
+                return self.serve_file(config.STATIC_DIR / "push" / "index.html")
+            if len(sub) == 1 and sub[0] in self.FILES:
+                return self.serve_file(config.STATIC_DIR / "push" / sub[0])
+            s = db.get_settings(self.db)
+            if sub == ["icon"] and MEDIA_NAME.match(s.get("logo") or ""):
+                return self.serve_file(config.MEDIA_DIR / s["logo"], immutable=True)
+            if sub == ["manifest.json"]:  # iPhones only allow notifications from a site added to the home screen
+                icons = [{"src": "/push/icon", "sizes": "any"}] if s.get("logo") else []
+                return self.send_json({"name": s.get("name") or "Notices", "short_name": "Notices", "start_url": "/push/",
+                                       "scope": "/push/", "display": "standalone", "theme_color": s.get("accent") or "#29166f",
+                                       "background_color": "#ffffff", "icons": icons})
+            if sub == ["api", "info"]:
+                return self.send_json({"key": push.public_key(self.db), "name": s.get("name", ""),
+                                       "subtitle": s.get("subtitle", ""), "logo": bool(MEDIA_NAME.match(s.get("logo") or ""))})
+            if sub == ["api", "recent"]:  # only what staff sent to phones, and only while it is still showing
+                now = time.strftime("%Y-%m-%dT%H:%M")
+                rows = [i for i in db.list_items(self.db) if i["pushed_at"] and i["status"] == "published" and is_live(i, now)]
+                rows.sort(key=lambda i: i["pushed_at"], reverse=True)
+                return self.send_json({"items": [{"title": i["title"], "body": i["body"], "kind": i["kind"],
+                                                  "event_date": i["event_date"], "location": i["location"],
+                                                  "priority": i["priority"], "sent": i["pushed_at"]} for i in rows[:20]]})
+        if method == "POST" and sub == ["api", "subscribe"]:
+            try:
+                push.subscribe(self.db, self.read_json())
+            except ValueError as e:
+                raise ApiError(400, str(e))
+            except OverflowError:
+                raise ApiError(503, "Sign-up is full. Please tell the college office.")
+            return self.send_json({"ok": True})
+        if method == "POST" and sub == ["api", "unsubscribe"]:
+            push.unsubscribe(self.db, self.read_json().get("endpoint", ""))
+            return self.send_json({"ok": True})
+        raise ApiError(404, "Not found")
+
+
+def start_push():
+    if not config.PUSH_PORT:
+        return
+    if not push.available():
+        print("Phone notifications need python3-cryptography; PUSH_PORT is ignored.", flush=True)
+        return
+    try:
+        pushd = ThreadingHTTPServer((config.HOST, config.PUSH_PORT), PushHandler)
+    except OSError as e:
+        print(f"Phone notification page did not start: {e}", flush=True)
+        return
+    pushd.daemon_threads = True
+    threading.Thread(target=pushd.serve_forever, daemon=True).start()
+    print(f"Phone notification sign-up on port {config.PUSH_PORT}, public address {config.PUSH_URL}/push/", flush=True)
+
+
 def start_https():
     global TLS_ON, TLS_ERROR
     if not (config.TLS_CERT and config.TLS_KEY):
@@ -1725,6 +1804,7 @@ def main():
     httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     httpd.daemon_threads = True
     start_https()
+    start_push()
     print(f"Notice board on http://localhost:{config.PORT}/display  (admin: /admin)  data: {config.DATA_DIR}",
           flush=True)
     sd_notify("READY=1")

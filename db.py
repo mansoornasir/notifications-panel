@@ -64,6 +64,13 @@ CREATE TABLE IF NOT EXISTS cms_tap_counts (  -- taps per day and outcome (ok, CM
   n INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, outcome)
 );
+CREATE TABLE IF NOT EXISTS push_subs (  -- phones that asked for notifications (push.py); no names
+  endpoint TEXT PRIMARY KEY,             -- the browser's push service address for this phone
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  fails INTEGER NOT NULL DEFAULT 0,      -- failed sends in a row; dropped at 5
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
 
 # Columns added after the first release. prepare() adds them to older databases and backups.
@@ -75,6 +82,8 @@ ADDED_COLUMNS = {
         "created_by": "TEXT NOT NULL DEFAULT ''",
         "attention": "INTEGER NOT NULL DEFAULT 0",      # 1: urgent item flashes to grab attention
         "programmes": "TEXT NOT NULL DEFAULT '[]'",     # JSON list, e.g. ["BSSE"]: a notice shown only on those students' card taps
+        "pushed_at": "TEXT NOT NULL DEFAULT ''",        # last time it was sent to phones (push.py)
+        "pushed_n": "INTEGER NOT NULL DEFAULT 0",       # phones it reached that time
     },
     "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
     "cms_students": {"card": "INTEGER NOT NULL DEFAULT 0",

@@ -6,6 +6,7 @@ DATA_DIR/cms.key, which no backup copies (write_backup_zip takes only app.db and
 reveals no password; a board restored onto a new SD card asks students to enrol again. Without
 python3-cryptography the board runs as usual and this feature reports itself unavailable."""
 import hashlib
+import html as html_
 import hmac
 import http.cookiejar
 import json
@@ -38,6 +39,7 @@ PAGES = {  # name -> portal path; fetched in parallel on every tap
     "reg_schedule": "/student/enrollment/schedule",
     "requests": "/student/request/general",
     "card_requests": "/request/student/card/",
+    "attendance": "/student/attendance",  # the slowest page (about 1 s more per tap), but the one students asked for
 }
 
 
@@ -291,6 +293,36 @@ def iso(s):
 
 TERM = re.compile(r"(Spring|Summer|Fall|Winter) \d{4}")
 FAIL_GRADES = {"F"}  # shortcut: only F counts as "to repeat"; add codes like I/W once the college confirms them
+ATTEND_MIN = 75  # per cent of classes a student must attend
+
+
+def attendance(html):
+    """[{course, percent, miss | need}] per current course, in page order. The page has one
+    <h3 class="uk-accordion-title"> per course ("<name>" "Attendance: N%") followed by tables of dated rows
+    (Sr. no, Date, Status, Fine), one per tab (Lecture, Lab); a course without classes yet has a single
+    "Attendance Not Marked" row and the CMS still says 100%, so it shows as not marked (percent None).
+    miss: classes the student can still miss now and stay at ATTEND_MIN; need: classes in a row to get back to it.
+    shortcut: only Present and Absent seen so far; the counts use the CMS's own % so other statuses (leave)
+    follow its rules, check once a student has one."""
+    out = []
+    for chunk in re.split(r"<h3[^>]*uk-accordion-title[^>]*>", html)[1:]:
+        name, _, rest = chunk.partition("</h3>")
+        m = re.search(r"Attendance:\s*([\d.]+)\s*%", name)
+        course = " ".join(html_.unescape(re.sub(r"<[^>]+>", " ", name[:m.start()] if m else "")).split())
+        if not m or not course:
+            continue
+        held = sum(len(rows) - 1 for rows in parse(rest).tables if len(rows) > 1 and rows[0][:3] == ["Sr. no", "Date", "Status"]
+                   and len(rows[1]) == len(rows[0]))
+        pct = num(m[1])
+        item = {"course": course, "percent": round(pct) if held and pct is not None else None}
+        if item["percent"] is not None:
+            present = round(pct * held / 100)
+            if pct >= ATTEND_MIN:
+                item["miss"] = max(0, present * 100 // ATTEND_MIN - held)
+            else:
+                item["need"] = -(-(ATTEND_MIN * held - 100 * present) // (100 - ATTEND_MIN))
+        out.append(item)
+    return out
 
 
 def summarise(pages, reg_no, show_grades, settings, today=None):
@@ -298,7 +330,7 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
     whose page is missing or looks different is left out rather than guessed."""
     today = today or date.today()
     out = {"reg_no": reg_no.upper(), "name": "", "grades": None, "credits": None, "repeat": [],
-           "fee": None, "scholarship": None, "registration": None, "requests": []}
+           "fee": None, "scholarship": None, "registration": None, "requests": [], "attendance": None, "notifications": 0}
 
     dash = parse(pages["dashboard"])
     for h in dash.heads:  # "<name> <roll no> Faculty of ..."
@@ -310,6 +342,9 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
     cgpa = num(m[1]) if m else None
     m = re.search(r"Earned Cr\s*:\s*([\d.]+)", dash.text)
     earned = num(m[1]) if m else None
+    # The header's bell: "<icon> N Notifications Alerts". shortcut: only 0 seen so far; check the text when one arrives.
+    m = re.search(r"(\d+) Notifications Alerts", dash.text)
+    out["notifications"] = int(m[1]) if m else 0
     total = credits_total(settings.get("cms_credits", ""), reg_no)
     if earned is not None and total:
         out["credits"] = {"earned": earned, "total": total}
@@ -362,6 +397,9 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
             if start and end and start <= today <= end:
                 out["registration"] = f"{r['Name']} open until {end.isoformat()}"
                 break
+
+    if "attendance" in pages:  # None (not []) when the page failed: the board then says it could not load it
+        out["attendance"] = attendance(pages["attendance"])
 
     # Requests: newest entries' status. shortcut: rows of these tables not seen yet (no request on the test
     # account), so this reads the column names only; check against a student who has made a request.

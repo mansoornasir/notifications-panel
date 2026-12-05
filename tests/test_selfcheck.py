@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import cms  # noqa: E402
 import config  # noqa: E402
 import db  # noqa: E402
+import push  # noqa: E402
 import server  # noqa: E402
 import qr  # noqa: E402
 
@@ -942,7 +943,8 @@ class SelfCheck(unittest.TestCase):
         tr = lambda *cells: "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
         pages = {
             "dashboard": "<h3>Academics</h3><h3>Ali Khan BSSE-990001 Faculty of Numerical Sciences</h3>"
-                         "<p>Academic Standings: CGPA: 1.95 Earned Cr : 100.0 Total Cr : 0.0</p><script>var CGPA = 9;</script>",
+                         "<p>Academic Standings: CGPA: 1.95 Earned Cr : 100.0 Total Cr : 0.0</p><script>var CGPA = 9;</script>"
+                         "<a><i>bell</i> 2 Notifications Alerts</a>",
             "results": "<table>" + tr("Term", "Grade Points", "Cumulative GP", "Attempted CH", "Earned CH", "Cumulative CH", "SGPA", "CGPA")
                        + tr("Fall 2024", "50", "50", "18", "18", "18", "2.10", "2.10")
                        + tr("Course", "Credit Hours", "Grade Pts", "Final Grade", "Obtained Marks", "GPA")
@@ -958,6 +960,16 @@ class SelfCheck(unittest.TestCase):
             "reg_cards": "<h3>Main Registration access denied due to Fall 2025 Result awaiting!</h3>",
             "requests": "<table>" + tr("Reference No", "Category", "Subcategory", "Processing Type", "Subject", "Request Date", "Status", "Action", "")
                         + tr("R1", "Academic", "-", "Normal", "Transcript", "2026-02-02", "Approved", "", "") + "</table>",
+            "attendance": "<h3>Attendance</h3>" + "".join(
+                f'<h3 class="mt-3 uk-accordion-title" id="c{i}"><div><span>{name}</span><div><span>Attendance: {pct}%</span></div></div></h3>'
+                '<div><ul><li><a href="#">Lecture</a></li></ul><b>Course :</b><span>x</span><table>'
+                + tr("Sr. no", "Date", "Status", "Fine") + "".join(rows) + "</table></div>"
+                for i, (name, pct, rows) in enumerate((
+                    ("Algebra &amp; Logic", "75.0", [tr(n, "2026-02-0" + str(n), "Present", "-") for n in "123"] + [tr("4", "2026-02-05", "Absent", "-")]),
+                    ("Networks", "25.0", [tr("1", "2026-02-02", "Present", "-")] + [tr(n, "2026-02-0" + str(n), "Absent", "-") for n in "234"]),
+                    ("Networks (Lab)", "100.0", [tr("1", "2026-02-02", "Present", "-") + "</table><table>"
+                                                 + tr("Sr. no", "Date", "Status", "Fine")]),  # a second tab, header only
+                    ("Graphics", "100.0", ["<tr><td colspan=4>Attendance Not Marked</td></tr>"])))),
         }
         s = cms.summarise(pages, "BSSE-990001", True, {"cms_probation": "2.00", "cms_credits": "BSSE=136, *=130"},
                           today=__import__("datetime").date(2026, 2, 20))
@@ -969,6 +981,11 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(s["scholarship"], 25.0)
         self.assertIn("access denied", s["registration"])
         self.assertEqual(s["requests"], [{"what": "Transcript", "status": "Approved"}])
+        self.assertEqual(s["notifications"], 2)
+        self.assertEqual(s["attendance"], [{"course": "Algebra & Logic", "percent": 75, "miss": 0},  # 3 of 4
+                                           {"course": "Networks", "percent": 25, "need": 8},  # 9 of 12 after 8 more
+                                           {"course": "Networks (Lab)", "percent": 100, "miss": 0},  # 1 of 2 is 50%
+                                           {"course": "Graphics", "percent": None}])  # the CMS says 100% before any class
         hidden = cms.summarise(pages, "BSSE-990001", False, {"cms_probation": "2.00", "cms_credits": "*=130"})
         self.assertIsNone(hidden["grades"])
         self.assertEqual(hidden["repeat"], [])
@@ -976,6 +993,7 @@ class SelfCheck(unittest.TestCase):
         only_dash = cms.summarise({"dashboard": pages["dashboard"]}, "BSSE-990001", True, {"cms_credits": ""})
         self.assertIsNone(only_dash["credits"])
         self.assertEqual(only_dash["grades"]["cgpa"], 1.95)
+        self.assertIsNone(only_dash["attendance"])  # page missing: the board says so instead of showing nothing
         with self.assertRaises(ValueError):
             cms.parse_credits("BSSE=lots")
 
@@ -1276,6 +1294,174 @@ class SelfCheck(unittest.TestCase):
             con.execute("DELETE FROM items WHERE title = 'BSSE viva list'")
             con.close()
             self.req("PUT", "/api/settings", {"cms_enabled": "0"})
+
+    @unittest.skipUnless(push.available(), "python3-cryptography not installed")
+    def test_22_phone_notifications(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+        # 1. Encryption matches RFC 8291, Appendix A, byte for byte.
+        as_key = ec.derive_private_key(int.from_bytes(push.b64d("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"), "big"), ec.SECP256R1())
+        out = push.encrypt(b"When I grow up, I want to be a watermelon",
+                           "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+                           "BTBZMqHH6r4Tts7J_aSIgg", server_key=as_key, salt=push.b64d("DGv6ra1nlYgDCS1FRnbzlw"))
+        self.assertEqual(out, push.b64d("DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8")
+                         + push.b64d("8pfeW0KbunFT06SuDKoJH9Ql87S1QUrdirN6GcG7sFz1y1sqLgVi1VhjVkHsUoEsbI_0LpXMuGvnzQ"))
+
+        def decrypt(body, ua_key, auth):  # what the phone does (RFC 8291 section 3)
+            salt, idlen = body[:16], body[20]
+            as_pub, ct = body[21:21 + idlen], body[21 + idlen:]
+            ua_pub = push._raw_public(ua_key)
+            secret = ua_key.exchange(ec.ECDH(), push._point(as_pub))
+            ikm = push._hkdf(auth, secret, b"WebPush: info\0" + ua_pub + as_pub, 32)
+            plain = AESGCM(push._hkdf(salt, ikm, b"Content-Encoding: aes128gcm\0", 16)).decrypt(
+                push._hkdf(salt, ikm, b"Content-Encoding: nonce\0", 12), ct, None)
+            self.assertEqual(plain[-1:], b"\x02")
+            return json.loads(plain[:-1])
+
+        # 2. Only real push services; never an address that could reach into the campus network.
+        for url, ok in [("https://fcm.googleapis.com/fcm/send/abc", True), ("https://web.push.apple.com/x", True),
+                        ("https://updates.push.services.mozilla.com/wpush/v2/x", True), ("https://wns2-par02p.notify.windows.com/w/?token=x", True),
+                        ("http://fcm.googleapis.com/x", False), ("https://fcm.googleapis.com:8443/x", False),
+                        ("https://fcm.googleapis.com.evil.example/x", False), ("https://u:p@fcm.googleapis.com/x", False),
+                        ("https://192.168.1.1/x", False), ("https://localhost/x", False), ("https://[::1/x", False)]:
+            self.assertEqual(push.endpoint_ok(url), ok, url)
+
+        # 3. The public listener answers /push/ and nothing else: no board, no panel, no loopback-only routes.
+        pushd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.PushHandler)
+        threading.Thread(target=pushd.serve_forever, daemon=True).start()
+        pbase = f"http://127.0.0.1:{pushd.server_address[1]}"
+        anon = urllib.request.build_opener()
+
+        def preq(method, path, body=None):
+            r = urllib.request.Request(pbase + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                       headers={"Content-Type": "application/json"} if body is not None else {})
+            try:
+                with anon.open(r) as resp:
+                    return resp.status, resp.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.read()
+
+        for method, path in [("GET", "/display"), ("GET", "/admin"), ("GET", "/api/display"), ("POST", "/api/tap"),
+                             ("GET", "/api/settings"), ("GET", "/media/x.png"), ("GET", "/push/../api/display"),
+                             ("GET", "/push/index.html.bak"), ("POST", "/push/api/recent")]:
+            self.assertEqual(preq(method, path, {} if method == "POST" else None)[0], 404, path)
+        st, body = preq("GET", "/push/")
+        self.assertEqual(st, 200)
+        self.assertIn(b"Turn on notifications", body)
+        self.assertEqual(preq("GET", "/push/sw.js")[0], 200)
+        self.assertEqual(json.loads(preq("GET", "/push/manifest.json")[1])["scope"], "/push/")
+        key = json.loads(preq("GET", "/push/api/info")[1])["key"]
+        self.assertEqual(key, json.loads(preq("GET", "/push/api/info")[1])["key"])  # one key, kept
+        self.assertEqual(len(push.b64d(key)), 65)
+
+        # 4. Sign-up: junk refused, a real-looking subscription stored once.
+        phones = [ec.generate_private_key(ec.SECP256R1()) for _ in range(2)]
+        auths = [os.urandom(16) for _ in phones]
+
+        def sub(n, endpoint):
+            return {"endpoint": endpoint, "keys": {"p256dh": push.b64e(push._raw_public(phones[n])), "auth": push.b64e(auths[n])}}
+        self.assertEqual(preq("POST", "/push/api/subscribe", sub(0, "https://evil.example/x"))[0], 400)
+        self.assertEqual(preq("POST", "/push/api/subscribe", {"endpoint": "https://fcm.googleapis.com/x",
+                                                               "keys": {"p256dh": "AAAA", "auth": "AAAA"}})[0], 400)
+        self.assertEqual(preq("POST", "/push/api/subscribe", ["x"])[0], 400)
+
+        # A fake push service: phone 0 takes messages, phone 1 has unsubscribed (410), "refuse" is refused (403).
+        got, down = [], []
+
+        class Fake(BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append((self.path, dict(self.headers), self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(500 if down else {"/phone0": 201, "/refuse": 403}.get(self.path, 410))
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        fbase = f"http://127.0.0.1:{fake.server_address[1]}"
+        real_ok, real_port = push.endpoint_ok, config.PUSH_PORT
+        push.endpoint_ok = lambda url: url.startswith(fbase)
+        config.PUSH_PORT = 1
+        con = db.connect()
+        try:
+            for n in (0, 1):
+                self.assertEqual(preq("POST", "/push/api/subscribe", sub(n, f"{fbase}/phone{n}"))[0], 200)
+            self.assertEqual(preq("POST", "/push/api/subscribe", sub(0, f"{fbase}/phone0"))[0], 200)
+            self.assertEqual(push.subscriber_count(con), 2)
+
+            # 5. Staff send a live notice; the phone decrypts it; the unsubscribed phone is forgotten.
+            st, body, _ = self.req("POST", "/api/items", {"kind": "notice", "title": "Campus closed", "priority": "urgent",
+                                                          "body": "**Tomorrow** no classes."})
+            item_id = json.loads(body)["id"]
+            st, body, _ = self.req("POST", "/api/items", {"kind": "notice", "title": "Later", "starts_at": "2099-01-01"})
+            self.assertEqual(self.req("POST", f"/api/items/{json.loads(body)['id']}/push")[0], 400)  # not showing yet
+            def send():
+                st, body, _ = self.req("POST", f"/api/items/{item_id}/push")
+                self.assertEqual(st, 200, body)
+                for _ in range(100):
+                    if not push.STATUS["running"]:
+                        break
+                    time.sleep(0.05)
+                return push.STATUS["sent"], push.STATUS["gone"], push.STATUS["failed"]
+            self.assertEqual(send(), (1, 1, 0))
+            path, headers, data = next(g for g in got if g[0] == "/phone0")
+            self.assertEqual(headers["Content-Encoding"], "aes128gcm")
+            self.assertEqual(headers["Urgency"], "high")
+            msg = decrypt(data, phones[0], auths[0])
+            self.assertEqual((msg["title"], msg["body"]), ("Campus closed", "Tomorrow no classes."))
+
+            # The VAPID token is signed by the board's key, for this push service, and not for long.
+            t, k = re.fullmatch(r"vapid t=([^,]+), k=(.+)", headers["Authorization"]).groups()
+            self.assertEqual(k, key)
+            head, claims, sig = t.split(".")
+            claims = json.loads(push.b64d(claims))
+            self.assertEqual(claims["aud"], fbase)
+            self.assertLess(claims["exp"] - time.time(), 24 * 3600 + 1)
+            sig = push.b64d(sig)
+            push._point(push.b64d(k)).verify(encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")),
+                                             f"{head}.{t.split('.')[1]}".encode(), ec.ECDSA(hashes.SHA256()))
+
+            self.assertEqual([r[0] for r in con.execute("SELECT endpoint FROM push_subs")], [f"{fbase}/phone0"])
+            self.assertEqual(con.execute("SELECT pushed_n FROM items WHERE id = ?", (item_id,)).fetchone()[0], 1)
+            st, body = preq("GET", "/push/api/recent")
+            self.assertEqual([i["title"] for i in json.loads(body)["items"]], ["Campus closed"])  # only what was sent
+            self.assertIn("sent to phones", con.execute("SELECT action FROM activity ORDER BY id DESC LIMIT 1").fetchone()[0])
+            self.assertTrue(json.loads(self.req("GET", "/api/settings")[1])["push"]["on"])
+
+            # An outage (push service or the board's internet down) never drops anyone, however often staff retry;
+            # a phone refused while others get through is dropped after 5 sends.
+            self.assertEqual(preq("POST", "/push/api/subscribe", sub(1, f"{fbase}/refuse"))[0], 200)
+            down.append(1)
+            for _ in range(6):
+                self.assertEqual(send(), (0, 0, 2))
+            self.assertEqual(push.subscriber_count(con), 2)
+            down.clear()
+            for _ in range(5):
+                self.assertEqual(send(), (1, 0, 1))
+            self.assertEqual([r[0] for r in con.execute("SELECT endpoint FROM push_subs")], [f"{fbase}/phone0"])
+
+            # 6. Long Urdu text is cut by bytes to fit the push services' limit.
+            long = push.payload({"id": 1, "kind": "notice", "title": "اطلاع", "body": "طلبہ کے لیے اہم اطلاع " * 400}, {})
+            self.assertLessEqual(len(long), push.MAX_PAYLOAD)
+            self.assertTrue(json.loads(long)["body"].endswith("…"))
+
+            # 7. Turning it off on a phone removes it.
+            self.assertEqual(preq("POST", "/push/api/unsubscribe", {"endpoint": f"{fbase}/phone0"})[0], 200)
+            self.assertEqual(push.subscriber_count(con), 0)
+        finally:
+            push.endpoint_ok, config.PUSH_PORT = real_ok, real_port
+            con.execute("DELETE FROM push_subs")
+            con.execute("DELETE FROM items WHERE title IN ('Campus closed', 'Later')")
+            con.close()
+            fake.shutdown()
+            fake.server_close()
+            pushd.shutdown()
+            pushd.server_close()
 
 
 if __name__ == "__main__":

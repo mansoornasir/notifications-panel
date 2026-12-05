@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notices on your phone</title>
+<link rel="manifest" href="/push/manifest.json">
+<link rel="apple-touch-icon" href="/push/icon">
+<meta name="theme-color" content="#29166f">
+<style>
+  :root { --accent: #29166f; --red: #ac2425; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1c1b22; background: #f4f3f8; }
+  header { background: var(--accent); color: #fff; padding: 18px 16px 14px; border-bottom: 4px solid var(--red); display: flex; gap: 12px; align-items: center; }
+  header img { width: 48px; height: 48px; object-fit: contain; background: #fff; border-radius: 50%; }
+  header h1 { margin: 0; font-size: 1.15rem; }
+  header p { margin: 0; opacity: .85; font-size: .95rem; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin: 0 0 6px; font-size: 1.05rem; }
+  #toggle { margin-top: 14px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 12px 18px; width: 100%; cursor: pointer; background: var(--accent); color: #fff; }
+  button.off { background: #e7e5ef; color: #1c1b22; }
+  button:disabled { opacity: .6; cursor: default; }
+  .state { margin: 10px 0 0; font-weight: 600; }
+  .state.on { color: #17733a; }
+  .hint { color: #5b5868; font-size: .92rem; margin: 10px 0 0; }
+  .notice { border-left: 4px solid var(--accent); padding: 4px 0 4px 12px; margin: 12px 0; }
+  .notice.urgent { border-color: var(--red); }
+  .notice h3 { margin: 0; font-size: 1rem; }
+  .notice p { margin: 4px 0 0; white-space: pre-line; }
+  .notice small { color: #5b5868; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <img id="logo" alt="" hidden>
+  <div><h1 id="name">Notices</h1><p id="subtitle" dir="auto"></p></div>
+</header>
+<main>
+  <section class="card">
+    <h2>Get important notices on your phone</h2>
+    <p class="hint">Free, no app and no phone number needed. You can turn it off here at any time.</p>
+    <p class="hint" id="ios" hidden>On iPhone: tap <b>Share</b>, then <b>Add to Home Screen</b>. Open this page from the new icon on your home screen and turn notifications on there.</p>
+    <p class="hint" id="unsupported" hidden>This browser cannot show notifications. On Android use Chrome; on iPhone use Safari (iOS 16.4 or newer).</p>
+    <p class="hint" id="blocked" hidden>Notifications are blocked for this site. Allow them in your browser's site settings, then reload this page.</p>
+    <button id="toggle" disabled>Turn on notifications</button>
+    <p class="state" id="state" aria-live="polite"></p>
+  </section>
+  <section class="card">
+    <h2>Recent notices</h2>
+    <div id="recent"><p class="hint">Loading…</p></div>
+  </section>
+</main>
+<script src="/push/push.js"></script>
+</body>
+</html>
