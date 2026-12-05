@@ -12,7 +12,7 @@ import config
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
   id INTEGER PRIMARY KEY,
-  kind TEXT NOT NULL,              -- notice | media | gallery | countdown | event | calendar | ticker
+  kind TEXT NOT NULL,              -- notice | media | gallery | countdown | event | calendar | ticker | lostfound | counsel
   title TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
   media TEXT NOT NULL DEFAULT '[]',-- JSON list of file names in MEDIA_DIR
@@ -103,6 +103,7 @@ ADDED_COLUMNS = {
         "pushed_at": "TEXT NOT NULL DEFAULT ''",        # last time it was sent to phones (push.py)
         "pushed_n": "INTEGER NOT NULL DEFAULT 0",       # phones it reached that time
         "pinned": "INTEGER NOT NULL DEFAULT 0",         # 1: emergency event, shown alone in the main area (no rotation)
+        "slots": "TEXT NOT NULL DEFAULT '[]'",          # counselling hours: JSON [{"d": 1, "from": "10:00", "to": "11:00"}], d = 0 Sunday .. 6 Saturday
     },
     "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
     "exam_papers": {"flag": "TEXT NOT NULL DEFAULT ''"},  # why the reader was unsure ('' = checked), kept with drafts
@@ -112,8 +113,8 @@ ADDED_COLUMNS = {
 
 FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",
           "category", "starts_at", "ends_at", "priority", "duration_s", "link", "screens",
-          "attention", "programmes", "pinned"]
-JSON_FIELDS = ("media", "screens", "programmes")
+          "attention", "programmes", "pinned", "slots"]
+JSON_FIELDS = ("media", "screens", "programmes", "slots")
 ACTIVITY_KEEP = 2000
 
 DEFAULT_SETTINGS = {
@@ -132,6 +133,7 @@ DEFAULT_SETTINGS = {
     "language": "en",   # display labels: en | ur | both
     "prayers": "0",  # prayer times panel on the screens: 1 = shown, off by default
     "daily_hadith": "1", "daily_quran": "1", "daily_code": "1",  # slides of the day (daily.py): 1 = shown
+    "daily_hadith_s": "", "daily_quran_s": "", "daily_code_s": "",  # their seconds on screen ("" = 20, 20, 12)
     "prayer_lat": "34.0151",   # Peshawar; the prayer times panel is hidden when the location is cleared
     "prayer_lon": "71.5249",
     "prayer_asr": "hanafi",  # hanafi | standard
@@ -143,6 +145,7 @@ DEFAULT_SETTINGS = {
 }
 PUBLIC_SETTINGS = list(DEFAULT_SETTINGS)
 PRIVATE_SETTINGS = {
+    "daily_skip": "",  # hadith and verses left out in the panel (Quran and Hadees): one reference per line
     "require_approval": "0",  # "1": editors' changes wait for an admin before they show
     "screen_names": "",       # comma-separated names, for /display?screen=<name>
     "cms_probation": "2.00",  # placeholder until the college confirms: CGPA below this shows a probation warning

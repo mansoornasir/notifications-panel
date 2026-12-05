@@ -1,0 +1,8 @@
+IndoPak-Nastaleeq.woff2
+
+KFGQPC Nastaleeq (IndoPak script, version 10) by the King Fahd Glorious Quran Printing Complex, Madinah,
+https://fonts.qurancomplex.gov.sa/ , given free of charge for reading the Quran.
+
+This is the "full" build (nastaleeq-v10-full.woff2) from https://github.com/fawazahmed0/quran-api (fonts/),
+made to cover the standard-Unicode IndoPak Quran text of that project (edition ara-quranindopak), which the
+notice board shows on its Quran verse slide. Used unchanged, for the college's own screens; not for sale.

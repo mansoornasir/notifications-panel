@@ -47,16 +47,20 @@ const LABELS = {
   en: {
     events: "Upcoming events", calendar: "Academic calendar", updates: "Updates", prayers: "Prayer times",
     alert: "Important alert", scan: "Scan for details", noEvents: "No upcoming events", noCal: "Nothing scheduled", more: "more", lostFound: "Lost & found", lost: "Lost", found: "Found",
+    lfFoundAt: "Found at", lfLostAt: "Last seen", lfCollect: "Collect from", lfContact: "If found, contact",
+    counsel: "Counselling hours today", counsel_head: "Meet your teachers",
     noNotices: "No new notices", gallery: "Photo gallery", urgent: "Urgent", now: "Now", today: "Today", tomorrow: "Tomorrow",
     days: "days to go", hours: "hours to go", hour: "hour to go",
     exam: "Exam", holiday: "Holiday", registration: "Registration", event: "Event",
     fajr: "Fajr", zuhr: "Zuhr", jumuah: "Jumu'ah", asr: "Asr", maghrib: "Maghrib", isha: "Isha",
-    daily_hadith: "Hadith of the day", daily_quran: "Quran verse of the day", daily_code: "Coding challenge of the day", exams_today: "Today's papers",
+    daily_hadith: "Hadees of the day", daily_quran: "Quran verse of the day", daily_code: "Coding challenge of the day", exams_today: "Today's papers",
     Easy: "Easy", Medium: "Medium", Hard: "Hard",
   },
   ur: {
     events: "آنے والی تقریبات", calendar: "تعلیمی کیلنڈر", updates: "تازہ ترین", prayers: "اوقاتِ نماز",
     alert: "اہم اطلاع", scan: "تفصیلات کے لیے اسکین کریں", noEvents: "کوئی آنے والی تقریب نہیں", noCal: "کچھ شیڈول نہیں", more: "مزید", lostFound: "گمشدہ و یافتہ", lost: "گمشدہ", found: "ملا ہے",
+    lfFoundAt: "کہاں ملا", lfLostAt: "کہاں گم ہوا", lfCollect: "یہاں سے لیں", lfContact: "ملے تو رابطہ کریں",
+    counsel: "آج کے مشاورتی اوقات", counsel_head: "اپنے اساتذہ سے ملیں",
     noNotices: "کوئی نیا نوٹس نہیں", gallery: "تصویری جھلکیاں", urgent: "فوری", now: "جاری", today: "آج", tomorrow: "کل",
     days: "دن باقی", hours: "گھنٹے باقی", hour: "گھنٹہ باقی",
     exam: "امتحان", holiday: "چھٹی", registration: "رجسٹریشن", event: "تقریب",
@@ -65,7 +69,7 @@ const LABELS = {
     Easy: "آسان", Medium: "درمیانہ", Hard: "مشکل",
   },
 };
-const HEADINGS = new Set(["events", "calendar", "updates", "prayers", "alert", "scan", "daily_hadith", "daily_quran", "daily_code", "exams_today"]);
+const HEADINGS = new Set(["events", "calendar", "updates", "prayers", "alert", "scan", "daily_hadith", "daily_quran", "daily_code", "exams_today", "counsel", "counsel_head"]);
 const lang = () => (["en", "ur", "both"].includes(data.settings.language) ? data.settings.language : "en");
 function t(key) {
   const l = lang();
@@ -186,6 +190,7 @@ function countdownLive(item) {
 }
 
 function buildSlides() {
+  if (PREVIEW && previewItem && previewItem.kind === "counsel") return counselSlides();
   let items = data.items.filter((i) => ROTATION.includes(i.kind) && isLive(i) && (i.kind !== "countdown" || countdownLive(i)));
   if (PREVIEW && previewItem && ROTATION.includes(previewItem.kind)) items = [previewItem];
   // Emergency event: only the newest pinned item shows, nothing rotates (until its Show until, usually end of day)
@@ -201,11 +206,13 @@ function buildSlides() {
       slides.push({ item, file: null, key: item.id + ":" + item.kind + ":" + (item.media[0] || "") });
     }
   }
-  // Slides of the day (daily.py) after the notices; not in the editor's preview, which shows one item.
+  // Counselling hours and the slides of the day (daily.py) after the notices; not in the editor's preview, which shows one item.
   if (!(PREVIEW && previewItem) && !pinned.length) {
+    slides.push(...counselSlides());
     for (const [k, secs] of [["quran", 20], ["hadith", 20], ["code", 12]]) {
       const d = (data.daily || {})[k];
-      if (d) slides.push({ item: { id: "daily-" + k, kind: "daily", daily: k, d, media: [], duration_s: secs, link: d.link || "" },
+      if (d) slides.push({ item: { id: "daily-" + k, kind: "daily", daily: k, d, media: [], link: d.link || "",
+        duration_s: parseInt(data.settings["daily_" + k + "_s"], 10) || secs }, // seconds set in the panel (Quran and Hadees)
         file: null, key: "daily:" + k + ":" + (d.ref || d.link) });
     }
   }
@@ -239,39 +246,100 @@ function renderCountdown(item) {
   return box;
 }
 
-// Exam date sheets (examsheet.py): the papers of each time slot today, a row per class with its room.
+// Exam date sheets (examsheet.py): today's papers not over yet, under a heading per time slot, a row per class with
+// its room. At most EXAM_PAPERS papers (and EXAM_LINES lines with the headings) a slide; a busy day goes on to more
+// slides. A time slot stays on one slide when it fits; one bigger than a slide is split.
+const EXAM_PAPERS = 10, EXAM_LINES = 12;
 function examSlides() {
   if (!clockOk() || !data.exams) return [];
   const now = new Date(nowMs());
   const day = now.toLocaleDateString("en-CA"), hm = now.toTimeString().slice(0, 5);
-  const slots = new Map();
-  for (const p of data.exams) {
-    if (p.date !== day || p.end <= hm) continue;
-    const k = p.start + "-" + p.end;
-    slots.set(k, [...(slots.get(k) || []), p]);
+  const papers = data.exams.filter((p) => p.date === day && p.end > hm)
+    .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end) || a.class.localeCompare(b.class));
+  const slots = [];
+  for (const p of papers) {
+    const last = slots[slots.length - 1];
+    if (last && last[0].start === p.start && last[0].end === p.end) last.push(p); else slots.push([p]);
   }
-  return [...slots].sort().map(([k, papers]) => ({ file: null, key: `exams:${day}:${k}:${papers.length}:${papers[0].start <= hm}`,
-    item: { id: "exams-" + k, kind: "exams", papers, media: [], link: "", duration_s: Math.min(30, 12 + papers.length) } }));
+  const pages = [];
+  let page = [], lines = 0;
+  for (const slot of slots) {
+    for (let i = 0; i < slot.length; i += EXAM_PAPERS) {
+      const part = slot.slice(i, i + EXAM_PAPERS);
+      if (page.length && (page.length + part.length > EXAM_PAPERS || lines + part.length + 1 > EXAM_LINES)) { pages.push(page); page = []; lines = 0; }
+      page.push(...part);
+      lines += part.length + 1;
+    }
+  }
+  if (page.length) pages.push(page);
+  return pages.map((pg, n) => ({ file: null, key: "exams:" + day + ":" + n + ":" + JSON.stringify(pg.map((p) => [p.start, p.end, p.class, p.paper, p.room, p.title, p.start <= hm])),
+    item: { id: "exams-" + n, kind: "exams", papers: pg, media: [], link: "", duration_s: Math.min(40, 12 + pg.length * 2) } }));
+}
+
+// Counselling hours (panel: Counselling hours): today's teachers whose time is not over, earliest first,
+// up to 8 a slide. slot.d is the weekday as getDay() counts it, 0 = Sunday (server.py clean_slots).
+const COUNSEL_ROWS = 8;
+function counselSlides() {
+  if (!clockOk() && !PREVIEW) return [];
+  const now = new Date(nowMs()), hm = now.toTimeString().slice(0, 5);
+  const draft = PREVIEW && previewItem && previewItem.kind === "counsel" ? previewItem : null;
+  const rows = (draft ? [draft] : data.items.filter((i) => i.kind === "counsel" && isLive(i))).flatMap((i) => (i.slots || [])
+    .filter((s) => s.from && s.to && (draft || (s.d === now.getDay() && s.to > hm))).map((s) => ({ i, from: s.from, to: s.to })))
+    .sort((a, b) => a.from.localeCompare(b.from) || a.i.title.localeCompare(b.i.title));
+  const slides = [];
+  for (let n = 0; n < rows.length; n += COUNSEL_ROWS) {
+    const page = rows.slice(n, n + COUNSEL_ROWS);
+    slides.push({ file: null, key: "counsel:" + now.getDay() + ":" + n + ":" + JSON.stringify(page.map((r) => [r.i.id, r.i.title, r.i.location, r.from, r.to, r.from <= hm])),
+      item: { id: "counsel-" + n, kind: "counsel", rows: page, media: [], link: "", duration_s: Math.min(25, 10 + page.length * 2) } });
+  }
+  return slides;
+}
+
+function renderCounsel(rows) {
+  const box = el("div", "slide notice daily exams counsel tone4");
+  const text = el("div", "text");
+  const hm = new Date(nowMs()).toTimeString().slice(0, 5), at = (x) => { const d = startOfToday(); d.setHours(+x.slice(0, 2), +x.slice(3, 5)); return fTime(d); };
+  text.append(el("span", "d-chip", t("counsel")), el("h2", null, t("counsel_head")));
+  const table = el("table", "x-table");
+  for (const r of rows) {
+    const tr = el("tr"), time = el("td", "x-time");
+    time.append(el("bdi", null, at(r.from) + " – " + at(r.to)));
+    if (r.from <= hm && !PREVIEW) time.append(el("span", "tag now", t("now")));
+    const who = el("td", "x-teacher", r.i.title), where = el("td", "x-room", r.i.location);
+    who.dir = where.dir = "auto";
+    tr.append(time, who, where);
+    table.append(tr);
+  }
+  text.append(table);
+  box.append(text);
+  return box;
 }
 
 function renderExams(papers) {
   const box = el("div", "slide notice daily exams tone2");
   const text = el("div", "text");
-  const p0 = papers[0], at = (hm) => fTime(new Date(p0.date + "T" + hm));
+  const hm = new Date(nowMs()).toTimeString().slice(0, 5), at = (p, x) => fTime(new Date(p.date + "T" + x));
   text.append(el("span", "d-chip", t("exams_today")));
-  const h = el("h2");
-  h.append(el("bdi", null, at(p0.start) + " – " + at(p0.end)));
-  if (p0.start <= new Date(nowMs()).toTimeString().slice(0, 5)) h.append(" ", el("span", "tag now", t("now")));
   const table = el("table", "x-table");
   table.dir = "ltr"; // class and paper names are in English
+  let slot = "";
   for (const p of papers) {
+    if (p.start + "-" + p.end !== slot) { // a heading row for each time slot
+      slot = p.start + "-" + p.end;
+      const tr = el("tr", "x-slot"), td = el("td");
+      td.colSpan = 3;
+      td.append(el("bdi", null, at(p, p.start) + " – " + at(p, p.end)));
+      if (p.start <= hm) td.append(el("span", "tag now", t("now")));
+      tr.append(td);
+      table.append(tr);
+    }
     const tr = el("tr");
     tr.append(el("td", "x-class", p.class), el("td", "x-paper", p.paper), el("td", "x-room", p.room));
     table.append(tr);
   }
-  const ref = el("p", "d-ref", p0.title);
+  const ref = el("p", "d-ref", [...new Set(papers.map((p) => p.title).filter(Boolean))].join(" · "));
   ref.dir = "ltr";
-  text.append(h, table, ref);
+  text.append(table, ref);
   box.append(text);
   return box;
 }
@@ -311,6 +379,8 @@ function renderSlide(s) {
     box = renderDaily(item.daily, item.d);
   } else if (item.kind === "exams") {
     box = renderExams(item.papers);
+  } else if (item.kind === "counsel") {
+    box = renderCounsel(item.rows);
   } else if (item.kind === "notice") {
     box = el("div", "slide notice tone" + (Math.abs(item.id || 0) % 5) + (item.priority === "urgent" ? " urgent" : "") +
       (item.link && !item.media[0] ? " has-qr" : ""));
@@ -424,11 +494,13 @@ function swapIn(stage, node) {
   node.classList.add("fx" + (fxCount++ % 8)); // a different entrance each time (display.css)
   old.forEach((o) => o.classList.add("out"));
   stage.append(node);
-  requestAnimationFrame(() => requestAnimationFrame(() => node.classList.add("in")));
+  // The old slide fades out first (0.3 s, display.css), so the two never show on top of each other
+  const wait = old.length && document.documentElement.dataset.motion !== "off" ? 300 : 0;
+  setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => node.classList.add("in"))), wait);
   setTimeout(() => old.forEach((o) => {
     o.querySelectorAll("video").forEach((v) => { v.pause(); v.removeAttribute("src"); v.load(); }); // free decoder memory
     o.remove();
-  }), 900);
+  }), wait + 100);
 }
 
 function renderDots(n, on) {
@@ -568,12 +640,18 @@ function renderLostFound() {
   const cards = items.map((i) => {
     const c = el("div", "lf-item");
     if (i.media[0]) { const img = document.createElement("img"); img.src = mediaUrl(i.media[0]); img.alt = ""; c.append(img); }
+    else { const ic = el("div", "lf-icon " + i.category); ic.append(tapIcon(i.category === "lost" ? "search" : "box")); c.append(ic); } // no photo: a picture of what it is
     const what = el("div", "what");
     const tl = el("div", "t");
     tl.append(el("span", "tag " + i.category, t(i.category)), el("bdi", null, i.title));
     what.append(tl);
-    if (i.location) what.append(el("div", "s", i.location));
-    if (i.body) what.append(el("div", "s lf-body", i.body));
+    const lost = i.category === "lost";
+    for (const [label, value] of [[lost ? "lfLostAt" : "lfFoundAt", i.location], [lost ? "lfContact" : "lfCollect", i.body]]) {
+      if (!value) continue;
+      const row = el("div", "s lf-row");
+      row.append(el("b", null, t(label)), el("bdi", null, value));
+      what.append(row);
+    }
     c.append(what);
     return c;
   });
@@ -895,6 +973,8 @@ const TAP_ICONS = {
   bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   chart: '<path d="M18 20V10M12 20V4M6 20v-6"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>',
+  box: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96 12 12.01l8.73-5.05M12 22.08V12"/>',
 };
 function tapIcon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");

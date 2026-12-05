@@ -12,6 +12,13 @@
   font-display: block;
   unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
 }
+/* IndoPak Quran script, as in South Asian mushafs: King Fahd Complex Nastaleeq (free font), the "full" build from
+   github.com/fawazahmed0/quran-api that covers the Unicode IndoPak text in daily-texts.json. Quran verse slide only. */
+@font-face {
+  font-family: "IndoPak";
+  src: url("/fonts/IndoPak-Nastaleeq.woff2") format("woff2");
+  font-display: block;
+}
 :root { --font: "Nastaliq", "Inter", system-ui, "Segoe UI", sans-serif; }
 /* Nastaliq is tall; tight line-height clips its glyphs. */
 :dir(rtl) { line-height: 2.2; }

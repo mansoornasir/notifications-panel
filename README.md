@@ -1,13 +1,13 @@
 # Campus Notice Board
 
-A Raspberry Pi display for students, with a control panel for staff. It shows text notices, posters, PDFs (one slide per page), short videos, countdowns, upcoming events, the academic calendar, prayer times, a scrolling ticker and a full-screen emergency alert. Text can be in English and Urdu/Arabic, and the screen's own labels can be English, Urdu or both.
+A Raspberry Pi display for students, with a control panel for staff. It shows text notices, posters, PDFs (one slide per page), short videos, countdowns, upcoming events, the academic calendar, prayer times, the Quran verse and hadees of the day, teachers' counselling hours, today's exam papers (read from the date sheet PDF), lost & found, a scrolling ticker and a full-screen emergency alert. Text can be in English and Urdu/Arabic, and the screen's own labels can be English, Urdu or both.
 
 It is built to survive power cuts: nothing is written in place, the database commits with full sync, half-finished uploads are removed on start, a damaged database is restored from the daily snapshot automatically, and the screen keeps showing the last content it has while the server is down.
 
 - **Display:** `http://<pi-address>:8080/display` (the TV opens this full-screen)
 - **Control panel:** `http://<pi-address>:8080/admin` (from any PC on the campus network)
 
-The app uses only the Python 3 standard library (3.11+), SQLite and plain HTML/JS. There is no pip or npm step. `pdftoppm` (from poppler-utils) is needed for PDF uploads.
+The app uses only the Python 3 standard library (3.11+), SQLite and plain HTML/JS. There is no pip or npm step. `pdftoppm` and `pdftotext` (from poppler-utils) are needed for PDF uploads and exam date sheets.
 
 ## Run it on a PC
 
@@ -29,13 +29,19 @@ On first visit to `/admin` you create the first admin account (user name and pas
 | Events | Shown in "Upcoming events" until their date passes. Can be imported from Excel or CSV. |
 | Academic calendar | Exams, holidays and registration windows. Single dates or date ranges. Can be imported from Excel or CSV. |
 | Ticker | Short one-line messages that scroll along the bottom. |
+| Lost & found | Lost or found items, one at a time in a small box at the bottom right of the screen, with what it is, where it was found or last seen, where to collect it or whom to contact, and a photo (or an icon). *Found* / *Returned* takes it off; items go away by themselves after two weeks. |
+| Counselling hours | Each teacher's weekly counselling times and room. Every day a slide in the rotation lists that day's teachers (8 to a slide); a time leaves the slide once it is over. Pause a teacher who is away. |
+| Quran and Hadees | Admins only. The Quran verse (IndoPak script, with Urdu), hadees (Urdu, Sahih al-Bukhari and Sahih Muslim) and coding challenge of the day, shown after the notices. For each: pause, seconds on screen, *Show a different one today*, *Never show this one*; under *All Quran verses* / *All hadees*, untick texts to leave them out. The verses and hadees are a hand-picked list in `daily-texts.json`, so no internet is needed; the coding challenge comes from LeetCode when the board is online. |
+| Exam date sheets | Upload the department's date sheet PDF (a Word/Excel table printed to PDF, not a scan). The board reads date, time, class, room and paper into a grid beside the PDF; rows it is unsure of are yellow. Check, fix and publish. On each exam day a *Today's papers* slide lists the day's papers under a heading per time slot, at most 10 papers a slide (a busy day goes on to more slides, keeping each time slot together), until each paper ends. The exam period also shows in the Academic calendar. |
 | Emergency alert | Turns the whole screen red with your message until you clear it. Admins only. |
 | Settings | Name, subtitle, logo, seconds per slide, accent colour, screen language, night sleep hours, prayer times, screen names, approval, your password, backup download and restore, free storage, and when each screen last checked in. Editors see only their own password here. |
 | Student cards | Own group in the menu: *Enrol a student* (step by step, the student types their own password), *Students* (counts, free cards, taps per day, search, link a card, remove, download the enrolment list, remove a graduating batch), *Card handed back* (deregister a returned card so it can be reused) and *Card settings*. Students then tap their card at the board to see their CMS summary. Admins only. See below. |
 | Users | Admins add, remove and change accounts. |
 | Activity | Who changed what and when (the last 2000 actions). |
 
-Any item can have a **Show from / Show until** time, so content appears and expires on its own. The display checks for changes every 30 seconds. Scheduled and expired items are not sent to the screens at all, so they can't be read from the public display address early.
+Any item can have a **Show from / Show until** time, so content appears and expires on its own. A saved change reaches the screens within a few seconds (each screen keeps a connection open and is told when something changes; if that fails it checks every 30 seconds). Scheduled and expired items are not sent to the screens at all, so they can't be read from the public display address early.
+
+**Pause and emergency events.** *Pause* on any item takes it off the screens and keeps it with all its settings; *Resume* brings it back. *Make emergency* on a notice or poster turns it red and shows only it, nothing else rotates, until its end time (or the end of the day) or *Stop emergency*. While approval is on, only admins can do either.
 
 **Staff guide.** *Staff guide (printable)* in the side menu opens a short how-to for staff (posting, formats, emergency alert, what the warnings mean). Print it and keep it near the staff computers.
 
@@ -251,11 +257,13 @@ push.py     phone notifications: web push encryption (RFC 8291), VAPID signing, 
 db.py       SQLite schema and queries, startup cleanup, upgrades older databases
 qr.py       QR code maker (SVG)
 importer.py reads Excel (.xlsx) and CSV files for import
-config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM, ADMIN_ALLOW, TLS_CERT, TLS_KEY, HTTPS_PORT, PUSH_PORT, PUSH_URL)
+examsheet.py reads exam date sheet PDFs into papers (needs pdftotext from poppler-utils)
+daily.py    Quran verse, hadees and coding challenge of the day; the texts are in daily-texts.json
+config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM, PDFTOTEXT, ADMIN_ALLOW, TLS_CERT, TLS_KEY, HTTPS_PORT, PUSH_PORT, PUSH_URL)
 static/display/   TV page (prayer.js: prayer time calculation)
 static/push/      students' sign-up page for phone notifications, and its service worker
 static/admin/     control panel
-static/fonts/     Inter + Gulzar Nastaliq (SIL OFL, bundled for offline use)
+static/fonts/     Inter + Gulzar Nastaliq (SIL OFL) and IndoPak Nastaleeq for the Quran (King Fahd Complex free font), bundled for offline use
 deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
             laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
             set-clock.sh (root helper for the control panel's clock button),

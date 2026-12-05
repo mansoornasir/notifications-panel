@@ -1577,6 +1577,57 @@ class SelfCheck(unittest.TestCase):
         self.req("DELETE", f"/api/items/{nid}")
         self.assertNotEqual(server.changes_since(v, timeout=2), v)
 
+    def test_29_counselling_hours(self):
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        add = lambda slots, kind="counsel": self.req("POST", "/api/items", {"kind": kind, "title": "Dr. Khan", "slots": slots})[0]
+        for bad in ([], [{"d": 7, "from": "10:00", "to": "11:00"}], [{"d": True, "from": "10:00", "to": "11:00"}],
+                    [{"d": 1, "from": "10:00"}], [{"d": 1, "from": "11:00", "to": "10:00"}], [{"d": 1, "from": "9:00", "to": "10:00"}]):
+            self.assertEqual(add(bad), 400, bad)
+        self.assertEqual(add([{"d": 1, "from": "10:00", "to": "11:00"}], "notice"), 400)  # slots belong to counselling only
+        code, body = self.req("POST", "/api/items", {"kind": "counsel", "title": "Dr. Khan", "location": "Room 12",
+                                                     "slots": [{"d": 0, "from": "09:00", "to": "10:00"}, {"d": 4, "from": "14:00", "to": "15:30"}]})[:2]
+        self.assertEqual(code, 200)
+        cid = json.loads(body)["id"]
+        shown = {i["id"]: i for i in json.loads(self.req("GET", "/api/display")[1])["items"]}
+        self.assertEqual(shown[cid]["slots"], [{"d": 4, "from": "14:00", "to": "15:30"}, {"d": 0, "from": "09:00", "to": "10:00"}])  # Monday first
+        self.req("DELETE", f"/api/items/{cid}")
+
+    def test_30_hadith_quran_controls(self):
+        import daily
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        daily.refresh(code=False)
+        today = lambda: json.loads(self.req("GET", "/api/display")[1])["daily"]
+        d = json.loads(self.req("GET", "/api/daily")[1])
+        self.assertGreater(len(d["texts"]["hadith"]), 40)
+        h0 = today()["hadith"]["ref"]
+        # Show a different one today: the next in the list, and it stays
+        self.assertEqual(self.req("POST", "/api/daily/next", {"kind": "hadith"})[0], 200)
+        h1 = today()["hadith"]["ref"]
+        self.assertNotEqual(h1, h0)
+        self.assertEqual(self.req("POST", "/api/daily/next", {"kind": "code"})[0], 400)
+        # Leave today's text out: another one shows at once
+        self.assertEqual(self.req("PUT", "/api/settings", {"daily_skip": h1})[0], 200)
+        self.assertNotIn(today()["hadith"]["ref"], (h1,))
+        self.assertEqual(json.loads(self.req("GET", "/api/daily")[1])["skip"], [h1])
+        # an unknown ref (renamed or removed in daily-texts.json) is dropped, never blocks a save
+        self.assertEqual(self.req("PUT", "/api/settings", {"daily_skip": h1 + "\nSahih Muslim 999999"})[0], 200)
+        self.assertEqual(json.loads(self.req("GET", "/api/daily")[1])["skip"], [h1])
+        # a left-out text is hidden from the screens even when no re-pick ran (the Pi's clock was wrong)
+        cur = daily.read_json(daily.TODAY)
+        daily.write_json(daily.TODAY, {**cur, "hadith": next(t for t in daily.read_json(daily.TEXTS)["hadith"] if t["ref"] == h1)})
+        self.assertNotIn("hadith", today())
+        daily.write_json(daily.TODAY, cur)
+        # Seconds on screen, and pause
+        self.assertEqual(self.req("PUT", "/api/settings", {"daily_quran_s": "4"})[0], 400)
+        self.assertEqual(self.req("PUT", "/api/settings", {"daily_quran_s": "30", "daily_quran": "0"})[0], 200)
+        shown = json.loads(self.req("GET", "/api/display")[1])
+        self.assertEqual(shown["settings"]["daily_quran_s"], "30")
+        self.assertNotIn("quran", shown["daily"])
+        self.assertNotIn("daily_skip", shown["settings"])  # panel-only
+        self.req("PUT", "/api/settings", {"daily_skip": "", "daily_quran_s": "", "daily_quran": "1"})
+
     def test_26_date_sheet_parser(self):
         # Word boxes laid out like the department's PDF (pdftotext -bbox-layout): 5 points a letter, 2.8 between
         # words of a cell; "^" joins a superscript to its number (1^st -> "1", "st" touching).

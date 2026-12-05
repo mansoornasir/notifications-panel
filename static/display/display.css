@@ -35,6 +35,7 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
   box-shadow: 0 0.2rem 1rem rgba(20, 24, 31, 0.06); }
 .slide { position: absolute; inset: 0; opacity: 0; transition: opacity 0.8s ease; }
 .slide.in { opacity: 1; }
+.slide.out { opacity: 0; transition-duration: 0.3s; } /* also in Calm, where animations are off */
 #dots { display: flex; justify-content: center; gap: 0.5rem; height: 2rem; align-items: center; }
 #dots span { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #c5ccd5; transition: all 0.3s; }
 #dots span.on { background: var(--accent); width: 1.8rem; border-radius: 0.3rem; }
@@ -72,8 +73,8 @@ main { position: relative; min-height: 0; display: flex; flex-direction: column;
 /* Slides of the day (daily.py): hadith, Quran verse, coding challenge */
 .daily .d-chip { align-self: flex-start; background: var(--tone); color: #fff; font-weight: 700; font-size: 1.3em;
   padding: 0.3em 1em; border-radius: 0.4em; margin-bottom: 1em; }
-/* Quranic Arabic in a Naskh face where the screen has one; Nastaliq is for Urdu */
-.daily .d-ar { font-family: "Noto Naskh Arabic", "Amiri", "Scheherazade New", "Traditional Arabic", "Arabic Typesetting", "FreeSerif", "DejaVu Sans", serif;
+/* Quranic Arabic in the IndoPak script South Asian mushafs use (fonts.css); Nastaliq is for Urdu */
+.daily .d-ar { font-family: "IndoPak", "Noto Naskh Arabic", "Amiri", "Scheherazade New", "Traditional Arabic", "Arabic Typesetting", "FreeSerif", "DejaVu Sans", serif;
   font-size: 3.2em; line-height: 1.9; color: var(--ink); margin-bottom: 0.35em; }
 .daily .d-en { font-size: 2.2em; line-height: 1.45; color: #2b323c; margin-bottom: 0.4em; }
 .daily .d-ur { font-size: 2em; line-height: 2.2; color: #2b323c; margin-bottom: 0.4em; }
@@ -85,12 +86,18 @@ html[dir=rtl] .daily .d-ref { text-align: right; }
 .daily .d-level.medium { background: #fff1d6; color: #8a5200; }
 .daily .d-level.hard { background: #fde4e4; color: #a11d1d; }
 
-/* Exam day: today's papers, one time slot per slide */
+/* Exam day: today's papers, a heading row per time slot */
 .exams h2 .tag.now { font-size: 0.5em; vertical-align: middle; }
+.exams .x-table tr.x-slot td { padding-top: 0.7em; font-weight: 800; color: color-mix(in srgb, var(--tone) 75%, #0b0d12); border-bottom-width: 3px; border-bottom-color: color-mix(in srgb, var(--tone) 35%, transparent); }
+.exams .x-table tr.x-slot:first-child td { padding-top: 0.2em; }
+.exams .x-slot .tag.now { font-size: 0.6em; vertical-align: 0.2em; margin-inline-start: 0.6em; }
 .exams .x-table { border-collapse: collapse; width: 100%; font-size: 1.6em; margin: 0.4em 0 0.6em; }
 .exams .x-table td { padding: 0.3em 0.8em 0.3em 0; border-bottom: 2px solid rgba(11, 13, 18, 0.08); vertical-align: top; line-height: 1.25; }
 .exams .x-class { font-weight: 700; white-space: nowrap; color: var(--ink); }
 .exams .x-paper { color: #2b323c; }
+.counsel .x-time { font-weight: 700; white-space: nowrap; color: var(--ink); }
+.counsel .x-time .tag.now { font-size: 0.55em; vertical-align: 0.25em; margin-inline-start: 0.5em; }
+.counsel .x-teacher { font-weight: 600; color: #2b323c; }
 .exams .x-room { font-weight: 800; white-space: nowrap; text-align: right; padding-right: 0; color: color-mix(in srgb, var(--tone) 75%, #0b0d12); }
 
 /* Countdown */
@@ -141,7 +148,12 @@ aside section.lostfound h2 { margin-bottom: 0.6rem; }
 .lf-item.on { visibility: visible; animation: ticker-in 0.6s ease-out both; }
 .lf-item img { flex: none; width: 5.5rem; height: 5.5rem; object-fit: cover; border-radius: 0.6rem; background: var(--bg); }
 .lf-item .t .tag { vertical-align: 0.15em; }
-.lf-item .lf-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lf-icon { flex: none; width: 5.5rem; height: 5.5rem; border-radius: 0.6rem; display: grid; place-items: center; font-size: 2.6rem; }
+.lf-icon.lost { background: #fff1d6; color: #8a5200; }
+.lf-icon.found { background: #e3f5e8; color: #1e6b37; }
+.lf-item .lf-row { margin-top: 0.25rem; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.lf-item .lf-row b { font-weight: 700; color: var(--ink); margin-inline-end: 0.4em; }
+.lf-item .lf-row b::after { content: ":"; }
 .tag.lost { background: #fff1d6; color: #8a5200; }
 .tag.found { background: #e3f5e8; color: #1e6b37; }
 
@@ -238,7 +250,7 @@ header::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; 
 .slide.fx5 { --fx: fx-flip; transform-origin: 50% 0; }
 .slide.fx6 { --fx: fx-zoom; }
 .slide.fx7 { --fx: fx-skid; }
-.slide.out { animation: fx-out 0.7s ease-in both; }
+.slide.out { animation: fx-out 0.3s ease-in both; }
 @keyframes fx-flip { from { opacity: 0; transform: perspective(120rem) rotateX(-80deg); } to { opacity: 1; transform: none; } }
 @keyframes fx-zoom { from { opacity: 0; transform: scale(1.35); } to { opacity: 1; transform: none; } }
 @keyframes fx-skid { from { opacity: 0; transform: translateX(60%) skewX(-12deg); } 70% { transform: translateX(-2%) skewX(3deg); }
@@ -248,7 +260,7 @@ header::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 30%; 
 @keyframes fx-swing { from { opacity: 0; transform: perspective(120rem) rotateY(60deg); } to { opacity: 1; transform: none; } }
 @keyframes fx-reveal { from { opacity: 1; clip-path: circle(0% at 50% 50%); } to { opacity: 1; clip-path: circle(75% at 50% 50%); } }
 @keyframes fx-drop { from { opacity: 0; transform: translateY(-30%) rotate(3deg); } to { opacity: 1; transform: none; } }
-@keyframes fx-out { to { opacity: 0; transform: scale(0.9); } }
+@keyframes fx-out { from { opacity: 1; } to { opacity: 0; transform: scale(0.9); } }
 
 /* Notice contents arrive one after another */
 .slide.in .text > * { animation: rise-in 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.2) both; }
@@ -345,7 +357,7 @@ aside li:nth-child(6) .when { animation-delay: 7s; }
 .alert-frame { position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit;
   border: 0.8rem solid var(--urgent); animation: alert-pulse 0.9s ease-in-out infinite alternate; }
 @keyframes alert-pulse { from { opacity: 1; } to { opacity: 0.15; } }
-html:not([data-motion=off]) .slide.attention.in { animation: fx-alert 1s ease-out both !important; }
+html:not([data-motion=off]) .slide.attention.in:not(.out) { animation: fx-alert 1s ease-out both !important; }
 html:not([data-motion=off]) .attention .badge { animation: alert-badge 0.6s ease-in-out infinite alternate !important; }
 html:not([data-motion=off]) .attention .alert-frame { animation: alert-pulse 0.9s ease-in-out infinite alternate !important; }
 @keyframes fx-alert { 0% { opacity: 0; transform: scale(1.06); } 25% { opacity: 1; transform: translateX(-2.5%); }

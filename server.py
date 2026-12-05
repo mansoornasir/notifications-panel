@@ -46,7 +46,7 @@ UPLOAD_KIND = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "ima
                ".pdf": "pdf", ".mp4": "video", ".webm": "video"}
 MEDIA_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp|gif|mp4|webm)$")
 ROTATION_KINDS = ("notice", "media", "gallery", "countdown")  # shown in the main area, one after another
-KINDS = {"notice", "media", "gallery", "countdown", "event", "calendar", "ticker", "lostfound"}
+KINDS = {"notice", "media", "gallery", "countdown", "event", "calendar", "ticker", "lostfound", "counsel"}
 GALLERY_MAX = 60  # photos in one gallery (admin.js has the same number)
 STARTED = secrets.token_hex(4)  # new on every start: screens reload to pick up updated pages
 # Every successful change through the API bumps this; screens wait on /api/changes and fetch new content at once.
@@ -231,6 +231,28 @@ def clean_text(v, field, maxlen):
     return v
 
 
+def clean_slots(slots, kind):
+    """Counselling hours of one teacher: [{"d": weekday, 0 = Sunday, "from": "HH:MM", "to": "HH:MM"}], sorted."""
+    slots = slots or []
+    if kind != "counsel":
+        if slots:
+            raise ApiError(400, "Only counselling hours have weekly times")
+        return []
+    if not isinstance(slots, list) or not 1 <= len(slots) <= 14:
+        raise ApiError(400, "Add at least one day and time (at most 14)")
+    out = []
+    for s in slots:
+        if not isinstance(s, dict) or s.get("d") not in range(7) or isinstance(s.get("d"), bool):
+            raise ApiError(400, "Choose a day for each time")
+        a, b = s.get("from"), s.get("to")
+        if not all(isinstance(t, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t) for t in (a, b)):
+            raise ApiError(400, "Give a start and an end time for each day")
+        if b <= a:
+            raise ApiError(400, "The end time must be after the start time")
+        out.append({"d": s["d"], "from": a, "to": b})
+    return sorted(out, key=lambda s: ((s["d"] + 6) % 7, s["from"]))  # Monday first
+
+
 def validate_item(data):
     kind = data.get("kind")
     if kind not in KINDS:
@@ -302,7 +324,8 @@ def validate_item(data):
             raise ApiError(400, "A lost or found item can have one photo")
     elif out["category"] in ("lost", "found"):
         raise ApiError(400, "Unknown category")
-    if kind in ("event", "calendar", "ticker", "countdown", "lostfound") and not out["title"]:
+    out["slots"] = clean_slots(data.get("slots"), kind)
+    if kind in ("event", "calendar", "ticker", "countdown", "lostfound", "counsel") and not out["title"]:
         raise ApiError(400, "Title is required")
     if kind in ("event", "calendar", "countdown") and not out["event_date"]:
         raise ApiError(400, "Date is required")
@@ -326,7 +349,7 @@ def clean_settings(data):
     new = {}
     for k in list(db.PUBLIC_SETTINGS) + list(db.PRIVATE_SETTINGS):
         if k in data:
-            new[k] = clean_text(data[k], k, 1000)
+            new[k] = clean_text(data[k], k, 20000 if k == "daily_skip" else 1000)
     if "slide_seconds" in new and not (new["slide_seconds"].isdigit() and 3 <= int(new["slide_seconds"]) <= 600):
         raise ApiError(400, "Slide seconds must be between 3 and 600")
     for k in ("sleep_from", "sleep_until", "jamaat_fajr", "jamaat_zuhr", "jamaat_asr", "jamaat_maghrib", "jamaat_isha"):
@@ -351,6 +374,14 @@ def clean_settings(data):
     for k in ("daily_hadith", "daily_quran", "daily_code"):
         if k in new and new[k] not in ("0", "1"):
             raise ApiError(400, "Unknown setting for the slides of the day")
+    for k in ("daily_hadith_s", "daily_quran_s", "daily_code_s"):
+        if new.get(k) and not (new[k].isdigit() and 5 <= int(new[k]) <= 120):
+            raise ApiError(400, "Seconds on screen must be between 5 and 120")
+    if new.get("daily_skip"):
+        texts = daily.read_json(daily.TEXTS)
+        refs = {t["ref"] for k in daily.KINDS for t in texts.get(k) or []}
+        # refs no longer in daily-texts.json (renamed or removed there) are dropped, so they can never block a save
+        new["daily_skip"] = "\n".join(sorted(daily.skipped(new) & refs))
     if "prayer_asr" in new and new["prayer_asr"] not in ("hanafi", "standard"):
         raise ApiError(400, "Unknown Asr method")
     for k, lim in (("prayer_lat", 90), ("prayer_lon", 180)):
@@ -605,7 +636,8 @@ def set_clock(epoch):
 def describe(item):
     """Short label of an item for the activity log."""
     label = {"notice": "notice", "media": "poster/PDF/video", "gallery": "photo gallery", "countdown": "countdown", "event": "event",
-             "calendar": "calendar entry", "ticker": "ticker message", "lostfound": "lost & found"}.get(item["kind"], item["kind"])
+             "calendar": "calendar entry", "ticker": "ticker message", "lostfound": "lost & found",
+             "counsel": "counselling hours"}.get(item["kind"], item["kind"])
     title = item.get("title") or (item.get("body") or "")[:60]
     return f"{label}: {title}" if title else label
 
@@ -1111,6 +1143,7 @@ class Handler(BaseHTTPRequestHandler):
                 if key in SEEN or len(SEEN) < (400 if known else 200):
                     SEEN[key] = t
                     SEEN_SINCE.setdefault(key, t)
+            today_texts = daily.public(s)  # needs daily_skip, which is private: before the settings are cut down
             s = {k: s.get(k, "") for k in db.PUBLIC_SETTINGS}
             have = {p.name for p in config.MEDIA_DIR.iterdir()}
             if s["logo"] not in have:
@@ -1140,7 +1173,7 @@ class Handler(BaseHTTPRequestHandler):
                     items.append({"id": -p["id"], "kind": "calendar", "category": "exam", "title": p["title"],
                                   "event_date": p["first"], "end_date": p["last"], "starts_at": None, "ends_at": None,
                                   "media": [], "screens": [], "priority": "normal", "sort": 0})
-            return self.send_json({"settings": s, "items": items, "daily": daily.public(s), "exams": papers}, etag=True)
+            return self.send_json({"settings": s, "items": items, "daily": today_texts, "exams": papers}, etag=True)
 
         if route == ("GET", "qr"):
             try:
@@ -1626,7 +1659,24 @@ class Handler(BaseHTTPRequestHandler):
             changed = [k for k in new if k != "emergency" and new[k] != old.get(k, "")]
             if changed:
                 self.log("changed settings", ", ".join(changed))
+            if any(k.startswith("daily_") for k in changed) and clock_ok(self.db):  # a text left out leaves today's slide now
+                daily.refresh(code=False, skip=daily.skipped({**old, **new}))
             return self.send_json({"ok": True})
+
+        if route == ("GET", "daily"):  # Quran and Hadees page: every text, today's picks, what is left out
+            texts = daily.read_json(daily.TEXTS)
+            return self.send_json({"texts": {k: texts.get(k) or [] for k in daily.KINDS}, "today": daily.read_json(daily.TODAY),
+                                   "skip": sorted(daily.skipped(db.get_settings(self.db))), "status": daily.status()})
+
+        if route == ("POST", "daily/next"):
+            k = self.read_json().get("kind")
+            if k not in daily.KINDS:
+                raise ApiError(400, "Unknown slide")
+            new = daily.pick_next(k, daily.skipped(db.get_settings(self.db)))
+            if not new:
+                raise ApiError(400, "No other text to show: every other one is left out")
+            self.log("changed today's " + ("hadees" if k == "hadith" else "Quran verse"), new["ref"])
+            return self.send_json({"ok": True, "ref": new["ref"]})
 
         if route == ("GET", "activity"):
             return self.send_json({"activity": db.list_activity(self.db)})
@@ -1907,7 +1957,7 @@ def daily_loop():
                 con.close()
             texts, code = "1" in (s.get("daily_hadith"), s.get("daily_quran")), s.get("daily_code") == "1"
             if ok and (texts or code):  # a wrong clock would file today's picks under another day
-                daily.refresh(texts, code)
+                daily.refresh(texts, code, skip=daily.skipped(s))
         except Exception:
             traceback.print_exc()
         time.sleep(600)

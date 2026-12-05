@@ -102,8 +102,8 @@ const ICONS = {
   phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
 };
-const KIND_ICON = { notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search" };
-const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", emergency: "alert",
+const KIND_ICON = { notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat" };
+const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat", daily: "book", emergency: "alert",
   settings: "settings", users: "users", activity: "activity",
   "cards-enrol": "userPlus", "cards-students": "card", "cards-return": "undo", "cards-settings": "cog" };
 function icon(name) {
@@ -186,8 +186,19 @@ const VIEWS = {
     empty: "Nothing lost or found. Items show in a small box at the bottom right of the screen, one at a time in this order, and go away by themselves after two weeks.",
     describe: (i) => [i.category === "lost" ? "Lost" : "Found", i.location, i.duration_s && i.duration_s + "s"],
   },
+  counsel: {
+    title: "Counselling hours",
+    kinds: ["counsel"],
+    add: [["counsel", "Teacher's hours"]],
+    sort: (a, b) => a.title.localeCompare(b.title),
+    empty: "No counselling hours yet. Add each teacher with the days and times students can come to them. Each day a slide in the rotation lists that day's teachers, times and rooms (8 to a slide); a time leaves the slide once it is over. Pause a teacher who is away.",
+    describe: (i) => [slotsText(i.slots), i.location],
+  },
 };
-const ADMIN_VIEWS = ["emergency", "users", "activity", "cards-enrol", "cards-students", "cards-return", "cards-settings"];
+// Counselling hours: d is the weekday as JS getDay() counts it, 0 = Sunday (server.py clean_slots)
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const slotsText = (slots) => (slots || []).map((s) => `${WEEKDAYS[s.d].slice(0, 3)} ${s.from}–${s.to}`).join(", ");
+const ADMIN_VIEWS = ["daily", "emergency", "users", "activity", "cards-enrol", "cards-students", "cards-return", "cards-settings"];
 
 function currentView() {
   const v = location.hash.slice(1);
@@ -242,6 +253,7 @@ async function render() {
   if (view.startsWith("cards-")) return main.replaceChildren(...(await renderCards(view)));
   if (view === "users") return main.replaceChildren(...(await renderUsers()));
   if (view === "datesheets") return main.replaceChildren(...(await renderDateSheets()));
+  if (view === "daily") return main.replaceChildren(...(await renderDailyPage()));
   if (view === "activity") return main.replaceChildren(...(await renderActivity()));
   const v = VIEWS[view];
   const list = items.filter((i) => v.kinds.includes(i.kind)).sort(v.sort);
@@ -251,7 +263,7 @@ async function render() {
       : i.screens && i.screens.length ? "only " + i.screens.join(", ") : "";
     const canFlag = st !== "pending" && (isAdmin() || settings.require_approval !== "1");
     return h("div", { class: "item" + (st === "pending" ? " is-pending" : st === "paused" ? " is-paused" : "") },
-      i.kind === "event" || i.kind === "calendar" || i.kind === "ticker" ? h("div", { class: "kind-ic" }, icon(KIND_ICON[i.kind]))
+      i.kind === "event" || i.kind === "calendar" || i.kind === "ticker" || i.kind === "counsel" ? h("div", { class: "kind-ic" }, icon(KIND_ICON[i.kind]))
         : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : i.kind === "lostfound" ? "No photo" : "Text", KIND_ICON[i.kind]),
       h("div", { class: "info" },
         h("div", { class: "t", dir: "auto" }, i.title || i.body.slice(0, 80) || "(untitled)"),
@@ -290,7 +302,7 @@ function tickerStyle() {
     [["scroll", "Scrolling line"], ["static", "One at a time, standing still"]].map(([v, l]) =>
       h("option", { value: v, selected: (settings.ticker_style || "scroll") === v }, l)));
   sel.onchange = async () => {
-    try { await api("PUT", "settings", { ticker_style: sel.value }); settings.ticker_style = sel.value; toast("Saved. The screens change within 30 seconds."); }
+    try { await api("PUT", "settings", { ticker_style: sel.value }); settings.ticker_style = sel.value; toast("Saved. The screens change within a few seconds."); }
     catch (e) { toast(e.message); sel.value = settings.ticker_style || "scroll"; }
   };
   return h("label", { class: "inline" }, "Show as", sel);
@@ -331,6 +343,7 @@ async function sendToPhones(i) {
 
 // WhatsApp opens with the text filled in; staff pick the college's channel, community or group and press send.
 function shareText(i) {
+  if (i.kind === "counsel") return ""; // not news: no WhatsApp or phone button
   const when = i.kind === "event" || i.kind === "calendar" || i.kind === "countdown" ? showDate(i.event_date) : "";
   return [i.title, [when, i.location].filter(Boolean).join(", "), (i.body || "").replace(/\*\*/g, "*")].filter(Boolean).join("\n\n");
 }
@@ -339,7 +352,7 @@ function shareWhatsApp(i) {
 }
 
 async function approve(i) {
-  try { await api("POST", `items/${i.id}/approve`); toast("Approved. It shows on the display within 30 seconds."); await load(); } catch (e) { toast(e.message); }
+  try { await api("POST", `items/${i.id}/approve`); toast("Approved. It shows on the display within a few seconds."); await load(); } catch (e) { toast(e.message); }
 }
 
 // Pause: off every screen, kept with its settings, back with Resume.
@@ -347,7 +360,7 @@ async function togglePause(i, st) {
   const on = st !== "paused";
   try {
     await api("POST", `items/${i.id}/pause`, { on });
-    toast(on ? "Paused. It leaves the screens within 30 seconds." : "Resumed. It shows again within 30 seconds (if inside its dates).");
+    toast(on ? "Paused. It leaves the screens within a few seconds." : "Resumed. It shows again within a few seconds (if inside its dates).");
     await load();
   } catch (e) { toast(e.message); }
 }
@@ -361,7 +374,7 @@ async function toggleEmergency(i) {
     (items.some((x) => x.pinned && x.id !== i.id && x.status === "published") ? "\n\nAnother emergency event is on: the newest one shows." : ""))) return;
   try {
     await api("POST", `items/${i.id}/emergency`, { on });
-    toast(on ? "Emergency event on. The screens change within 30 seconds." : "Emergency ended. Normal rotation is back within 30 seconds.");
+    toast(on ? "Emergency event on. The screens change within a few seconds." : "Emergency ended. Normal rotation is back within a few seconds.");
     await load();
   } catch (e) { toast(e.message); }
 }
@@ -536,7 +549,6 @@ function renderSettings() {
       h("div", { class: "row" }, h("label", null, "City", p.city), h("label", null, "Latitude", p.lat), h("label", null, "Longitude", p.lon), h("label", null, "Asr", p.asr)),
       h("div", { class: "row jamaat" }, PRAYERS.map(([k, n]) => h("label", null, n + " jamaat ", h("span", { class: "hint" }, "(optional)"), jam[k]))),
       h("div", { class: "row end" }, h("button", { class: "primary", onclick: savePrayers }, "Save"))),
-    dailyCard(),
     pushCard(),
     h("details", { class: "advanced" }, h("summary", null, "Advanced: several screens, approval of editors' changes"),
     card("Screens",
@@ -566,18 +578,53 @@ function renderSettings() {
   ];
 }
 
-// Hadith, Quran verse and coding challenge of the day: slides in the rotation, each can be turned off.
-function dailyCard() {
-  const box = Object.fromEntries([["hadith", "Hadith of the day (Sahih al-Bukhari and Sahih Muslim)"], ["quran", "Quran verse of the day"],
-    ["code", "Coding challenge of the day, with its difficulty (LeetCode)"]].map(([k, l]) => [k, [h("input", { type: "checkbox", checked: settings["daily_" + k] === "1" }), l]]));
-  const st = disk.daily || {};
-  return card("Slides of the day",
-    Object.values(box).map(([c, l]) => h("label", { class: "check" }, c, l)),
-    h("p", { class: "muted" }, "Shown after the notices in the rotation. The hadith and verses come from a hand-picked list kept on the board (daily-texts.json): ones that are clear without explanation. They change every day without internet. The coding challenge needs internet each day."),
-    st.error ? h("p", { class: "muted" }, "Last fetch problem (it retries every 10 minutes): " + st.error)
-      : h("p", { class: "muted" }, st.date ? "Today's set fetched for " + st.date + "." : "Not fetched yet: within 10 minutes of turning one on, if the board has internet."),
-    h("div", { class: "row end" }, h("button", { class: "primary", onclick: () =>
-      saveSettings(Object.fromEntries(Object.entries(box).map(([k, [c]]) => ["daily_" + k, c.checked ? "1" : "0"]))) }, "Save")));
+// ---------- Quran and Hadees: the slides of the day (daily.py), admins only like Settings ----------
+const DAILY = [["quran", "Quran verse of the day", 20], ["hadith", "Hadees of the day", 20], ["code", "Coding challenge of the day", 12]];
+async function renderDailyPage() {
+  const d = await api("GET", "daily");
+  const skip = new Set(d.skip), today = d.today || {};
+  const saveSkip = (refs, msg) => saveSettings({ daily_skip: [...refs].join("\n") }, msg);
+  const slides = DAILY.map(([k, title, def]) => {
+    const on = settings["daily_" + k] === "1", t = today[k] && !skip.has(today[k].ref) ? today[k] : null;
+    const secs = h("input", { type: "number", min: 5, max: 120, value: settings["daily_" + k + "_s"] || "", placeholder: def, "aria-label": "Seconds on screen" });
+    const text = h("div", { class: "daily-text" });
+    if (!t) text.append(h("p", { class: "muted" }, k === "code" ? "Not fetched yet: it needs internet, and the board tries every 10 minutes." : "Nothing picked for today yet."));
+    else if (k === "code") text.append(h("p", null, h("b", null, t.title), ` · ${t.difficulty} · `, h("a", { href: t.link, target: "_blank", rel: "noopener" }, "Open on LeetCode")));
+    else {
+      if (t.ar) text.append(h("p", { class: "ar", dir: "rtl", lang: "ar" }, t.ar));
+      text.append(h("p", { class: "ur", dir: "rtl", lang: "ur" }, t.ur || t.en), h("p", { class: "muted" }, t.ref));
+    }
+    return h("div", { class: "card", style: "margin-top:16px" },
+      h("h3", null, h("span", { class: "pill " + (on ? "live" : "paused") }, on ? "On screen" : "Paused"), title),
+      text,
+      h("div", { class: "row daily-actions" },
+        h("button", { onclick: () => saveSettings({ ["daily_" + k]: on ? "0" : "1" }, on ? "Paused: it leaves the screens now" : "Resumed: it is back in the rotation") },
+          icon(on ? "pause" : "play"), on ? "Pause" : "Resume"),
+        k !== "code" && t ? h("button", { onclick: async () => {
+          try { const r = await api("POST", "daily/next", { kind: k }); toast("Today it shows " + r.ref + " instead"); await load(); } catch (e) { toast(e.message); }
+        } }, icon("undo"), "Show a different one today") : null,
+        k !== "code" && t ? h("button", { class: "danger", onclick: () => saveSkip([...skip, t.ref], t.ref + " is left out from now on") }, icon("trash"), "Never show this one") : null,
+        h("span", { class: "spacer" }),
+        h("label", { class: "inline" }, "Seconds on screen", secs),
+        h("button", { onclick: () => saveSettings({ ["daily_" + k + "_s"]: secs.value }, "Saved") }, "Save")));
+  });
+  // Every verse and hadees with a tick box: untick to leave it out
+  const lists = [["quran", "All Quran verses"], ["hadith", "All hadees"]].map(([k, title]) => {
+    const rows = d.texts[k].map((t) => ({ t, c: h("input", { type: "checkbox", checked: !skip.has(t.ref) }) }));
+    const shown = rows.filter((r) => r.c.checked).length;
+    return h("details", { class: "card daily-list", style: "margin-top:16px" },
+      h("summary", null, h("b", null, title), ` (${rows.length}, ${shown} shown)`),
+      h("p", { class: "muted" }, "One a day, in a fixed order, all of them before any repeats. Untick one to leave it out, then press Save."),
+      rows.map(({ t, c }) => h("label", { class: "check" }, c, h("span", null, h("b", null, t.ref), " ", h("span", { class: "muted" }, (t.en || "").slice(0, 160) + ((t.en || "").length > 160 ? "…" : ""))))),
+      h("div", { class: "row end" }, h("button", { class: "primary", onclick: () =>
+        saveSkip([...[...skip].filter((r) => !d.texts[k].some((x) => x.ref === r)), ...rows.filter((r) => !r.c.checked).map((r) => r.t.ref)], "Saved") }, "Save")));
+  });
+  return [
+    h("div", { class: "head" }, h("h1", null, "Quran and Hadees")),
+    h("p", { class: "muted" }, "Slides shown after the notices in the rotation, a new one each day. The verses and hadees (Sahih al-Bukhari and Sahih Muslim) come from a hand-picked list kept on the board (daily-texts.json), so they need no internet; the coding challenge does."
+      + (d.status.error ? " Last problem (it retries every 10 minutes): " + d.status.error : "")),
+    ...slides, ...lists,
+  ];
 }
 
 function pushCard() {
@@ -929,7 +976,7 @@ async function renderActivity() {
 }
 
 // ---------- editor ----------
-const KIND_TITLE = { notice: "Text notice", media: "Poster / PDF / Video", gallery: "Photo gallery", countdown: "Countdown", event: "Event", calendar: "Calendar entry", ticker: "Ticker message", lostfound: "Lost or found item" };
+const KIND_TITLE = { notice: "Text notice", media: "Poster / PDF / Video", gallery: "Photo gallery", countdown: "Countdown", event: "Event", calendar: "Calendar entry", ticker: "Ticker message", lostfound: "Lost or found item", counsel: "Teacher's counselling hours" };
 let editing = null; // { kind, item, media, F }
 
 function openEditor(kind, item) {
@@ -1017,6 +1064,26 @@ function openEditor(kind, item) {
     fields.push(uploader("Photo (optional)", "image/png,image/jpeg,image/webp,image/gif", true));
     F.duration = h("input", { type: "number", min: 3, max: 600, value: it.duration_s || "", placeholder: 8 });
     fields.push(h("label", null, "Seconds on screen ", h("span", { class: "hint" }, "(empty: 8; give an important one longer)"), F.duration));
+  }
+  if (kind === "counsel") {
+    fields.push(text("title", "Teacher", it.title, { maxlength: 120, required: true, placeholder: "e.g. Dr. Ayesha Khan" }));
+    fields.push(text("location", "Where ", it.location, { maxlength: 120, placeholder: "e.g. Room 12, CS Department" }));
+    const list = h("div", { class: "slots" });
+    const addSlot = (s) => {
+      const day = h("select", { "aria-label": "Day" }, [1, 2, 3, 4, 5, 6, 0].map((d) => h("option", { value: d, selected: s.d === d }, WEEKDAYS[d])));
+      const from = h("input", { type: "time", value: s.from || "", required: true, "aria-label": "From" });
+      const to = h("input", { type: "time", value: s.to || "", required: true, "aria-label": "To" });
+      const row = h("div", { class: "row slot" }, day, from, h("span", null, "to"), to,
+        h("button", { type: "button", class: "icon", title: "Remove", "aria-label": "Remove", onclick: () => { row.remove(); schedulePreview(); } }, icon("trash")));
+      row.read = () => ({ d: +day.value, from: from.value, to: to.value });
+      list.append(row);
+    };
+    (it.slots && it.slots.length ? it.slots : [{ d: 1 }]).forEach(addSlot);
+    F.slots = list;
+    fields.push(h("fieldset", { class: "screens" }, h("legend", null, "Days and times"), list,
+      h("button", { type: "button", onclick: () => { const rows = list.querySelectorAll(".slot"); const last = rows.length ? rows[rows.length - 1].read() : { d: 0 };
+        addSlot({ d: (last.d + 1) % 7 || 1, from: last.from, to: last.to }); } }, icon("plus"), "Add a day")));
+    fields.push(h("p", { class: "muted" }, "On each of these days the teacher, the time and the place are on the screen's Counselling hours slide until the time is over."));
   }
   if (kind === "ticker") {
     fields.push(text("title", "Message", it.title, { maxlength: 200, required: true, placeholder: "e.g. Library open until 10 pm during exams" }));
@@ -1170,6 +1237,7 @@ function collect() {
     starts_at: F.starts.value || null,
     ends_at: F.ends.value || null,
     screens: F.screens && !F.allScreens.checked ? F.screens.filter((c) => c.checked).map((c) => c.value) : [],
+    slots: F.slots ? [...F.slots.querySelectorAll(".slot")].map((r) => r.read()) : [],
     programmes: F.programmes ? F.programmes.value.split(/[\s,]+/).filter(Boolean) : editing.item ? editing.item.programmes || [] : [],
   };
 }
@@ -1181,7 +1249,7 @@ async function saveEditor(ev) {
   try {
     const r = await api(item ? "PUT" : "POST", item ? "items/" + item.id : "items", collect());
     $("editor").close();
-    toast(r.status === "pending" ? "Saved. It shows once an admin approves it." : "Saved. The display updates within 30 seconds.");
+    toast(r.status === "pending" ? "Saved. It shows once an admin approves it." : "Saved. The display updates within a few seconds.");
     await load();
   } catch (e) {
     $("editor-err").textContent = e.message;
@@ -1378,7 +1446,7 @@ async function renderDateSheets() {
     h("div", { class: "head" }, h("h1", null, "Exam date sheets"),
       h("div", { class: "row" }, file, h("button", { class: "primary", onclick: () => file.click() }, icon("upload"), "New from PDF"))),
     h("p", { class: "muted" }, "Upload the date sheet PDF you receive before the mid or final term. The board reads its tables; check them against the PDF and publish. " +
-      "On each exam day the screens show that day's papers with their rooms, one time slot at a time, until each paper ends. The exam period also shows in the Academic calendar."),
+      "On each exam day the screens show that day's papers with their rooms, grouped by time slot, until each paper ends. The exam period also shows in the Academic calendar."),
     rows.length ? h("div", { class: "list" }, rows) : h("div", { class: "empty" }, "No date sheets yet."),
   ];
 }
