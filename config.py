@@ -35,6 +35,13 @@ USB_ROOT = Path(os.environ.get("USB_ROOT", "/media"))  # Pi OS mounts sticks at 
 USB_FOLDER = "notice-board-backups"
 USB_KEEP = 3             # each zip holds all media, so keep few
 
+# Nightly backup to Google Drive, encrypted by rclone, once deploy/setup-cloud-backup.sh has written CLOUD_CONF.
+# The file holds the Google token and the encryption key: it is never put in a backup zip.
+CLOUD_CONF = Path(os.environ.get("CLOUD_CONF", CONF_DIR / "rclone.conf"))
+CLOUD_REMOTE = "nb-crypt:"
+CLOUD_KEEP = 7           # a free Drive has 15 GB and each zip holds all media
+RCLONE = os.environ.get("RCLONE") or shutil.which("rclone") or "rclone"
+
 LOGIN_MAX_FAILS = 5      # per address, within LOGIN_WINDOW_S
 LOGIN_USER_MAX_FAILS = 20  # per user name, from addresses that never logged in as that user
 LOGIN_WINDOW_S = 15 * 60

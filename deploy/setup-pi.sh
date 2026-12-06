@@ -55,7 +55,7 @@ ME="$(id -un)"
 
 echo "== Packages"
 PKGS=(chromium fake-hwclock curl unzip wlr-randr openssl v4l-utils)   # recent Pi OS images ship without Chromium; v4l-utils: cec-ctl (TV standby)
-[ -n "$SERVER" ] || PKGS+=(poppler-utils python3-cryptography)   # PDF conversion; student cards (cms.py)
+[ -n "$SERVER" ] || PKGS+=(poppler-utils python3-cryptography rclone)   # PDF conversion; student cards (cms.py); Google Drive backup
 MISSING=()
 for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p"); done
 # Without internet (e.g. rebuilding after a power cut took the network down too) carry on: the board

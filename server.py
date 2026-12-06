@@ -678,8 +678,10 @@ def panel_warnings(con, admin):
             out.append(["warn", "USB backup failed: " + USB_STATUS["error"]])
         if not USB_STATUS["folder"]:  # after a boot the desktop mounts the stick after the server's first hourly look
             USB_STATUS["folder"] = str(find_usb_folder() or "")
-        if not USB_STATUS["folder"] and not laptop_on:
-            out.append(["warn", "All data is only on this Pi's SD card. Set up a USB or laptop backup (Settings > Backup)."])
+        if CLOUD_STATUS["error"]:
+            out.append(["warn", "Google Drive backup failed: " + CLOUD_STATUS["error"]])
+        if not USB_STATUS["folder"] and not laptop_on and not CLOUD_STATUS["on"]:
+            out.append(["warn", "All data is only on this Pi. Set up a USB, laptop or Google Drive backup (Settings > Backup)."])
         last = s.get("laptop_last", "")[:10] or s.get("laptop_since", "")  # never ran: count from the set-up day
         if laptop_on and last and last < time.strftime("%Y-%m-%d", time.localtime(t - 3 * 86400)):
             out.append(["warn", f"The laptop backup has not taken a copy since {last}. Is the laptop switched on and on"
@@ -948,6 +950,43 @@ def usb_backup(folder, keep=None):
         db.fsync_dir(folder)
     except OSError:
         pass
+    return name
+
+
+CLOUD_STATUS = {"on": False, "last": "", "error": ""}
+
+
+def rclone(*args, timeout=300):
+    r = subprocess.run([config.RCLONE, "--config", str(config.CLOUD_CONF), *args],
+                       capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        raise OSError(((r.stderr or "").strip().splitlines() or ["rclone failed"])[-1][:300])
+    return r.stdout
+
+
+def cloud_backup(keep=None):
+    """Upload today's backup zip to Google Drive (rclone encrypts it) unless it is already there, and keep
+    the newest `keep` copies. Returns today's file name."""
+    keep = keep or config.CLOUD_KEEP
+    name = f"notice-board-backup-{time.strftime('%Y-%m-%d')}.zip"
+    have = sorted(n for n in rclone("lsf", "--files-only", config.CLOUD_REMOTE).split()
+                  if n.startswith("notice-board-backup-") and n.endswith(".zip"))
+    if name in have and not [n for n in have if n > name]:
+        return name
+    need = config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
+    if shutil.disk_usage(config.TMP_DIR).free < need + config.MIN_FREE_BYTES:
+        raise OSError(f"Not enough space on the board for the backup zip (needs {need >> 20} MB free)")
+    tmp = config.TMP_DIR / f"cloud-{secrets.token_hex(8)}.zip"  # db.sweep() removes it after a power cut
+    try:
+        with open(tmp, "wb") as f:
+            write_backup_zip(f)
+        rclone("copyto", str(tmp), config.CLOUD_REMOTE + name, timeout=3 * 3600)
+    finally:
+        tmp.unlink(missing_ok=True)
+    # Dated after today (clock was set ahead by mistake) go too, as on the USB stick; then the oldest.
+    old = [n for n in have if n < name]
+    for n in [n for n in have if n > name] + old[:-(keep - 1) or None]:
+        rclone("deletefile", config.CLOUD_REMOTE + n)
     return name
 
 
@@ -1538,6 +1577,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "disk_free": du.free, "disk_total": du.total, "screens": screens,
                                    "recovery_note": s.get("recovery_note", "") if me["role"] == "admin" else "",
                                    "usb_backup": USB_STATUS if me["role"] == "admin" else None,
+                                   "cloud_backup": CLOUD_STATUS if me["role"] == "admin" else None,
                                    "laptop_backup": {"on": bool(s.get("laptop_key_hash")), "last": s.get("laptop_last", "")}
                                    if me["role"] == "admin" else None,
                                    "https_error": TLS_ERROR if me["role"] == "admin" else "",
@@ -2020,6 +2060,21 @@ def housekeeping():
     except Exception as e:
         USB_STATUS["error"] = str(e)
         traceback.print_exc()
+    CLOUD_STATUS["on"] = config.CLOUD_CONF.is_file()
+    if CLOUD_STATUS["on"]:
+        try:
+            con = db.connect()
+            try:
+                clock = clock_ok(con)
+            finally:
+                con.close()
+            if not clock:  # same reason as the USB copy
+                CLOUD_STATUS["error"] = "skipped: the Pi's clock looks wrong (no network time yet)"
+            else:
+                CLOUD_STATUS.update(last=cloud_backup(), error="")
+        except Exception as e:
+            CLOUD_STATUS["error"] = str(e) or type(e).__name__
+            traceback.print_exc()
 
 
 def daily_loop():

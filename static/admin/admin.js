@@ -654,6 +654,7 @@ function renderSettings() {
       h("p", { class: "muted" }, "The board keeps its own daily copy of the database. To be safe if the SD card fails, also download a full backup (content, files and accounts) after big changes and keep it on another computer."),
       h("p", { class: "muted" }, usbText(disk.usb_backup)),
       h("p", { class: "muted" }, laptopText(disk.laptop_backup)),
+      h("p", { class: "muted" }, cloudText(disk.cloud_backup)),
       h("div", { class: "row end" }, restoreInput, restoreProg,
         disk.laptop_backup?.on ? h("button", { onclick: laptopOff }, "Turn off laptop backup") : null,
         h("button", { onclick: laptopSetup }, "Set up laptop backup…"),
@@ -753,6 +754,13 @@ function usbText(u) {
   if (u.error) return "USB backup failed: " + u.error;
   if (!u.folder) return "USB backup: plug in a USB drive with a folder named notice-board-backups at the top, and the board copies a full backup to it every night (it keeps the newest 3).";
   return u.last ? `USB backup: newest copy is ${u.last} on ${u.folder}.` : `USB backup: drive found at ${u.folder}; the first copy is made within the hour.`;
+}
+
+function cloudText(c) {
+  if (!c) return "";
+  if (!c.on) return "Google Drive backup: off. Set it up on the Pi with deploy/setup-cloud-backup.sh (README, \"Google Drive backup\").";
+  if (c.error) return "Google Drive backup failed: " + c.error;
+  return c.last ? `Google Drive backup: newest copy is ${c.last} (encrypted, the newest 7 are kept).` : "Google Drive backup: on; the first copy is made within the hour.";
 }
 
 // ---------- student cards (admin): three pages under "Student cards" in the side menu ----------

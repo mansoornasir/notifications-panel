@@ -78,6 +78,7 @@ ROOT_FS="$(findmnt -n -o FSTYPE /)"
 DATA_FS="$(findmnt -no FSTYPE /data 2>/dev/null)"
 if mountpoint -q /data && [ "$DATA_FS" != ext4 ]; then
   fail "/data is mounted as $DATA_FS, not ext4: on overlay or tmpfs every upload is lost on reboot"
+  [ "$DATA_FS" != overlay ] || echo "        In /boot/firmware/cmdline.txt change overlayroot=tmpfs to overlayroot=tmpfs:recurse=0, then reboot"
 elif mountpoint -q /data; then ok "/data is its own partition ($(findmnt -no SOURCE /data))"
 elif [ "$ROOT_FS" = overlay ]; then fail "Read-only root is on but /data is not a partition: every upload is lost on reboot"
 else warn "/data is on the system partition (README, Power-cut hardening, step 3)"; fi
@@ -144,13 +145,15 @@ if [ -n "$MAIN" ]; then
   if [ "$(stat -c %U "$H" 2>/dev/null)" = root ] && sudo -n -l "$H" >/dev/null 2>&1; then ok "Clock button can set the time"
   else fail "Clock button won't work: $H missing or not allowed through sudo (run setup-pi.sh)"; fi
   has pdftoppm && ok "PDF uploads (pdftoppm)" || warn "PDF uploads won't work: sudo apt-get install poppler-utils"
-  python3 -c "import cryptography" 2>/dev/null && ok "Student cards can store passwords (python3-cryptography)" \n    || warn "Student cards won't work: sudo apt-get install python3-cryptography"
+  python3 -c "import cryptography" 2>/dev/null && ok "Student cards can store passwords (python3-cryptography)" \
+    || warn "Student cards won't work: sudo apt-get install python3-cryptography"
   [ -f "$NB/data/setup-code" ] && info "No account yet. The control panel asks for this setup code: $(cat "$NB/data/setup-code")"
 
   echo "== USB backup"
   # Same search as the server (find_usb_folder): /media/<user>/<stick>/notice-board-backups
   USB="$(ls -d /media/*/notice-board-backups /media/*/*/notice-board-backups 2>/dev/null | head -n 1)"
-  STICKS="$(findmnt -rn -o TARGET | grep '^/media/' || true)"
+  # /media/root-ro and /media/root-rw are the read-only root's own mounts, not sticks
+  STICKS="$(findmnt -rn -o TARGET | grep '^/media/' | grep -Ev '^/media/root-r[ow](/|$)' || true)"
   if [ -n "$USB" ]; then
     T="$USB/.nb-check-$$"
     if touch "$T" 2>/dev/null; then rm -f "$T"; ok "Backup folder $USB is writable"
@@ -167,7 +170,7 @@ if [ -n "$MAIN" ]; then
   elif [ -n "$STICKS" ]; then
     warn "A drive is plugged in ($STICKS) but has no folder named notice-board-backups at its top"
   else
-    warn "No USB stick: the content is only on this SD card (or set up the laptop backup)"
+    warn "No USB stick: no copy of the content off this board (plug in a backup stick, or set up the laptop backup)"
   fi
 fi
 

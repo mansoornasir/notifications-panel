@@ -604,6 +604,32 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(len(list(usb.glob("*.zip"))), 3)
         self.assertIsNone(server.find_usb_folder(Path(TMP)))  # same drive as the data: never used
 
+        # Google Drive backup: a fake rclone with a folder for the encrypted Drive folder.
+        drive = {f"notice-board-backup-2020-01-0{d}.zip": b"old" for d in range(1, 9)}
+        drive["notice-board-backup-2099-01-01.zip"] = b"ahead"
+        calls = []
+        def fake_rclone(*args, timeout=300):
+            calls.append(args[0])
+            if args[0] == "lsf":
+                return "".join(n + "\n" for n in sorted(drive))
+            if args[0] == "copyto":
+                drive[args[2][len(config.CLOUD_REMOTE):]] = Path(args[1]).read_bytes()
+            elif args[0] == "deletefile":
+                drive.pop(args[1][len(config.CLOUD_REMOTE):])
+            return ""
+        real_rclone, server.rclone = server.rclone, fake_rclone
+        try:
+            name = server.cloud_backup()
+            self.assertEqual(sorted(drive), [f"notice-board-backup-2020-01-0{d}.zip" for d in range(3, 9)] + [name])
+            with zipfile.ZipFile(io.BytesIO(drive[name])) as z:
+                self.assertIn("app.db", z.namelist())
+            self.assertEqual(list(config.TMP_DIR.glob("cloud-*")), [])  # no zip left behind
+            calls.clear()
+            self.assertEqual(server.cloud_backup(), name)  # already there: only a listing
+            self.assertEqual(calls, ["lsf"])
+        finally:
+            server.rclone = real_rclone
+
         # HTTPS: needs openssl to make a test certificate.
         openssl = shutil.which("openssl")
         if not openssl:
@@ -757,14 +783,14 @@ class SelfCheck(unittest.TestCase):
             for k in [k for k in server.SEEN if k[1] == ""]:  # every screen has a name: no unnamed main screen
                 server.SEEN.pop(k)
             self.assertNotIn("main screen", "\n".join(t for _, t in server.panel_warnings(con, True)))
-            self.assertIn("only on this Pi's SD card", text)
+            self.assertIn("All data is only on this Pi.", text)
 
             db.set_settings(con, {"laptop_key_hash": "x", "laptop_last": "2020-01-01 10:00 from 10.0.0.5"})
             text = "\n".join(t for _, t in server.panel_warnings(con, True))
             self.assertIn("laptop backup has not taken a copy since 2020-01-01", text)
             db.set_settings(con, {"laptop_last": "", "laptop_since": "2020-02-02"})  # set up, never ran
             self.assertIn("since 2020-02-02", " ".join(t for _, t in server.panel_warnings(con, True)))
-            self.assertNotIn("SD card", text)
+            self.assertNotIn("All data is only", text)
             self.assertNotIn("laptop", "\n".join(t for _, t in server.panel_warnings(con, False)))  # editors: content only
 
             fake[:] = [item(title="Everywhere", starts_at=today)]

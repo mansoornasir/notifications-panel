@@ -154,9 +154,9 @@ Everything it adds is marked as made by "demo" and can be taken away again, with
 
 The control panel is only on the campus network. For a quick change from home, use Raspberry Pi Connect (connect.raspberrypi.com), signed in on the Pi:
 
-1. Open **Remote shell** for the Pi and run `admin-window`.
+1. Open **Remote shell** for the Pi and run `admin-window`. When it says "You can close this shell now", you can close the shell: the panel runs as its own user service (`nb-admin-window`) and stays open.
 2. Open **Screen sharing** for the same Pi. The control panel is in a window on top of the board: log in and make the change.
-3. Close the panel window, or press Ctrl+C in the shell. The board is underneath, unchanged.
+3. Close the panel window. The board is underneath, unchanged. Without screen sharing, `systemctl --user stop nb-admin-window` in a Remote shell closes it too.
 
 The window starts with a fresh browser profile that is deleted afterwards, so you log in each time and nothing is remembered. Anyone in front of the screen sees the panel while it is open; at night the TV is not woken. Keep sessions short: screen sharing makes the Pi run hot. Chromium shows a bar about an "unsupported command-line flag": that flag trusts only the board's own HTTPS certificate. Close the bar. `setup-pi.sh` installs the `admin-window` command (`deploy/admin-window.sh`).
 
@@ -185,7 +185,9 @@ Recommended on the Pi, in order of value:
      - The SD-card copy stays as `/data-before-ssd`. Delete it once the board looks right after a reboot.
      - If anything fails, `/data` and `/etc/fstab` stay as they were.
      - If the SSD is missing at boot, the Pi still starts (SSH works) but the server doesn't, rather than running on an empty folder.
-   - **Then turn on the overlay:** `sudo raspi-config` → Performance → Overlay File System. The system itself can then never be corrupted by a power cut. Only `/data` (app, database, media) is written, and it is protected by the measures above.
+   - **Then turn on the overlay:** `sudo raspi-config nonint enable_overlayfs` (or `sudo raspi-config` → Performance → Overlay File System). The system itself can then never be corrupted by a power cut. Only `/data` (app, database, media) is written, and it is protected by the measures above.
+   - **Before rebooting, keep `/data` writable:** in `/boot/firmware/cmdline.txt` change `overlayroot=tmpfs` to `overlayroot=tmpfs:recurse=0`, for example `sudo sed -i 's/overlayroot=tmpfs /overlayroot=tmpfs:recurse=0 /' /boot/firmware/cmdline.txt`. Without `recurse=0` the overlay also covers `/data`, and every change is lost at the next reboot. After the reboot, `check-pi.sh` must show "/data is its own partition" and "Read-only root (overlay) is on".
+   - **With the overlay on:** system updates, Wi-Fi and Pi Connect settings, and new `sudo` rules last only until the next reboot. To change them for good, turn the overlay off (`sudo raspi-config nonint disable_overlayfs`, reboot), make the change, then turn it on again as above. App deploys (`push.sh`) still work, because the app lives in `/data`.
    - **Do not enable the overlay while `/data` is still on the SD card, or every upload is lost on reboot.** `check-pi.sh` reports both.
    - **The SSD:**
      - A Pi 4 gives its USB ports 1.2 A in total. Most small SSDs are fine, but `check-pi.sh` warns about a weak power supply.
@@ -230,6 +232,7 @@ The daily copies in `backups/` protect against a damaged database, not against a
   - **For a copy in the cloud too,** choose a folder inside Google Drive for desktop (e.g. `G:\My Drive\Notice board backups`). Drive for desktop then uploads each copy; the board itself needs no internet and no Google account. Each copy holds all videos, so keep the number of copies small on a 15 GB free Drive.
   - The script holds a key that can download everything on the board (content and accounts), so keep it on that laptop only. Clicking **Set up laptop backup…** again makes a new key and stops the old one; **Turn off laptop backup** stops it entirely. To remove it from the laptop, delete the task in Task Scheduler.
   - With `--admin-allow`, the laptop's address must be in the allowed range. With `--https`, the laptop only accepts the board's own certificate, so a device pretending to be the board gets nothing. Without `--https`, the key and the backup cross the network unencrypted.
+- **Google Drive (automatic, from the Pi).** See "Google Drive backup" below.
 - **By hand.** Use **Settings → Download backup** after big changes and keep the zip on another computer.
 
 All these zips are the same: the database (`app.db`), every uploaded file (`media/`), a copy of the app (`app/`) and the Pi's setup options (`conf/`). The last two are for rebuilding a new SD card (next section); restoring in the control panel ignores them. The HTTPS key is never copied.
@@ -247,6 +250,29 @@ sudo systemctl start notice-board
 ```
 
 If the database is damaged and no good daily copy exists, the board starts empty and the control panel asks for a new admin account, with the setup code: on the Pi, `cat /data/notice-board/data/setup-code`. A backup without any account is refused by *Restore*.
+
+### Google Drive backup
+
+Every night the board uploads the same full backup zip to Google Drive with `rclone`, encrypted on the Pi first, and keeps the newest 7. It needs internet on the Pi, not on any staff computer.
+
+- **Use a Google account made only for the backups**, not anyone's personal one. The board only gets access to the files it makes itself (`drive.file`), not the rest of that Drive.
+- **Ask IT or the administration first:** the zips hold the staff accounts (password hashes) and student-service entries.
+- **Set it up:**
+  1. On the Pi, install `rclone`: `setup-pi.sh` installs it, or run `sudo apt install rclone`. With the read-only root on, turn it off first.
+  2. In Pi Connect's **Remote shell**, run `bash /data/notice-board/app/deploy/setup-cloud-backup.sh`. Keep the shell open.
+  3. Open **Screen sharing**: a Google sign-in window is on the board. Sign in with the backup account and allow access.
+  4. Back in the shell, the script uploads a test file and shows an **encryption password once**. Write it down and keep it off the Pi, for example in the college safe. Without it nobody can open the backups. With it, the Google sign-in is not needed to open a downloaded copy.
+- *Settings → Backup* shows the newest copy in Drive, and a warning appears in the control panel when an upload fails, e.g. no internet, or access was removed in the Google account.
+- The Google token and the password are in `/data/notice-board/rclone.conf`, readable only by the board's user. They are never put in a backup zip. Run the script again to sign in again; the encryption password stays the same. `setup-cloud-backup.sh --off` stops the uploads.
+- **Each copy holds all videos.** A free Drive has 15 GB, so with many videos the uploads will fail once Drive is full: delete old videos, or use a larger Drive.
+- **To open a copy** on any computer with [rclone](https://rclone.org):
+  1. In drive.google.com, open **My Drive → notice-board-backups** and download a file, e.g. `notice-board-backup-2026-12-07.zip.bin`, into an empty folder such as `C:\nb-restore`.
+  2. Run:
+     ```
+     rclone config create nb-open crypt remote=C:\nb-restore filename_encryption=off directory_name_encryption=false password=THE-PASSWORD --obscure
+     rclone copy nb-open: C:\nb-restore\opened
+     ```
+  3. `C:\nb-restore\opened` now holds the normal zip. Restore it as above, or use it with `recover.sh` on a new SD card.
 
 ## If the SD card dies
 
@@ -300,7 +326,7 @@ deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (reb
             laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
             set-clock.sh (root helper for the control panel's clock button),
             admin-window.sh (control panel over the board, for Pi Connect from home),
-            check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD),
+            check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD), setup-cloud-backup.sh (Google Drive backup),
             demo-data.py + demo/ (demo content of every kind, see "Demo content")
 static/admin/guide.html   printable staff guide
 tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs
