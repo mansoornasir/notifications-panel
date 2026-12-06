@@ -2,3 +2,6 @@ data/
 __pycache__/
 *.pyc
 .env
+
+# Screenshot for docs/proposal: shows the college crest, which stays out of the repo
+docs/proposal/board.png

@@ -150,6 +150,16 @@ sudo systemctl restart notice-board
 
 Everything it adds is marked as made by "demo" and can be taken away again, with its pictures, without touching staff content: run the same command with `--remove`, then restart. It does not add an emergency alert, a PDF or a video, and changes no settings.
 
+### Changes from home
+
+The control panel is only on the campus network. For a quick change from home, use Raspberry Pi Connect (connect.raspberrypi.com), signed in on the Pi:
+
+1. Open **Remote shell** for the Pi and run `admin-window`.
+2. Open **Screen sharing** for the same Pi. The control panel is in a window on top of the board: log in and make the change.
+3. Close the panel window, or press Ctrl+C in the shell. The board is underneath, unchanged.
+
+The window starts with a fresh browser profile that is deleted afterwards, so you log in each time and nothing is remembered. Anyone in front of the screen sees the panel while it is open; at night the TV is not woken. Keep sessions short: screen sharing makes the Pi run hot. Chromium shows a bar about an "unsupported command-line flag": that flag trusts only the board's own HTTPS certificate. Close the bar. `setup-pi.sh` installs the `admin-window` command (`deploy/admin-window.sh`).
+
 ## Power-cut hardening
 
 Already in the app:
@@ -289,6 +299,7 @@ static/fonts/     Inter + Gulzar Nastaliq (SIL OFL) and IndoPak Nastaleeq for th
 deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
             laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
             set-clock.sh (root helper for the control panel's clock button),
+            admin-window.sh (control panel over the board, for Pi Connect from home),
             check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD),
             demo-data.py + demo/ (demo content of every kind, see "Demo content")
 static/admin/guide.html   printable staff guide

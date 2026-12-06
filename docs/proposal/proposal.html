@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- One-page proposal for the Vice Chancellor.
+     To make the PDF: open this file in Chrome, Print, Save as PDF, paper A4, margins None, Background graphics on.
+     board.png is a screenshot of the board. It shows the college crest, so it is kept out of git (.gitignore):
+     take a new one from the display page if it is missing. -->
+<head>
+<meta charset="utf-8">
+<title>Digital Notice Board – Islamia College Peshawar</title>
+<style>
+@font-face { font-family: "Inter"; src: url("../../static/fonts/Inter.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Nastaliq"; src: url("../../static/fonts/Gulzar.woff2") format("woff2"); unicode-range: U+0600-06FF, U+FB50-FDFF, U+FE70-FEFF; }
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --navy: #29166f; --red: #ac2425; --ink: #1f2330; --muted: #5b6070; --line: #e3e1ec; --tint: #f5f3fb; }
+html, body { width: 210mm; height: 297mm; }
+body { font-family: "Nastaliq", "Inter", sans-serif; color: var(--ink); font-size: 8.9pt; line-height: 1.38;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; display: flex; flex-direction: column; }
+
+header { background: var(--navy); color: #fff; padding: 7.5mm 12mm 5.5mm; border-bottom: 2.2mm solid var(--red); }
+.kicker { font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; font-weight: 600; }
+h1 { font-size: 22pt; line-height: 1.1; font-weight: 800; margin-top: 1.5mm; letter-spacing: -0.01em; }
+.sub { font-size: 10.5pt; margin-top: 2mm; opacity: 0.92; max-width: 165mm; }
+
+main { flex: 1; padding: 5mm 12mm 0; display: flex; flex-direction: column; gap: 4.5mm; }
+
+.top { display: grid; grid-template-columns: 1fr 108mm; gap: 6mm; align-items: start; }
+.lead { font-size: 9pt; line-height: 1.45; }
+.lead strong { color: var(--navy); }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin-top: 3mm; }
+.fact { background: var(--tint); border-left: 1mm solid var(--navy); padding: 1.6mm 2.6mm; border-radius: 0 1.5mm 1.5mm 0; }
+.fact b { display: block; font-size: 9pt; color: var(--navy); }
+.fact span { color: var(--muted); font-size: 7.4pt; line-height: 1.3; display: block; }
+figure img { width: 100%; display: block; border-radius: 2mm; box-shadow: 0 0.6mm 2.5mm rgba(20, 10, 60, 0.25); }
+figcaption { font-size: 7.2pt; color: var(--muted); margin-top: 1.8mm; text-align: center; }
+
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.5mm; }
+section { border: 0.3mm solid var(--line); border-top: 1.2mm solid var(--navy); border-radius: 1.5mm; padding: 2.6mm 3.2mm 2.8mm; }
+section.red { border-top-color: var(--red); }
+h2 { font-size: 10.6pt; color: var(--navy); font-weight: 750; margin-bottom: 1.6mm; display: flex; align-items: center; gap: 2mm; }
+h2 .n { display: inline-grid; place-items: center; width: 5mm; height: 5mm; border-radius: 50%; background: var(--navy); color: #fff; font-size: 7.5pt; }
+section.red h2 { color: var(--red); }
+section.red h2 .n { background: var(--red); }
+ul { list-style: none; }
+li { position: relative; padding-left: 3.2mm; margin-top: 1.3mm; }
+li::before { content: ""; position: absolute; left: 0; top: 1.8mm; width: 1.3mm; height: 1.3mm; border-radius: 50%; background: var(--red); }
+li b { font-weight: 650; }
+
+.next { margin: 4.5mm 12mm 0; background: var(--tint); border-radius: 2mm; padding: 3mm 4.5mm; display: grid; grid-template-columns: 26mm 1fr; gap: 4mm; align-items: center; }
+.next h3 { font-size: 11pt; color: var(--navy); line-height: 1.2; }
+.next ol { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2mm 6mm; padding-left: 4mm; }
+.next li { padding-left: 0.5mm; margin: 0; }
+.next li::before { display: none; }
+
+footer { padding: 3mm 12mm 5mm; font-size: 7.2pt; color: var(--muted); display: flex; justify-content: space-between; }
+.ur { font-family: "Nastaliq", "Inter"; font-size: 9pt; line-height: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">Proposal · Islamia College Peshawar</div>
+  <h1>Digital Notice Board</h1>
+  <p class="sub">Campus screens that keep every student informed: notices, timetable changes, exams, events and welfare information, updated by staff from any office PC.</p>
+</header>
+
+<main>
+  <div class="top">
+    <div>
+      <p class="lead">Paper notices are missed, go out of date and pile up. On the digital board each notice has a start and end date and <strong>removes itself</strong> when it expires, and urgent messages reach every screen at once. The system is <strong>already built and running</strong> on a test unit.</p>
+      <div class="facts">
+        <div class="fact"><b>Low cost</b><span>A Raspberry Pi 5 and an ordinary TV per screen</span></div>
+        <div class="fact"><b>No fees</b><span>Built in-house: no licence or subscription</span></div>
+        <div class="fact"><b>Works offline</b><span>Runs on the campus network</span></div>
+        <div class="fact"><b>English and Urdu</b><span>Either language, or both side by side</span></div>
+      </div>
+    </div>
+    <figure>
+      <img src="board.png" alt="The notice board screen">
+      <figcaption>The board on the test unit, with sample content</figcaption>
+    </figure>
+  </div>
+
+  <div class="grid">
+    <section>
+      <h2><span class="n">1</span>What students see</h2>
+      <ul>
+        <li>Notices, posters, PDFs and short videos; <b>urgent notices first</b></li>
+        <li>Upcoming events, academic calendar and <b>exam date sheets</b></li>
+        <li><b>Class changes</b> for today and tomorrow: cancelled, room changed, teacher on leave</li>
+        <li>Prayer times for Peshawar, <b>Islamic date</b>, Ramadan sehri and iftar times</li>
+        <li>Weather and air quality, with <b>advice on smog and heatwave days</b></li>
+      </ul>
+    </section>
+    <section class="red">
+      <h2><span class="n">2</span>Student welfare</h2>
+      <ul>
+        <li><b>Harassment inquiry committee</b> and helplines shown in every cycle, as HEC policy asks</li>
+        <li>Counselling hours and <b>urgent blood donation requests</b></li>
+        <li>Lost &amp; found with photos</li>
+        <li><b>“Proud of you”</b>: student achievements</li>
+        <li>Daily Quran verse and Hadees</li>
+      </ul>
+    </section>
+    <section>
+      <h2><span class="n">3</span>Easy for staff</h2>
+      <ul>
+        <li>Web control panel from <b>any office PC</b>; nothing to install</li>
+        <li>Schedule ahead; notices <b>expire automatically</b></li>
+        <li>Import from Excel and PDF date sheets; live preview</li>
+        <li>Staff accounts, <b>optional approval</b> before a notice goes live</li>
+        <li>Built-in staff guide; quick changes from home</li>
+      </ul>
+    </section>
+    <section class="red">
+      <h2><span class="n">4</span>Survives power cuts</h2>
+      <ul>
+        <li><b>Restarts by itself</b> when power returns</li>
+        <li>Tested with <b>200 forced shutdowns</b>: no data lost</li>
+        <li>Keeps showing content if the network drops</li>
+        <li><b>Nightly backups</b>; a failed memory card can be rebuilt</li>
+        <li>Screen switches off at night to save power</li>
+      </ul>
+    </section>
+    <section>
+      <h2><span class="n">5</span>Control and security</h2>
+      <ul>
+        <li><b>Emergency alert</b> fills every screen at once</li>
+        <li>Any notice can be paused instantly</li>
+        <li>Control panel only on the campus network, with <b>secure login</b></li>
+        <li>Every change is logged with who made it</li>
+      </ul>
+    </section>
+    <section>
+      <h2><span class="n">6</span>Grows with the college</h2>
+      <ul>
+        <li><b>More screens</b> on one system, each with its own content</li>
+        <li>Landscape or portrait screens</li>
+        <li><b>Phone notifications</b> and WhatsApp sharing (needs a web address from IT)</li>
+        <li>QR codes so students open links on their phones</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<div class="next">
+  <h3>To start</h3>
+  <ol>
+    <li>Approval to install the first screens in busy corridors</li>
+    <li>A TV, Raspberry Pi 5 and small UPS for each screen</li>
+    <li>A fixed network address for the board from IT</li>
+    <li>Named staff in each office to post notices</li>
+  </ol>
+</div>
+
+<footer>
+  <span>Digital Notice Board · Islamia College Peshawar · December 2026</span>
+  <span class="ur" dir="rtl">اسلامیہ کالج پشاور</span>
+</footer>
+</body>
+</html>

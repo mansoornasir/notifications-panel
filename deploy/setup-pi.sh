@@ -125,6 +125,9 @@ echo "== Kiosk browser on login"
 mkdir -p "$HOME/.config/labwc"
 # Run through bash so it works even if an update loses the execute bit.
 grep -qs kiosk.sh "$HOME/.config/labwc/autostart" || echo "bash $APP/deploy/kiosk.sh &" >> "$HOME/.config/labwc/autostart"
+# "admin-window": the control panel over the board, for changes from home through Raspberry Pi Connect
+mkdir -p "$HOME/.local/bin"
+ln -sf "$APP/deploy/admin-window.sh" "$HOME/.local/bin/admin-window"
 sudo raspi-config nonint do_boot_behaviour B4   # boot to desktop, auto-login
 sudo raspi-config nonint do_blanking 1          # never blank the screen
 

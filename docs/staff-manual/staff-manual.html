@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- Staff manual for the notice board.
+     To make the PDF: open this file in Chrome, Print, Save as PDF, paper A4, Margins Default, Background graphics on.
+     Screenshots in img/ come from a test copy with demo content (no college crest). -->
+<head>
+<meta charset="utf-8">
+<title>Notice Board – Staff Manual</title>
+<style>
+@font-face { font-family: "Inter"; src: url("../../static/fonts/Inter.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Nastaliq"; src: url("../../static/fonts/Gulzar.woff2") format("woff2"); unicode-range: U+0600-06FF, U+FB50-FDFF, U+FE70-FEFF; }
+@page { size: A4; margin: 14mm 15mm 16mm; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --navy: #29166f; --red: #ac2425; --ink: #1f2330; --muted: #5b6070; --line: #e3e1ec; --tint: #f5f3fb; --warn: #fff4e5; --warnline: #f0b46a; }
+body { font-family: "Nastaliq", "Inter", sans-serif; color: var(--ink); font-size: 9.6pt; line-height: 1.5;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+/* cover */
+.cover { background: var(--navy); color: #fff; border-radius: 3mm; padding: 11mm 11mm 9mm; border-bottom: 2.2mm solid var(--red); }
+.kicker { font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; font-weight: 600; }
+.cover h1 { font-size: 30pt; line-height: 1.1; font-weight: 800; margin-top: 2mm; letter-spacing: -0.01em; }
+.cover p { font-size: 11pt; margin-top: 2.5mm; opacity: 0.92; max-width: 150mm; }
+.intro { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; margin-top: 7mm; }
+.toc { list-style: none; counter-reset: toc; }
+.toc li { counter-increment: toc; display: flex; gap: 2.5mm; padding: 1.3mm 0; border-bottom: 0.25mm dotted var(--line); }
+.toc li::before { content: counter(toc); font-weight: 700; color: var(--red); width: 5mm; }
+
+/* headings */
+h2 { font-size: 17pt; color: var(--navy); font-weight: 800; line-height: 1.2; margin: 0 0 3mm; padding-bottom: 2mm;
+  border-bottom: 0.6mm solid var(--red); break-after: avoid; display: flex; align-items: baseline; gap: 3mm; }
+h2 .n { color: var(--red); }
+h3 { font-size: 11.5pt; color: var(--navy); font-weight: 750; margin: 5mm 0 1.5mm; break-after: avoid; }
+h4 { font-size: 9.8pt; font-weight: 700; margin: 3mm 0 1mm; break-after: avoid; }
+.chapter { break-before: page; }
+p { margin: 1.4mm 0; }
+.lede { font-size: 10.4pt; color: var(--muted); margin-bottom: 3mm; }
+b, strong { font-weight: 650; }
+.ui { font-weight: 650; color: var(--navy); white-space: nowrap; }
+code { font-family: Consolas, monospace; font-size: 8.8pt; background: var(--tint); padding: 0.2mm 1mm; border-radius: 0.8mm; }
+
+/* lists */
+ol.steps { list-style: none; counter-reset: st; margin: 2mm 0; }
+ol.steps > li { counter-increment: st; position: relative; padding-left: 8mm; margin: 1.8mm 0; }
+ol.steps > li::before { content: counter(st); position: absolute; left: 0; top: 0.2mm; width: 5.2mm; height: 5.2mm; border-radius: 50%;
+  background: var(--navy); color: #fff; font-size: 7.8pt; font-weight: 700; display: grid; place-items: center; line-height: 1; }
+ul.dots { list-style: none; margin: 1.5mm 0; }
+ul.dots > li { position: relative; padding-left: 4mm; margin: 1.2mm 0; }
+ul.dots > li::before { content: ""; position: absolute; left: 0.5mm; top: 2mm; width: 1.4mm; height: 1.4mm; border-radius: 50%; background: var(--red); }
+
+/* boxes */
+.tip, .warn, .admin { border-radius: 1.8mm; padding: 2.6mm 3.5mm; margin: 3mm 0; break-inside: avoid; }
+.tip { background: var(--tint); border-left: 1.2mm solid var(--navy); }
+.warn { background: var(--warn); border-left: 1.2mm solid var(--warnline); }
+.admin { background: #fdf0f0; border-left: 1.2mm solid var(--red); }
+.tip > b:first-child, .warn > b:first-child, .admin > b:first-child { display: block; margin-bottom: 0.6mm; }
+.badge { display: inline-block; font-size: 7pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; background: var(--red);
+  padding: 0.3mm 1.6mm; border-radius: 0.8mm; vertical-align: 0.4mm; margin-left: 1.5mm; }
+
+/* tables */
+table { width: 100%; border-collapse: collapse; margin: 2.5mm 0; font-size: 9pt; break-inside: auto; }
+th { text-align: left; background: var(--navy); color: #fff; font-weight: 650; padding: 1.8mm 2.5mm; }
+td { padding: 1.8mm 2.5mm; border-bottom: 0.25mm solid var(--line); vertical-align: top; }
+tr { break-inside: avoid; }
+tbody tr:nth-child(even) td { background: #faf9fd; }
+td:first-child { font-weight: 600; }
+table.plain td:first-child { font-weight: 400; }
+
+/* figures */
+figure { margin: 3mm 0; break-inside: avoid; }
+figure img { display: block; max-width: 100%; border: 0.3mm solid var(--line); border-radius: 1.5mm; box-shadow: 0 0.5mm 2mm rgba(20, 10, 60, 0.12); }
+figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; align-items: start; }
+.side { display: grid; grid-template-columns: 1fr 72mm; gap: 6mm; align-items: start; }
+.side.wide-fig { grid-template-columns: 1fr 82mm; }
+.center img { margin: 0 auto; }
+
+/* board with numbered markers */
+.board { position: relative; }
+.board .m { position: absolute; transform: translate(-50%, -50%); width: 6mm; height: 6mm; border-radius: 50%; background: var(--red); color: #fff;
+  font-weight: 800; font-size: 8.5pt; display: grid; place-items: center; box-shadow: 0 0 0 0.7mm #fff; }
+.legend { list-style: none; counter-reset: lg; columns: 2; column-gap: 8mm; margin-top: 2mm; }
+.legend li { counter-increment: lg; position: relative; padding-left: 7.5mm; margin: 0 0 1.6mm; break-inside: avoid; }
+.legend li::before { content: counter(lg); position: absolute; left: 0; top: 0.2mm; width: 5mm; height: 5mm; border-radius: 50%; background: var(--red);
+  color: #fff; font-size: 7.5pt; font-weight: 800; display: grid; place-items: center; line-height: 1; }
+.ur { font-family: "Nastaliq", "Inter"; }
+</style>
+</head>
+<body>
+
+<!-- ================= COVER ================= -->
+<div class="cover">
+  <div class="kicker">Islamia College Peshawar · Digital Notice Board</div>
+  <h1>Staff Manual</h1>
+  <p>How to put information on the corridor screens, step by step: notices, posters, class changes, exams, student services and urgent messages.</p>
+</div>
+
+<div class="intro">
+  <div>
+    <h3 style="margin-top:0">In this manual</h3>
+    <ol class="toc">
+      <li>The screen at a glance</li>
+      <li>Getting started</li>
+      <li>Quick reference: “I want to…”</li>
+      <li>Notices, posters and media</li>
+      <li>Events, calendar and ticker</li>
+      <li>Class changes</li>
+      <li>Exam date sheets</li>
+      <li>Student services</li>
+      <li>Urgent situations</li>
+      <li>For admins: settings, users, backups</li>
+      <li>Messages and troubleshooting</li>
+      <li>Good practice</li>
+    </ol>
+  </div>
+  <div>
+    <h3 style="margin-top:0">Two kinds of staff account</h3>
+    <table>
+      <thead><tr><th style="width:22mm">Role</th><th>What they can do</th></tr></thead>
+      <tbody>
+        <tr><td>Editor</td><td>Add, change, pause and remove notices, posters, events, the calendar, the ticker, class changes and student services.</td></tr>
+        <tr><td>Admin</td><td>Everything an editor can do, plus the emergency alert, approval of editors’ items, settings, Quran and Hadees, user accounts, the activity log and backups.</td></tr>
+      </tbody>
+    </table>
+    <div class="tip"><b>The main ideas</b>
+      <ul class="dots">
+        <li>Everything is done in the <b>control panel</b>, a web page on any staff computer or phone on the campus network.</li>
+        <li>Changes reach the screens <b>within a few seconds</b>.</li>
+        <li>Give each item a last date and it <b>removes itself</b>. No one needs to clean up the board.</li>
+      </ul>
+    </div>
+    <p style="font-size:8.5pt;color:var(--muted)">Parts marked <span class="badge" style="margin:0">Admins</span> are for admin accounts only.</p>
+  </div>
+</div>
+
+<!-- ================= 1 SCREEN ================= -->
+<section class="chapter">
+<h2><span class="n">1</span> The screen at a glance</h2>
+<p class="lede">The screen shows one large slide at a time and changes it every few seconds. Around it, the same panels stay in place all day.</p>
+<figure>
+  <div class="board">
+    <img src="img/d-classchange.png" alt="The notice board screen">
+    <span class="m" style="left:29.5%;top:5%">1</span>
+    <span class="m" style="left:58.3%;top:5%">2</span>
+    <span class="m" style="left:74.6%;top:8.5%">3</span>
+    <span class="m" style="left:2.2%;top:30%">4</span>
+    <span class="m" style="left:31%;top:88%">5</span>
+    <span class="m" style="left:72.3%;top:20%">6</span>
+    <span class="m" style="left:72.3%;top:49%">7</span>
+    <span class="m" style="left:72.3%;top:77%">8</span>
+    <span class="m" style="left:13%;top:96%">9</span>
+  </div>
+  <figcaption>The board with sample content. Here the main slide is the class changes for today and tomorrow.</figcaption>
+</figure>
+<ol class="legend">
+  <li><b>College name and logo.</b> Set by an admin in Settings.</li>
+  <li><b>Weather and air quality</b>, when the board has internet.</li>
+  <li><b>Clock and date</b>, with the Islamic date.</li>
+  <li><b>Main slide</b>: notices, posters, class changes, exam papers and more, one after another.</li>
+  <li><b>Progress dots</b>: where the rotation is now.</li>
+  <li><b>Upcoming events</b>, soonest first.</li>
+  <li><b>Academic calendar</b>: exams, holidays, registration.</li>
+  <li><b>Lost &amp; found</b>, one item at a time.</li>
+  <li><b>Ticker</b>: short messages along the bottom.</li>
+</ol>
+
+<h3>The order of the slides</h3>
+<p>Each round of the rotation shows every current item once, in this order:</p>
+<table class="plain">
+  <tbody>
+    <tr><td style="width:28mm"><b>First</b></td><td>Today’s exam papers (on exam days), class changes, and smog or heat advice.</td></tr>
+    <tr><td><b>Then urgent</b></td><td>Urgent notices and blood donation requests, in red.</td></tr>
+    <tr><td><b>Then the rest</b></td><td>Notices, notice cards, posters, PDFs, videos, galleries, countdowns and “Proud of you”, in the order of the list in the panel.</td></tr>
+    <tr><td><b>Last</b></td><td>Counselling hours today, Help &amp; complaints, the Ramadan times (in Ramadan), and the Quran verse and hadees of the day.</td></tr>
+  </tbody>
+</table>
+<div class="tip"><b>When is the screen dark?</b>Outside college hours (17:00 to 07:30), all day on Saturday and Sunday, and on holidays entered in the Academic calendar. An admin can change these hours. An emergency alert always switches the screen on.</div>
+</section>
+
+<!-- ================= 2 GETTING STARTED ================= -->
+<section class="chapter">
+<h2><span class="n">2</span> Getting started</h2>
+<div class="side">
+  <div>
+    <h3 style="margin-top:0">Log in</h3>
+    <ol class="steps">
+      <li>On a computer or phone connected to the <b>campus network</b>, open the control panel address in a browser. IT gives you the address; it ends in <code>/admin</code>.</li>
+      <li>Type your <b>user name</b> and <b>password</b>, then press <span class="ui">Log in</span>.</li>
+      <li>Forgot your password? Ask an admin to set a new one under <span class="ui">Users</span>.</li>
+    </ol>
+    <div class="warn"><b>Keep your password to yourself</b>After 5 wrong passwords the login is locked for a while. Every change is recorded with the name of the account that made it.</div>
+  </div>
+  <figure><img src="img/login.png" alt="Login page" style="width:72mm;height:auto;object-fit:cover;aspect-ratio:1/0.75;object-position:50% 50%"><figcaption>The login page.</figcaption></figure>
+</div>
+
+<h3>The control panel</h3>
+<figure><img src="img/notices.png" alt="The control panel"><figcaption>The control panel. The menu is on the left; the page you choose opens on the right.</figcaption></figure>
+<table>
+  <thead><tr><th style="width:45mm">Menu</th><th>What it is for</th></tr></thead>
+  <tbody>
+    <tr><td>Notices &amp; media</td><td>Notice cards, text notices, posters, PDFs, videos, photo galleries and countdowns: the main slides.</td></tr>
+    <tr><td>Events</td><td>The “Upcoming events” panel on the right of the screen.</td></tr>
+    <tr><td>Ticker</td><td>Short lines along the bottom of the screen.</td></tr>
+    <tr><td>Class changes</td><td>Cancelled classes, room changes, teachers on leave, extra classes.</td></tr>
+    <tr><td>Emergency alert <span class="badge">Admins</span></td><td>A red message that covers every screen.</td></tr>
+    <tr><td>Student services</td><td>Lost &amp; found, Counselling hours, Proud of you, Blood donation, Help &amp; complaints, and Quran and Hadees (admins).</td></tr>
+    <tr><td>Calendar &amp; exams</td><td>Academic calendar and Exam date sheets.</td></tr>
+    <tr><td>Student cards</td><td>Not in use yet. Leave it alone.</td></tr>
+    <tr><td>Administration <span class="badge">Admins</span></td><td>Users (staff accounts) and Activity (who changed what).</td></tr>
+    <tr><td>Settings</td><td>Admins: everything about the screens. Editors: their own password.</td></tr>
+    <tr><td>Open display</td><td>Shows the board in your browser, as students see it.</td></tr>
+    <tr><td>Staff guide (printable)</td><td>A short version of this manual.</td></tr>
+  </tbody>
+</table>
+
+<h3>What the status labels mean</h3>
+<p>Each item in a list has a coloured label:</p>
+<table>
+  <thead><tr><th style="width:45mm">Label</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td>Live</td><td>On the screens now.</td></tr>
+    <tr><td>Scheduled</td><td>Its <b>Show from</b> date has not come yet. It appears by itself.</td></tr>
+    <tr><td>Expired</td><td>Its last date has passed. It no longer shows.</td></tr>
+    <tr><td>Paused</td><td>Taken off the screens by hand. <span class="ui">Resume</span> brings it back.</td></tr>
+    <tr><td>Waiting for approval</td><td>Added by an editor while approval is on. It shows after an admin approves it.</td></tr>
+  </tbody>
+</table>
+</section>
+
+<!-- ================= 3 QUICK REFERENCE ================= -->
+<section class="chapter">
+<h2><span class="n">3</span> Quick reference: “I want to…”</h2>
+<table>
+  <thead><tr><th style="width:62mm">I want to…</th><th>Go to</th></tr></thead>
+  <tbody>
+    <tr><td>Put up a letter or notification</td><td><span class="ui">Notices &amp; media → + New → Notice card</span> (chapter 4)</td></tr>
+    <tr><td>Write a short notice</td><td><span class="ui">Notices &amp; media → + New → Text notice</span></td></tr>
+    <tr><td>Put up a poster, PDF or video</td><td><span class="ui">Notices &amp; media → + New → Poster / PDF / Video</span></td></tr>
+    <tr><td>Show photos of an event</td><td><span class="ui">Notices &amp; media → + New → Photo gallery</span></td></tr>
+    <tr><td>Count down to a date</td><td><span class="ui">Notices &amp; media → + New → Countdown</span></td></tr>
+    <tr><td>Announce a seminar or event</td><td><span class="ui">Events → + Event</span></td></tr>
+    <tr><td>Add exams, holidays or registration dates</td><td><span class="ui">Calendar &amp; exams → Academic calendar</span></td></tr>
+    <tr><td>Add many events or dates at once</td><td><span class="ui">Import from Excel / CSV</span> on that page</td></tr>
+    <tr><td>Show a cancelled class or room change</td><td><span class="ui">Class changes → + Class change</span></td></tr>
+    <tr><td>Put up the exam date sheet</td><td><span class="ui">Calendar &amp; exams → Exam date sheets → New from PDF</span></td></tr>
+    <tr><td>Report a lost or found item</td><td><span class="ui">Student services → Lost &amp; found</span></td></tr>
+    <tr><td>Show a teacher’s counselling hours</td><td><span class="ui">Student services → Counselling hours</span></td></tr>
+    <tr><td>Celebrate a student’s achievement</td><td><span class="ui">Student services → Proud of you</span></td></tr>
+    <tr><td>Ask for blood donors</td><td><span class="ui">Student services → Blood donation</span></td></tr>
+    <tr><td>Update the harassment committee or helplines</td><td><span class="ui">Student services → Help &amp; complaints</span></td></tr>
+    <tr><td>Add a line to the bottom ticker</td><td><span class="ui">Ticker → + Ticker message</span></td></tr>
+    <tr><td>Take something off the screen for now</td><td><span class="ui">Pause</span> on its row</td></tr>
+    <tr><td>Show only one notice today</td><td><span class="ui">Make emergency</span> on its row</td></tr>
+    <tr><td>Cover every screen with a warning</td><td><span class="ui">Emergency alert</span> (admins)</td></tr>
+    <tr><td>Share a notice on WhatsApp</td><td>The speech-bubble button on its row</td></tr>
+    <tr><td>See the board as students see it</td><td><span class="ui">Open display</span>, bottom left</td></tr>
+    <tr><td>Change my password</td><td><span class="ui">Settings → Your password</span></td></tr>
+  </tbody>
+</table>
+</section>
+
+<!-- ================= 4 NOTICES ================= -->
+<section class="chapter">
+<h2><span class="n">4</span> Notices, posters and media</h2>
+<p class="lede">Everything for the main slides starts with the <span class="ui">+ New</span> button on the <span class="ui">Notices &amp; media</span> page.</p>
+<figure><img src="img/new-menu.png" alt="The New menu"><figcaption>Press <b>+ New</b> and choose what to add.</figcaption></figure>
+
+<h3>A letter or notification: make a notice card</h3>
+<div class="side wide-fig">
+  <div>
+    <p>Scanned letters, screenshots and phone photos of notifications are hard to read on a TV, and they are written for staff. Don’t put them up as they are. Write a <b>notice card</b> with what a student needs to know.</p>
+    <ol class="steps">
+      <li><span class="ui">+ New → Notice card</span>.</li>
+      <li>Choose the <b>Type</b>: scholarship, internship, jobs / hiring, training, admissions, exams, event or notice. Write a short <b>Headline</b>.</li>
+      <li><b>Who it is for</b>, up to three <b>Key points</b> (one short line each), and <b>What to do</b>.</li>
+      <li><b>Last date</b>: the card counts down (“8 days left”) and leaves the screens by itself after that day.</li>
+      <li><b>Contact</b>, a <b>Link</b> (shown as a large QR code) and <b>Issued by</b>: the office, reference number and date of the letter.</li>
+      <li>Press <span class="ui">Preview</span> to check it, then <span class="ui">Save</span>.</li>
+    </ol>
+    <div class="tip"><b>An event with a date, time and place?</b>Choose type <b>Event</b> and press <span class="ui">Add it as an event instead</span>. It goes under Upcoming events and leaves by itself after the day.</div>
+    <p>The letter itself, its signature and its “copy to” list are never shown.</p>
+  </div>
+  <figure><img src="img/ed-card.png" alt="Notice card editor"><figcaption>The notice card form.</figcaption></figure>
+</div>
+<figure><img src="img/d-notice.png" alt="A notice card on the screen"><figcaption>The same kind of card on the screen: type, headline, who it is for, key points, what to do, contact, the last date with days left, and a QR code.</figcaption></figure>
+
+<h3>A short text notice</h3>
+<div class="side wide-fig">
+  <div>
+    <ol class="steps">
+      <li><span class="ui">+ New → Text notice</span>.</li>
+      <li>Write a <b>Title</b> and the <b>Text</b>. Urdu works: just type it.</li>
+      <li>To make words <b>bold</b>, put <code>**</code> before and after them: <code>**Monday**</code>. Start a line with <code>-</code> for a bullet point.</li>
+      <li>Optional: an <b>image</b>, and tick <b>Urgent</b> to show it first, in red.</li>
+      <li>Under <span class="ui">More options</span>: a <b>Link</b> (shown as a QR code), <b>Seconds on screen</b>, and <b>Show from</b> / <b>Show until</b>. Empty means from now and until deleted.</li>
+      <li><span class="ui">Preview</span>, then <span class="ui">Save</span>.</li>
+    </ol>
+  </div>
+  <figure><img src="img/ed-notice.png" alt="Text notice editor"><figcaption>The text notice form, with More options open.</figcaption></figure>
+</div>
+
+<h3>Poster, PDF or video</h3>
+<ol class="steps">
+  <li><span class="ui">+ New → Poster / PDF / Video</span>, choose the file, then <span class="ui">Save</span>.</li>
+  <li>Optional: a <b>Last date</b>. The poster counts down and leaves the screens by itself after that day.</li>
+  <li>Optional: <b>Key facts beside the poster</b>, for a poster full of small text. Give a type, up to three key points or a last date. The poster then shows on the left, with the facts, the date and a QR code large on the right.</li>
+</ol>
+<table>
+  <thead><tr><th style="width:30mm">File</th><th style="width:38mm">Allowed</th><th>Good to know</th></tr></thead>
+  <tbody>
+    <tr><td>Photo / poster</td><td>JPG, PNG, WEBP, GIF, up to 20 MB</td><td>Big phone photos are made smaller automatically.</td></tr>
+    <tr><td>PDF</td><td>Up to 20 MB</td><td>Each page (the first 10) becomes its own slide. Landscape pages fill the screen best.</td></tr>
+    <tr><td>Video</td><td>MP4 (H.264), up to 200 MB, 1080p or smaller</td><td>Plays without sound. The panel refuses videos the screen cannot play and says what to do. On an iPhone, choose <i>Settings → Camera → Formats → Most Compatible</i> before recording; otherwise convert with the free HandBrake app, preset <i>Fast 1080p30</i>.</td></tr>
+  </tbody>
+</table>
+<div class="tip"><b>Already on the board?</b>When the same picture or PDF is uploaded again, even a copy forwarded on WhatsApp, the panel names the item that already has it. Check before it goes up twice.</div>
+<p>Hiring adverts from companies are welcome when they help students: choose type <b>Jobs / hiring</b> and give a last date.</p>
+
+<h3>Photo gallery of an event</h3>
+<ol class="steps">
+  <li><span class="ui">+ New → Photo gallery</span>.</li>
+  <li>Write the <b>Event name</b>, then choose the photos: up to 60 at once (hold <b>Ctrl</b> to pick several).</li>
+  <li><b>Show until</b> is set a week ahead, so the gallery stops by itself. Change it if needed.</li>
+  <li><span class="ui">Save</span>. The photos show one after another, 6 seconds each, with the event name and “3 / 24”.</li>
+</ol>
+<div class="warn"><b>Choose the best photos</b>All photos show every time the gallery comes up, so 20 photos take 2 minutes of the rotation.</div>
+
+<h3>Countdown</h3>
+<p><span class="ui">+ New → Countdown</span>: a title and a date. The screen shows “12 days to go” until the day.</p>
+
+<h3>The buttons on each row</h3>
+<figure><img src="img/rows.png" alt="Rows in the notice list"></figure>
+<table>
+  <thead><tr><th style="width:40mm">Button</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td>↑ / ↓</td><td>Moves the item earlier or later in the rotation. Urgent items always come first.</td></tr>
+    <tr><td>Make emergency</td><td>Shows only this item until the end of today (see chapter 9). <span class="ui">Stop emergency</span> ends it.</td></tr>
+    <tr><td>Pause / Resume</td><td>Takes the item off the screens but keeps it with all its settings. Resume brings it back.</td></tr>
+    <tr><td>Speech bubble</td><td>Opens WhatsApp with the notice’s text filled in. Choose the college’s group or channel and press send.</td></tr>
+    <tr><td>Edit</td><td>Opens the item’s form to change it.</td></tr>
+    <tr><td>Delete</td><td>Removes it for good. Use Pause if you may need it again.</td></tr>
+  </tbody>
+</table>
+</section>
+
+<!-- ================= 5 EVENTS ================= -->
+<section class="chapter">
+<h2><span class="n">5</span> Events, calendar and ticker</h2>
+<figure><img src="img/events.png" alt="Events page"><figcaption>The Events page. The calendar and ticker pages work the same way.</figcaption></figure>
+<table>
+  <thead><tr><th style="width:36mm">Page</th><th style="width:46mm">Press</th><th>Shown on the screen</th></tr></thead>
+  <tbody>
+    <tr><td>Events</td><td><span class="ui">+ Event</span>: title, date and time, place</td><td>In “Upcoming events” until the event is over. Soonest first; when there are more than fit, the others take turns.</td></tr>
+    <tr><td>Academic calendar</td><td><span class="ui">+ Calendar entry</span>: title, type, start and end date</td><td>In “Academic calendar”. Types: exam, holiday, registration, event, other. On a <b>Holiday</b> the screens stay off all day.</td></tr>
+    <tr><td>Ticker</td><td><span class="ui">+ Ticker message</span>: one short line</td><td>Along the bottom of the screen. An admin chooses whether lines scroll or stand still one at a time.</td></tr>
+  </tbody>
+</table>
+<h3>Many at once: import from Excel</h3>
+<ol class="steps">
+  <li>On the Events or Academic calendar page, press <span class="ui">Import from Excel / CSV</span>.</li>
+  <li>Press <span class="ui">Download a template</span>, open it in Excel and fill in one row per event or date.</li>
+  <li>Choose the filled-in file. The panel checks every row and lists any problems <b>before anything is added</b>.</li>
+  <li>Press <span class="ui">Import</span>.</li>
+</ol>
+</section>
+
+<!-- ================= 6 CLASS CHANGES ================= -->
+<section class="chapter">
+<h2><span class="n">6</span> Class changes</h2>
+<p class="lede">Tell students about a cancelled class, a room change, a teacher on leave or an extra class. They appear on one slide near the start of the rotation, grouped by department.</p>
+<div class="side wide-fig">
+  <div>
+    <ol class="steps">
+      <li><span class="ui">Class changes → + Class change</span>.</li>
+      <li><b>What changed</b>: Cancelled, Room changed, Teacher on leave or Extra class.</li>
+      <li>The <b>Day</b> it applies to.</li>
+      <li>The <b>Class</b>, e.g. <i>BS CS 3rd · Data Structures</i>, and the <b>Department</b>.</li>
+      <li><b>Details</b>, e.g. <i>Now in Room 14 at 11:00</i>.</li>
+      <li><span class="ui">Save</span>.</li>
+    </ol>
+    <div class="tip"><b>Post it the evening before</b>A change for tomorrow already shows, marked <b>Tomorrow</b>. Each change leaves the screen by itself after its day.</div>
+  </div>
+  <figure><img src="img/ed-classchange.png" alt="Class change form"><figcaption>The class change form.</figcaption></figure>
+</div>
+<figure><img src="img/classchange.png" alt="Class changes list"><figcaption>The list of class changes. The slide on the screen is shown in chapter 1.</figcaption></figure>
+</section>
+
+<!-- ================= 7 DATE SHEETS ================= -->
+<section class="chapter">
+<h2><span class="n">7</span> Exam date sheets</h2>
+<p class="lede">Before the mid term and the final term, the board reads the date sheet PDF and shows each day’s papers on that day.</p>
+<figure><img src="img/datesheets.png" alt="Exam date sheets page"><figcaption>The Exam date sheets page.</figcaption></figure>
+<ol class="steps">
+  <li><span class="ui">Calendar &amp; exams → Exam date sheets → New from PDF</span>, and choose the date sheet PDF.</li>
+  <li>The board reads its tables (date, time, class, room and paper) and shows them next to the PDF.</li>
+  <li><b>Check every row against the PDF.</b> A wrong room sends students to the wrong place.</li>
+  <li>Rows in <b>yellow</b> need a look: point at one to see why. Fix the row if needed, then press its tick.</li>
+  <li>Fix any cell by typing in it. Remove a row with the bin, or add one with <span class="ui">Add a paper</span>.</li>
+  <li><span class="ui">Save draft</span> keeps it off the screens. <span class="ui">Publish</span> puts it on them. While approval is on, editors send it to an admin instead.</li>
+</ol>
+<p>On each exam day the screens show <b>Today’s papers</b>: a heading per time slot and a row per class with its paper and room. A time slot disappears when its paper ends. The exam period also shows in the Academic calendar.</p>
+<div class="warn"><b>Only PDFs made from Word or Excel can be read</b>A scanned or photographed date sheet cannot. Ask the examinations office for the original file.</div>
+</section>
+
+<!-- ================= 8 STUDENT SERVICES ================= -->
+<section class="chapter">
+<h2><span class="n">8</span> Student services</h2>
+
+<h3>Lost &amp; found</h3>
+<figure><img src="img/lostfound.png" alt="Lost and found page"></figure>
+<ol class="steps">
+  <li><span class="ui">Lost &amp; found → + Lost or found item</span>.</li>
+  <li>Choose <b>Found</b> or <b>Lost</b>. Write what it is, where it was, and where to collect it or whom to tell. A photo helps.</li>
+  <li>Tick <b>Urgent</b> for something that matters now (a student card, medicine, keys): it also gets a full red slide.</li>
+  <li>When the owner has it, press <span class="ui">Returned</span> (or <span class="ui">Found</span> for a lost item). It leaves the screen and the list.</li>
+</ol>
+<p>Items show one at a time in the small box at the bottom right, in the order of the list, and leave by themselves after two weeks.</p>
+
+<h3>Counselling hours</h3>
+<p><span class="ui">Counselling hours → + Teacher’s hours</span>: the teacher’s name, where to find them, and each day of the week with its times (<span class="ui">Add a day</span> for another). Every day a <b>Counselling hours today</b> slide lists that day’s teachers by time. A time leaves the slide once it is over. <span class="ui">Pause</span> a teacher who is away.</p>
+
+<h3>Proud of you</h3>
+<p><span class="ui">Proud of you → + Achievement</span>: the student’s name, programme and what they achieved (a position, a prize, a sports win, a scholarship). It shows for two weeks.</p>
+<div class="warn"><b>Photos only with the student’s permission</b>Without a photo, the slide shows a medal.</div>
+
+<h3>Blood donation</h3>
+<div class="side wide-fig">
+  <div>
+    <ol class="steps">
+      <li><span class="ui">Blood donation → + Blood request</span>.</li>
+      <li>Choose the <b>Blood group</b>. Write the <b>Hospital</b> and a <b>Contact</b> number.</li>
+      <li>Optional <b>Note</b>, e.g. <i>2 bags needed today</i>.</li>
+      <li><span class="ui">Save</span>. It shows as a red slide before other notices for two days, then leaves by itself.</li>
+    </ol>
+    <div class="warn"><b>Never write the patient’s name or illness</b>The screen is public.</div>
+    <p>The WhatsApp button on its row shares the request with the college’s groups.</p>
+  </div>
+  <figure><img src="img/ed-blood.png" alt="Blood request form"><figcaption>The blood request form.</figcaption></figure>
+</div>
+
+<h3>Help &amp; complaints</h3>
+<p><span class="ui">Help &amp; complaints → + Contact</span>: add each member of the <b>harassment inquiry committee</b> (name, role or office, phone or extension), then helplines such as Rescue 1122 and Police 15. They show together on one slide in every rotation, the committee first. HEC’s harassment policy asks for the committee’s contacts on notice boards.</p>
+<div class="warn"><b>Check every number before saving</b>Students will call it. Update the list as soon as the committee changes.</div>
+
+<h3>Quran and Hadees <span class="badge">Admins</span></h3>
+<p>A Quran verse with its translation, a hadees (Sahih al-Bukhari or Sahih Muslim) and a coding challenge show after the notices, a new one each day. On the <span class="ui">Quran and Hadees</span> page, for each one: <span class="ui">Pause</span> / <span class="ui">Resume</span>, <span class="ui">Seconds on screen</span>, <span class="ui">Show a different one today</span>, and <span class="ui">Never show this one</span>. Under <span class="ui">All Quran verses</span> and <span class="ui">All hadees</span>, untick any text to leave it out, then press <span class="ui">Save</span>.</p>
+</section>
+
+<!-- ================= 9 URGENT ================= -->
+<section class="chapter">
+<h2><span class="n">9</span> Urgent situations</h2>
+<p class="lede">Three tools, from mildest to strongest. Choose the mildest one that does the job.</p>
+<table>
+  <thead><tr><th style="width:30mm">Tool</th><th>What students see</th><th style="width:28mm">Who</th><th style="width:44mm">How long, how to stop</th></tr></thead>
+  <tbody>
+    <tr><td>Urgent tick</td><td>The notice comes first in the rotation, in red. Everything else still shows.</td><td>Everyone</td><td>Until its Show until date. Untick Urgent to stop.</td></tr>
+    <tr><td>Make emergency</td><td>Only this notice or poster rotates, in red (an exam moved, a closure). The side panels and ticker stay.</td><td>Everyone (only admins while approval is on)</td><td>Until the end of today, or its Show until date. <span class="ui">Stop emergency</span> on its row.</td></tr>
+    <tr><td>Emergency alert</td><td>A red text message covers <b>every screen</b> completely. Screens switch on even at night.</td><td>Admins</td><td>Until an admin presses <span class="ui">Clear alert</span>.</td></tr>
+  </tbody>
+</table>
+<div class="side wide-fig">
+  <div>
+    <h3>Emergency alert, step by step <span class="badge">Admins</span></h3>
+    <ol class="steps">
+      <li>Open <span class="ui">Emergency alert</span> in the menu.</li>
+      <li>Type a short, clear message: what happened and what to do, e.g. <i>Campus closed today due to weather. Stay safe.</i></li>
+      <li>Press <span class="ui">Show alert now</span>. Every screen turns red at once.</li>
+      <li>When it is over, press <span class="ui">Clear alert</span>.</li>
+    </ol>
+    <div class="warn"><b>Don’t forget to clear it</b>The alert stays on all screens until someone clears it, also overnight.</div>
+  </div>
+  <figure><img src="img/emergency.png" alt="Emergency alert page"><figcaption>The Emergency alert page.</figcaption></figure>
+</div>
+<h3>Pause</h3>
+<p><span class="ui">Pause</span> on any row takes that item off the screens straight away but keeps it. Use it when a notice is wrong or no longer needed today. <span class="ui">Resume</span> brings it back.</p>
+
+<h3>Approval</h3>
+<p>An admin can switch on <b>approval</b> (Settings → Advanced). Then a new or changed item from an editor shows <b>Waiting for approval</b> and does not appear on the screens until an admin presses <span class="ui">Approve</span> on its row. While approval is on, editors cannot change or delete an item that is already showing: they add a new one and ask an admin to remove the old one.</p>
+</section>
+
+<!-- ================= 10 ADMINS ================= -->
+<section class="chapter">
+<h2><span class="n">10</span> For admins: settings, users, backups</h2>
+<figure><img src="img/settings.png" alt="Settings page"><figcaption>Settings → Display.</figcaption></figure>
+<table>
+  <thead><tr><th style="width:44mm">Settings card</th><th>What you can set</th></tr></thead>
+  <tbody>
+    <tr><td>Display</td><td>College name, subtitle and logo; seconds per slide (10 at first); accent colour; screen labels in English, Urdu, or both; animations (Calm, Lively or Off); night hours when the screen is off (17:00 to 07:30 at first); weekdays when it is off all day (Saturday and Sunday at first); off on holidays from the Academic calendar.</td></tr>
+    <tr><td>Prayer times</td><td>Show prayer times on the screens (off at first). City (Peshawar), Asr method, and optional jamaat times, which show instead of the calculated times. No internet needed.</td></tr>
+    <tr><td>Islamic date and Ramadan</td><td>The Islamic date under the clock, and in Ramadan a sehri and iftar slide. A <b>correction</b> of −2 to +2 days for Pakistan’s moon sighting: compare with a Pakistani calendar, and check again when Ramadan, Eid and Muharram are announced.</td></tr>
+    <tr><td>Weather and air quality</td><td>Temperature and air quality in the header (needs internet). When the air is unhealthy (AQI above 150) or the day reaches 40 °C, an advice slide joins the rotation.</td></tr>
+    <tr><td>Phone notifications</td><td>Not set up yet: it needs a public web address from IT.</td></tr>
+    <tr><td>Advanced: Screens</td><td>Names for several screens (e.g. <i>library, cs-block</i>). Each item can then be shown on all screens or only some, under <b>Show on</b> in its form. Shows when each screen last checked in.</td></tr>
+    <tr><td>Advanced: Approval</td><td>Editors’ items wait for an admin before they show.</td></tr>
+    <tr><td>Your password</td><td>Change your own password (8 characters or more).</td></tr>
+    <tr><td>Backup</td><td>Download a full backup, restore one, and see the newest USB and laptop copies.</td></tr>
+  </tbody>
+</table>
+<figure><img src="img/settings-more.png" alt="More settings"><figcaption>Settings → Islamic date and Ramadan, and Weather and air quality. “Today shows as” previews the Islamic date with the correction.</figcaption></figure>
+
+<h3>Users</h3>
+<div class="side wide-fig">
+  <div>
+    <ol class="steps">
+      <li><span class="ui">Administration → Users</span>.</li>
+      <li>Under <b>Add a user</b>: a user name, a password of 8 characters or more, and the role (<b>Editor</b> or <b>Admin</b>). Press <span class="ui">Add user</span>.</li>
+      <li>Give the person their user name and password privately. They can change the password under Settings.</li>
+      <li>On a user’s row: change the role, <span class="ui">Set password</span> for a forgotten password, or <span class="ui">Remove</span> someone who has left. They are logged out at once.</li>
+    </ol>
+    <div class="tip"><b>Give each person their own account</b>Then the Activity page shows who changed what. Make most staff Editors; keep Admins to two or three people.</div>
+  </div>
+  <figure><img src="img/users.png" alt="Users page"><figcaption>The Users page.</figcaption></figure>
+</div>
+
+<h3>Activity</h3>
+<p><span class="ui">Administration → Activity</span> lists who changed what and when, newest first. The last 2000 actions are kept.</p>
+
+<h3>Backups</h3>
+<ul class="dots">
+  <li>The board keeps its own daily copy, and a nightly copy on the <b>USB stick</b> plugged into the board. Keep the stick plugged in.</li>
+  <li>After big changes, press <span class="ui">Settings → Backup → Download backup</span> and keep the file on another computer.</li>
+  <li><span class="ui">Restore from backup…</span> replaces <b>all</b> content and user accounts with the backup. It cannot be undone, so download a backup of the current content first.</li>
+</ul>
+
+<h3>Changes from home</h3>
+<p>The control panel works only on the campus network. For a quick change from home, an admin with the board’s Raspberry Pi Connect account can:</p>
+<ol class="steps">
+  <li>Open <b>connect.raspberrypi.com</b>, choose the board, open <b>Remote shell</b> and type <code>admin-window</code>.</li>
+  <li>Open <b>Screen sharing</b> for the same board. The control panel is in a window on top of the board: log in and make the change.</li>
+  <li>Close the panel window. The board is underneath, unchanged.</li>
+</ol>
+<div class="warn"><b>Keep it short</b>Anyone at the screen sees the panel while it is open, and screen sharing makes the board run hot. A bar about an “unsupported command-line flag” may appear at the top: it is expected, close it.</div>
+</section>
+
+<!-- ================= 11 TROUBLESHOOTING ================= -->
+<section class="chapter">
+<h2><span class="n">11</span> Messages and troubleshooting</h2>
+<h3>Messages at the top of the panel</h3>
+<p>The panel shows a yellow message at the top when something needs attention:</p>
+<figure><img src="img/alerts.png" alt="Messages at the top of the panel"></figure>
+<table>
+  <thead><tr><th style="width:58mm">Message</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>“Stop showing within 2 days: …”</td><td>These items have no last date and may stay up too long. Edit them and set <b>Show until</b>.</td></tr>
+    <tr><td>“The board’s clock is … behind”</td><td>The board lost its time after a power cut. An admin presses <span class="ui">Set the board’s clock to this computer’s time</span>, only when the computer’s own clock is right.</td></tr>
+    <tr><td>“… has nothing to show”</td><td>Every item for that screen has ended. Add one, or extend a <b>Show until</b> date.</td></tr>
+    <tr><td>“Screen … stopped checking in”</td><td>That screen is off or off the network: check its power and network cable.</td></tr>
+    <tr><td>Backup messages <span class="badge">Admins</span></td><td>Keep the USB stick plugged into the board. <span class="ui">Settings → Backup</span> shows the newest copy.</td></tr>
+  </tbody>
+</table>
+
+<h3>If something looks wrong</h3>
+<table>
+  <thead><tr><th style="width:52mm">Problem</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>The screen is black</td><td>Check that the TV is on and on the right input. The screen is dark on purpose outside college hours, on Saturday and Sunday, and on holidays in the Academic calendar.</td></tr>
+    <tr><td>After a power cut</td><td>Nothing to do. The board starts again by itself and shows the same content. Give it 2 minutes.</td></tr>
+    <tr><td>An item does not show</td><td>Check its label in the list: <b>Scheduled</b> (starts later), <b>Expired</b>, <b>Paused</b> or <b>Waiting for approval</b>. With several screens, check <b>Show on</b> in its form.</td></tr>
+    <tr><td>The weather is missing</td><td>The board has no internet. Everything else keeps working.</td></tr>
+    <tr><td>The Islamic date is a day off</td><td>An admin sets the correction under <span class="ui">Settings → Islamic date and Ramadan</span>.</td></tr>
+    <tr><td>A video is refused</td><td>Follow the panel’s message, or convert it with HandBrake, preset <i>Fast 1080p30</i>.</td></tr>
+    <tr><td>I can’t open the control panel</td><td>Make sure you are on the campus network and use the address from IT. From home, see “Changes from home” in chapter 10.</td></tr>
+    <tr><td>Still stuck</td><td>Pull the board’s power plug, wait 10 seconds and plug it back in. This is safe. Then tell IT.</td></tr>
+  </tbody>
+</table>
+</section>
+
+<!-- ================= 12 GOOD PRACTICE ================= -->
+<section class="chapter">
+<h2><span class="n">12</span> Good practice</h2>
+<div class="two">
+  <div>
+    <h3 style="margin-top:0">Write for a screen</h3>
+    <ul class="dots">
+      <li>Students read a slide in a few seconds while walking. Keep the headline short and put the most important fact first.</li>
+      <li>Write what a student must <b>do</b>, and by <b>when</b>.</li>
+      <li>Add a link so the QR code takes students to the details.</li>
+      <li>Use the <span class="ui">Preview</span> button before saving.</li>
+      <li>Urdu and English both work. Write the text yourself; don’t paste machine translations.</li>
+    </ul>
+    <h3>Keep the board fresh</h3>
+    <ul class="dots">
+      <li>Give every item a <b>last date</b> or <b>Show until</b>, so it removes itself.</li>
+      <li>Use <span class="ui">Urgent</span> rarely. If everything is urgent, nothing is.</li>
+      <li>Fewer, clearer slides are read more than many crowded ones.</li>
+      <li>Check the board with <span class="ui">Open display</span> after big changes.</li>
+    </ul>
+  </div>
+  <div>
+    <h3 style="margin-top:0">Protect people</h3>
+    <ul class="dots">
+      <li><b>Never</b> put a patient’s name or illness on a blood request.</li>
+      <li>Student photos only <b>with their permission</b>.</li>
+      <li>Don’t show scanned letters, signatures or staff phone numbers that are not meant for students.</li>
+      <li>Check every phone number on the Help &amp; complaints slide.</li>
+      <li>Keep your password private and log out on shared computers.</li>
+    </ul>
+    <div class="tip" style="margin-top:6mm"><b>Need help?</b>The panel has a short printable guide: <span class="ui">Staff guide (printable)</span>, bottom left. For accounts and passwords, ask an admin. For the screens and the network, ask IT.</div>
+  </div>
+</div>
+</section>
+
+</body>
+</html>
