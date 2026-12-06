@@ -102,8 +102,10 @@ const ICONS = {
   phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
 };
-const KIND_ICON = { card: "notice", notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat" };
-const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat", daily: "book", datesheets: "calendar", emergency: "alert",
+const KIND_ICON = { card: "notice", notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat",
+  classchange: "clock", helpline: "users", blood: "alert", achievement: "star" };
+const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat", daily: "book",
+  classchange: "clock", helpline: "users", blood: "alert", achievement: "star", datesheets: "calendar", emergency: "alert",
   settings: "settings", users: "users", activity: "activity",
   "cards-enrol": "userPlus", "cards-students": "card", "cards-return": "undo", "cards-settings": "cog" };
 function icon(name) {
@@ -205,7 +207,42 @@ const VIEWS = {
     empty: "No counselling hours yet. Add each teacher with the days and times students can come to them. Each day a slide in the rotation lists that day's teachers, times and rooms (8 to a slide); a time leaves the slide once it is over. Pause a teacher who is away.",
     describe: (i) => [slotsText(i.slots), i.location],
   },
+  classchange: {
+    title: "Class changes",
+    kinds: ["classchange"],
+    add: [["classchange", "Class change"]],
+    sort: (a, b) => (a.event_date || "").localeCompare(b.event_date || "") || (a.location || "").localeCompare(b.location || ""),
+    empty: "No class changes. Add a cancelled class, a room change, a teacher on leave or an extra class. Today's and tomorrow's show on a slide in the rotation, grouped by department, and each leaves by itself after its day.",
+    describe: (i) => [CC_TYPES[i.category], showDate(i.event_date), i.location, i.body],
+  },
+  helpline: {
+    title: "Help & complaints",
+    kinds: ["helpline"],
+    add: [["helpline", "Contact"]],
+    sort: (a, b) => (a.category === b.category ? a.sort - b.sort || a.id - b.id : a.category === "committee" ? -1 : 1),
+    movable: true,
+    empty: "No contacts yet. The HEC harassment policy asks that the inquiry committee's members are shown on notice boards: add each member, then helplines (e.g. Rescue 1122). They show together on one slide in the rotation.",
+    describe: (i) => [i.category === "committee" ? "Harassment inquiry committee" : "Helpline", i.location, i.body],
+  },
+  blood: {
+    title: "Blood donation",
+    kinds: ["blood"],
+    add: [["blood", "Blood request"]],
+    sort: (a, b) => b.id - a.id,
+    empty: "No blood requests. A request shows as a red slide in the rotation, before other notices, and leaves by itself after two days.",
+    describe: (i) => [i.category, i.location, i.body],
+  },
+  achievement: {
+    title: "Proud of you",
+    kinds: ["achievement"],
+    add: [["achievement", "Achievement"]],
+    sort: (a, b) => a.sort - b.sort || a.id - b.id,
+    movable: true,
+    empty: "No achievements yet. Celebrate a position holder, a prize, a sports win or a scholarship: the student's name, programme and what they achieved, with a photo only if they agree. Each shows for two weeks.",
+    describe: (i) => [i.location, i.media[0] ? "With photo" : "No photo"],
+  },
 };
+const CC_TYPES = { cancelled: "Cancelled", room: "Room changed", leave: "Teacher on leave", extra: "Extra class" };
 // Counselling hours: d is the weekday as JS getDay() counts it, 0 = Sunday (server.py clean_slots)
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const slotsText = (slots) => (slots || []).map((s) => `${WEEKDAYS[s.d].slice(0, 3)} ${s.from}–${s.to}`).join(", ");
@@ -275,8 +312,8 @@ async function render() {
       : i.screens && i.screens.length ? "only " + i.screens.join(", ") : "";
     const canFlag = st !== "pending" && (isAdmin() || settings.require_approval !== "1");
     return h("div", { class: "item" + (st === "pending" ? " is-pending" : st === "paused" ? " is-paused" : "") },
-      i.kind === "event" || i.kind === "calendar" || i.kind === "ticker" || i.kind === "counsel" ? h("div", { class: "kind-ic" }, icon(KIND_ICON[i.kind]))
-        : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : i.kind === "lostfound" ? "No photo" : "Text", KIND_ICON[i.kind]),
+      ["event", "calendar", "ticker", "counsel", "classchange", "helpline", "blood"].includes(i.kind) ? h("div", { class: "kind-ic" }, icon(KIND_ICON[i.kind]))
+        : thumb(i.media[0], i.kind === "countdown" ? "Countdown" : i.kind === "lostfound" || i.kind === "achievement" ? "No photo" : "Text", KIND_ICON[i.kind]),
       h("div", { class: "info" },
         h("div", { class: "t", dir: "auto" }, i.title || i.body.slice(0, 80) || "(untitled)"),
         h("div", { class: "s" },
@@ -355,7 +392,9 @@ async function sendToPhones(i) {
 
 // WhatsApp opens with the text filled in; staff pick the college's channel, community or group and press send.
 function shareText(i) {
-  if (i.kind === "counsel") return ""; // not news: no WhatsApp or phone button
+  if (i.kind === "counsel" || i.kind === "helpline") return ""; // not news: no WhatsApp or phone button
+  if (i.kind === "blood") return [`Blood needed: ${i.category}`, i.title, "Hospital: " + i.location, "Contact: " + i.body].filter(Boolean).join("\n"); // as push.py item_text
+  if (i.kind === "classchange") return [`${CC_TYPES[i.category]}: ${i.title}`, [showDate(i.event_date), i.location].filter(Boolean).join(", "), i.body].filter(Boolean).join("\n");
   const when = i.kind === "event" || i.kind === "calendar" || i.kind === "countdown" ? showDate(i.event_date) : "";
   const f = i.facts || {}, last = (i.kind === "notice" || i.kind === "media") && i.event_date ? "Last date: " + showDate(i.event_date) : "";
   const facts = [f.who && "For: " + f.who, ...(f.points || []).map((p) => "• " + p), f.action && "What to do: " + f.action, last,
@@ -512,6 +551,24 @@ function renderSettings() {
   const savePrayers = () => saveSettings({ prayers: p.show.checked ? "1" : "0", prayer_lat: p.lat.value.trim(), prayer_lon: p.lon.value.trim(), prayer_asr: p.asr.value,
     ...Object.fromEntries(PRAYERS.map(([k]) => ["jamaat_" + k, jam[k].value])) });
 
+  // Islamic date and weather
+  const hj = { on: h("input", { type: "checkbox", checked: settings.hijri === "1" }),
+    offset: h("select", null, ["-2", "-1", "0", "1", "2"].map((v) => h("option", { value: v, selected: (settings.hijri_offset || "0") === v },
+      v === "0" ? "No correction" : (v > 0 ? "+" : "") + v + (Math.abs(v) === 1 ? " day" : " days")))),
+    today: h("strong") };
+  const showHijri = () => {
+    try {
+      const d = new Date();
+      d.setDate(d.getDate() + parseInt(hj.offset.value, 10));
+      const f = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "long", year: "numeric" });
+      hj.today.textContent = f.resolvedOptions().calendar === "islamic-umalqura" ? f.format(d) : "(this browser can't show Islamic dates)";
+    } catch (e) { hj.today.textContent = "(this browser can't show Islamic dates)"; }
+  };
+  hj.offset.addEventListener("change", showHijri);
+  showHijri();
+  const wx = h("input", { type: "checkbox", checked: settings.weather === "1" });
+  const wxStatus = disk.weather || {};
+
   // Screens and approval
   const scr = h("input", { type: "text", value: (settings.screen_names || "").replace(/,/g, ", "), placeholder: "e.g. library, cs-block, admin-block" });
   const approval = h("input", { type: "checkbox", checked: settings.require_approval === "1" });
@@ -564,6 +621,19 @@ function renderSettings() {
       h("div", { class: "row" }, h("label", null, "City", p.city), h("label", null, "Latitude", p.lat), h("label", null, "Longitude", p.lon), h("label", null, "Asr", p.asr)),
       h("div", { class: "row jamaat" }, PRAYERS.map(([k, n]) => h("label", null, n + " jamaat ", h("span", { class: "hint" }, "(optional)"), jam[k]))),
       h("div", { class: "row end" }, h("button", { class: "primary", onclick: savePrayers }, "Save"))),
+    card("Islamic date and Ramadan",
+      h("label", { class: "check" }, hj.on, "Show the Islamic date under the clock, and in Ramadan a sehri and iftar slide"),
+      h("div", { class: "row" }, h("label", null, "Correction for Pakistan's moon sighting", hj.offset), h("p", null, "Today shows as: ", hj.today)),
+      h("p", { class: "muted" }, "The date is calculated (Umm al-Qura calendar), so it can be a day off from Pakistan's moon sighting. Compare it with a Pakistani calendar, " +
+        "and check again when Ruet-e-Hilal announces Ramadan, Eid and Muharram. Sehri ends at the start of Fajr and iftar is at Maghrib, calculated for the prayer times location above " +
+        "(never the jamaat times); students should still follow their local mosque's timetable."),
+      h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => saveSettings({ hijri: hj.on.checked ? "1" : "0", hijri_offset: hj.offset.value }) }, "Save"))),
+    card("Weather and air quality",
+      h("label", { class: "check" }, wx, "Show the temperature and air quality in the screens' header"),
+      h("p", { class: "muted" }, "Fetched from Open-Meteo every 30 minutes for the prayer times location (needs internet; hidden when the board is offline for 3 hours). " +
+        "The air quality is a model estimate, not a measuring station. When it is unhealthy (AQI above 150), or the day reaches 40 °C, a slide with advice joins the rotation."),
+      h("p", { class: "muted" }, wxStatus.error ? "Last try failed: " + wxStatus.error : wxStatus.at ? "Last updated " + new Date(wxStatus.at * 1000).toLocaleString() + "." : "Not fetched yet since the server started."),
+      h("div", { class: "row end" }, h("button", { class: "primary", onclick: () => saveSettings({ weather: wx.checked ? "1" : "0" }) }, "Save"))),
     pushCard(),
     h("details", { class: "advanced" }, h("summary", null, "Advanced: several screens, approval of editors' changes"),
     card("Screens",
@@ -991,7 +1061,8 @@ async function renderActivity() {
 }
 
 // ---------- editor ----------
-const KIND_TITLE = { card: "Notice card", notice: "Text notice", media: "Poster / PDF / Video", gallery: "Photo gallery", countdown: "Countdown", event: "Event", calendar: "Calendar entry", ticker: "Ticker message", lostfound: "Lost or found item", counsel: "Teacher's counselling hours" };
+const KIND_TITLE = { card: "Notice card", notice: "Text notice", media: "Poster / PDF / Video", gallery: "Photo gallery", countdown: "Countdown", event: "Event", calendar: "Calendar entry", ticker: "Ticker message", lostfound: "Lost or found item", counsel: "Teacher's counselling hours",
+  classchange: "Class change", helpline: "Help contact", blood: "Blood request", achievement: "Achievement" };
 let editing = null; // { kind, item, media, F }
 
 // Notice card types (server.py CARD_TYPES); the screen shows them in its own language.
@@ -1158,6 +1229,39 @@ function openEditor(kind, item, draft) {
         addSlot({ d: (last.d + 1) % 7 || 1, from: last.from, to: last.to }); } }, icon("plus"), "Add a day")));
     fields.push(h("p", { class: "muted" }, "On each of these days the teacher, the time and the place are on the screen's Counselling hours slide until the time is over."));
   }
+  if (kind === "classchange") {
+    F.category = h("select", null, Object.entries(CC_TYPES).map(([v, l]) => h("option", { value: v, selected: (it.category || "cancelled") === v }, l)));
+    F.date = h("input", { type: "date", value: (it.event_date || "").slice(0, 10) || daysFromNow(0).slice(0, 10), required: true });
+    fields.push(h("div", { class: "row" }, h("label", null, "What changed", F.category), h("label", null, "Day", F.date)));
+    fields.push(text("title", "Class", it.title, { maxlength: 120, required: true, placeholder: "e.g. BS CS 3rd · Data Structures" }));
+    fields.push(text("location", "Department ", it.location, { maxlength: 80, placeholder: "e.g. Computer Science" }));
+    fields.push(text("body", "Details ", it.body, { maxlength: 200, placeholder: "e.g. Now in Room 14 at 11:00 · Dr. Khan is on leave until Thursday" }));
+    fields.push(h("p", { class: "muted" }, "Shown on the Class changes slide on this day (and the day before, marked Tomorrow), then removed by itself."));
+  }
+  if (kind === "helpline") {
+    F.category = h("select", null, [["committee", "Harassment inquiry committee member"], ["helpline", "Helpline"]].map(([v, l]) =>
+      h("option", { value: v, selected: (it.category || "committee") === v }, l)));
+    fields.push(h("label", null, "Type", F.category));
+    fields.push(text("title", "Name", it.title, { maxlength: 120, required: true, placeholder: "e.g. Dr. Sadia Khan · or · Rescue" }));
+    fields.push(text("location", "Role or office ", it.location, { maxlength: 120, placeholder: "e.g. Convener, Room 5 Admin Block · or · Ambulance and fire" }));
+    fields.push(text("body", "Phone or contact", it.body, { maxlength: 60, required: true, dir: "ltr", placeholder: "e.g. 091-9216701 ext 220 · or · 1122" }));
+    fields.push(h("p", { class: "muted" }, "Check each number before saving: students will call it. Committee members come first on the slide; use the arrows in the list to set the order."));
+  }
+  if (kind === "blood") {
+    F.category = h("select", null, ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((g) => h("option", { value: g, selected: (it.category || "O+") === g }, g)));
+    fields.push(h("label", null, "Blood group", F.category));
+    fields.push(text("location", "Hospital", it.location, { maxlength: 120, required: true, placeholder: "e.g. Lady Reading Hospital, Peshawar" }));
+    fields.push(text("body", "Contact", it.body, { maxlength: 80, required: true, dir: "auto", placeholder: "e.g. 0300-1234567 (Ahmad, brother)" }));
+    fields.push(text("title", "Note (optional)", it.title, { maxlength: 120, placeholder: "e.g. 2 bags needed today" }));
+    fields.push(h("p", { class: "note" }, "Do not write the patient's name or illness: the screen is public. Shown in red before other notices until Show until (two days)."));
+  }
+  if (kind === "achievement") {
+    fields.push(text("title", "Student's name", it.title, { maxlength: 120, required: true, placeholder: "e.g. Ayesha Bibi" }));
+    fields.push(text("location", "Programme ", it.location, { maxlength: 120, placeholder: "e.g. BS Physics, 8th semester" }));
+    F.body = h("textarea", { dir: "auto", maxlength: 400, required: true, placeholder: "e.g. First position in the university, BS Physics 2026" }, it.body || "");
+    fields.push(h("label", null, "What they achieved", F.body));
+    fields.push(uploader("Photo (optional: only with the student's permission)", "image/png,image/jpeg,image/webp", true));
+  }
   if (kind === "ticker") {
     fields.push(text("title", "Message", it.title, { maxlength: 200, required: true, placeholder: "e.g. Library open until 10 pm during exams" }));
   }
@@ -1183,10 +1287,11 @@ function openEditor(kind, item, draft) {
   F.starts = h("input", { type: "datetime-local", value: dtValue(it.starts_at) });
   // A new gallery promotes a recent event: it ends by itself after a week unless changed.
   F.ends = h("input", { type: "datetime-local", value: !item && kind === "gallery" ? weekFromNow()
-    : !item && kind === "lostfound" ? daysFromNow(14) : dtValue(it.ends_at, true) });
+    : !item && (kind === "lostfound" || kind === "achievement") ? daysFromNow(14) : !item && kind === "blood" ? daysFromNow(2) : dtValue(it.ends_at, true) });
   const schedule = h("div", { class: "row" }, h("label", null, "Show from", F.starts), h("label", null, "Show until", F.ends));
   if (kind === "gallery") fields.push(h("p", { class: "muted" }, "Shown between these times. An empty Show from means now."), schedule);
   else if (kind === "lostfound") fields.push(h("p", { class: "muted" }, "Leaves the screen by itself after Show until. Press Returned (or Found) in the list once the owner has it."), schedule);
+  else if (kind === "blood" || kind === "achievement") fields.push(h("p", { class: "muted" }, "Leaves the screen by itself after Show until."), schedule);
   else more.push(h("p", { class: "muted" }, "Schedule: show only between these times (empty: from now, until deleted)"), schedule);
   if (more.length) fields.push(h("details", { class: "more", open: !!((kind !== "gallery" && (it.starts_at || it.ends_at)) || it.link || it.duration_s || (it.screens || []).length || (it.programmes || []).length) },
     h("summary", null, "More options ", h("span", { class: "hint" },

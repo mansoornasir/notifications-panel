@@ -34,6 +34,7 @@ import db
 import importer
 import push
 import qr
+import weather
 
 TYPES = {
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -46,7 +47,8 @@ UPLOAD_KIND = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "ima
                ".pdf": "pdf", ".mp4": "video", ".webm": "video"}
 MEDIA_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp|gif|mp4|webm)$")
 ROTATION_KINDS = ("notice", "media", "gallery", "countdown")  # shown in the main area, one after another
-KINDS = {"notice", "media", "gallery", "countdown", "event", "calendar", "ticker", "lostfound", "counsel"}
+KINDS = {"notice", "media", "gallery", "countdown", "event", "calendar", "ticker", "lostfound", "counsel",
+         "classchange", "helpline", "blood", "achievement"}
 GALLERY_MAX = 60  # photos in one gallery (admin.js has the same number)
 STARTED = secrets.token_hex(4)  # new on every start: screens reload to pick up updated pages
 # Every successful change through the API bumps this; screens wait on /api/changes and fetch new content at once.
@@ -66,7 +68,10 @@ def bump_changes():
     with CHANGES:
         change_n += 1
         CHANGES.notify_all()
-CATEGORIES = {"", "exam", "holiday", "registration", "event", "other", "lost", "found"}
+CATEGORIES = {"", "exam", "holiday", "registration", "event", "other"}  # calendar types; the kinds below have their own
+BLOOD_GROUPS = ("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")
+KIND_CATEGORIES = {"lostfound": ("lost", "found"), "classchange": ("cancelled", "room", "leave", "extra"),
+                   "helpline": ("committee", "helpline"), "blood": BLOOD_GROUPS}
 STATIC_ROOTS = {"display", "admin", "fonts"}
 SEEN = {}  # (screen IP, screen name) -> last time it fetched /api/display (memory only)
 SEEN_SINCE = {}  # same key -> first time seen
@@ -339,8 +344,9 @@ def validate_item(data):
     if progs and kind != "notice":
         raise ApiError(400, "Only a notice can be meant for some programmes")
     out["programmes"] = sorted({p.upper() for p in progs})
-    if out["category"] not in CATEGORIES:
-        raise ApiError(400, "Unknown category")
+    if out["category"] not in KIND_CATEGORIES.get(kind, CATEGORIES):
+        raise ApiError(400, {"lostfound": "Choose lost or found", "classchange": "Choose what changed",
+                             "helpline": "Choose committee or helpline", "blood": "Choose the blood group"}.get(kind, "Unknown category"))
     if out["priority"] not in ("normal", "urgent"):
         raise ApiError(400, "Unknown priority")
     d = data.get("duration_s")
@@ -363,25 +369,28 @@ def validate_item(data):
         if not (config.MEDIA_DIR / name).is_file():
             raise ApiError(400, "An uploaded file is missing (server restarted?). Please upload it again.")
     out["media"] = media
-    if kind == "lostfound":
-        if out["category"] not in ("lost", "found"):
-            raise ApiError(400, "Choose lost or found")
-        if len(media) > 1 or any(not re.search(r"\.(jpe?g|png|webp|gif)$", m, re.I) for m in media):
-            raise ApiError(400, "A lost or found item can have one photo")
-    elif out["category"] in ("lost", "found"):
-        raise ApiError(400, "Unknown category")
+    if kind in ("lostfound", "achievement") and (len(media) > 1 or any(not re.search(r"\.(jpe?g|png|webp|gif)$", m, re.I) for m in media)):
+        raise ApiError(400, "Add one photo at most")
+    if kind in ("classchange", "helpline", "blood") and media:
+        raise ApiError(400, "This item has no photo")
     out["slots"] = clean_slots(data.get("slots"), kind)
     out["facts"] = clean_facts(data.get("facts"), kind)
     out["fp"] = data.get("fp") or ""
     if not (out["fp"] == "" or isinstance(out["fp"], str) and FINGERPRINT.fullmatch(out["fp"])):
         raise ApiError(400, "Bad fingerprint")
-    if kind in ("notice", "media") and out["event_date"]:  # a deadline: the notice leaves after that day
+    if kind in ("notice", "media", "classchange") and out["event_date"]:  # a deadline or the day: it leaves after that day
         out["event_date"] = out["event_date"][:10]
         out["ends_at"] = out["ends_at"] or out["event_date"] + "T23:59"
-    if kind in ("event", "calendar", "ticker", "countdown", "lostfound", "counsel") and not out["title"]:
-        raise ApiError(400, "Title is required")
-    if kind in ("event", "calendar", "countdown") and not out["event_date"]:
+    if kind in ("event", "calendar", "ticker", "countdown", "lostfound", "counsel", "classchange", "helpline", "achievement") and not out["title"]:
+        raise ApiError(400, {"classchange": "Write the class or course", "achievement": "Write the student's name"}.get(kind, "Title is required"))
+    if kind in ("event", "calendar", "countdown", "classchange") and not out["event_date"]:
         raise ApiError(400, "Date is required")
+    if kind == "helpline" and not out["body"]:
+        raise ApiError(400, "Write the phone number or contact")
+    if kind == "blood" and not (out["location"] and out["body"]):
+        raise ApiError(400, "Write the hospital and a contact number")
+    if kind == "achievement" and not out["body"]:
+        raise ApiError(400, "Write what the student achieved")
     if kind == "notice" and not (out["title"] or out["body"]):
         raise ApiError(400, "Write a title or some text")
     if kind == "media" and not media:
@@ -437,6 +446,11 @@ def clean_settings(data):
         refs = {t["ref"] for k in daily.KINDS for t in texts.get(k) or []}
         # refs no longer in daily-texts.json (renamed or removed there) are dropped, so they can never block a save
         new["daily_skip"] = "\n".join(sorted(daily.skipped(new) & refs))
+    for k in ("weather", "hijri"):
+        if k in new and new[k] not in ("0", "1"):
+            raise ApiError(400, "Unknown setting")
+    if "hijri_offset" in new and new["hijri_offset"] not in ("-2", "-1", "0", "1", "2"):
+        raise ApiError(400, "The Islamic date correction must be -2 to 2 days")
     if "prayer_asr" in new and new["prayer_asr"] not in ("hanafi", "standard"):
         raise ApiError(400, "Unknown Asr method")
     for k, lim in (("prayer_lat", 90), ("prayer_lon", 180)):
@@ -671,7 +685,8 @@ def panel_warnings(con, admin):
             out.append(["warn", f"The laptop backup has not taken a copy since {last}. Is the laptop switched on and on"
                                 " the campus network? Its backup-log.txt says why."])
 
-    ending = [i for i in live if i["ends_at"] and minute(i["ends_at"], True) <= soon]
+    ending = [i for i in live if i["ends_at"] and minute(i["ends_at"], True) <= soon
+              and i["kind"] not in ("classchange", "blood")]  # short-lived on purpose
     if ending:
         names = ", ".join((i["title"] or (i["body"] or "")[:40] or i["kind"]) for i in ending[:3])
         more = f" and {len(ending) - 3} more" if len(ending) > 3 else ""
@@ -694,7 +709,8 @@ def describe(item):
     """Short label of an item for the activity log."""
     label = {"notice": "notice", "media": "poster/PDF/video", "gallery": "photo gallery", "countdown": "countdown", "event": "event",
              "calendar": "calendar entry", "ticker": "ticker message", "lostfound": "lost & found",
-             "counsel": "counselling hours"}.get(item["kind"], item["kind"])
+             "counsel": "counselling hours", "classchange": "class change", "helpline": "help contact",
+             "blood": "blood needed", "achievement": "achievement"}.get(item["kind"], item["kind"])
     title = item.get("title") or (item.get("body") or "")[:60]
     return f"{label}: {title}" if title else label
 
@@ -1230,7 +1246,8 @@ class Handler(BaseHTTPRequestHandler):
                     items.append({"id": -p["id"], "kind": "calendar", "category": "exam", "title": p["title"],
                                   "event_date": p["first"], "end_date": p["last"], "starts_at": None, "ends_at": None,
                                   "media": [], "screens": [], "priority": "normal", "sort": 0})
-            return self.send_json({"settings": s, "items": items, "daily": today_texts, "exams": papers}, etag=True)
+            wx = weather.current() if s.get("weather") == "1" else None
+            return self.send_json({"settings": s, "items": items, "daily": today_texts, "exams": papers, "weather": wx}, etag=True)
 
         if route == ("GET", "qr"):
             try:
@@ -1525,6 +1542,7 @@ class Handler(BaseHTTPRequestHandler):
                                    if me["role"] == "admin" else None,
                                    "https_error": TLS_ERROR if me["role"] == "admin" else "",
                                    "http_port": config.PORT, "now": time.time(), "daily": daily.status(),
+                                   "weather": weather.STATUS,
                                    "push": {"on": True, "url": config.PUSH_URL + "/push/", "status": push.STATUS,
                                             "subscribers": push.subscriber_count(self.db)} if push.enabled() else {"on": False},
                                    "warnings": panel_warnings(self.db, me["role"] == "admin")})
@@ -2022,6 +2040,24 @@ def daily_loop():
         time.sleep(600)
 
 
+def weather_loop():
+    """Weather and air quality for the header (weather.py), every 30 minutes while it is switched on."""
+    while True:
+        ok = True
+        try:
+            con = db.connect()
+            try:
+                s, ok = db.get_settings(con), clock_ok(con)
+            finally:
+                con.close()
+            if ok and s.get("weather") == "1" and s.get("prayer_lat") and s.get("prayer_lon"):
+                weather.refresh(s["prayer_lat"], s["prayer_lon"])
+        except Exception:
+            traceback.print_exc()
+        # After a power cut the clock is wrong until NTP syncs: check again in a minute, not 30.
+        time.sleep(60 if not ok else 600 if weather.STATUS["error"] else 1800)  # sooner after a failure: the network is often late after a power cut
+
+
 def backup_loop():
     while True:
         housekeeping()
@@ -2043,6 +2079,7 @@ def main():
         print(f"No admin account yet. Setup code for the control panel: {code}", flush=True)
     threading.Thread(target=backup_loop, daemon=True).start()
     threading.Thread(target=daily_loop, daemon=True).start()
+    threading.Thread(target=weather_loop, daemon=True).start()
     httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     httpd.daemon_threads = True
     start_https()

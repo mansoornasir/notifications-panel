@@ -202,6 +202,54 @@ aside section.lostfound h2 { margin-bottom: 0.6rem; }
 .tag.lost { background: #fff1d6; color: #8a5200; }
 .tag.found { background: #e3f5e8; color: #1e6b37; }
 
+/* Weather and air quality in the header (weather.py); US AQI colours */
+.wx { text-align: center; line-height: 1.25; white-space: nowrap; }
+#wx-t { font-size: 1.5rem; font-weight: 700; }
+#wx-a { display: inline-block; font-size: 1.05rem; font-weight: 700; padding: 0.05rem 0.55rem; border-radius: 0.4rem; margin-top: 0.15rem; }
+.wx-src { font-size: 0.7rem; opacity: 0.6; }
+html[lang=ur] #wx-t { font-size: 1.3rem; line-height: 1.3; }
+html[lang=ur] #wx-a { font-size: 0.95rem; line-height: 1.6; padding-block: 0; }
+#wx-a.aqi0, .advice .badge.aqi0 { background: #16a34a; color: #fff; }
+#wx-a.aqi1, .advice .badge.aqi1 { background: #facc15; color: #1c1206; }
+#wx-a.aqi2, .advice .badge.aqi2 { background: #f97316; color: #fff; }
+#wx-a.aqi3, .advice .badge.aqi3 { background: #dc2626; color: #fff; }
+#wx-a.aqi4, .advice .badge.aqi4 { background: #7e22ce; color: #fff; }
+#wx-a.aqi5, .advice .badge.aqi5 { background: #7f1d1d; color: #fff; }
+.advice .badge { text-transform: none; letter-spacing: 0; }
+.advice .nc-points { font-size: 2.4em; }
+
+/* Class changes: what changed as a coloured tag */
+.cc .x-what { white-space: nowrap; }
+.cc .x-class { white-space: normal; }
+.cc .x-what .tag { font-size: 0.6em; vertical-align: 0.15em; }
+.tag.cc-cancelled { background: #fde7e7; color: #a11d1d; }
+.tag.cc-room { background: #e6eefc; color: #1d4ea1; }
+.tag.cc-leave { background: #fff1d6; color: #8a5200; }
+.tag.cc-extra { background: #e3f5e8; color: #1e6b37; }
+
+/* Help & complaints: the number large, left to right */
+.help h2 { font-size: 2.6em; }
+.help .x-room { font-size: 1.15em; }
+
+/* Ramadan: the next sehri and iftar, large */
+.rm-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: 1.5em; margin-top: 0.6em; }
+.rm-cell { background: color-mix(in srgb, var(--tone) 10%, var(--card)); border-radius: 1rem; padding: 1em 1.4em; }
+.rm-l { font-size: 2em; font-weight: 700; color: color-mix(in srgb, var(--tone) 70%, #0b0d12); }
+.rm-t { display: block; white-space: nowrap; font-size: 4.6em; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* Blood needed: the group in a red drop */
+.blood-drop.side { flex: none; width: 26%; aspect-ratio: 1; align-self: center; margin: 3%; background: var(--urgent); color: #fff;
+  border-radius: 0 50% 50% 50%; transform: rotate(45deg); display: grid; place-items: center; box-shadow: 0 1rem 2.5rem rgba(185, 28, 28, 0.3); }
+.blood-drop bdi { transform: rotate(-45deg); font-size: 8rem; font-weight: 800; letter-spacing: -0.03em; }
+
+/* Proud of you: a round photo, or a medal when there is none */
+.proud .p-who { font-size: 2em; font-weight: 700; color: #2b323c; margin-bottom: 0.5em; }
+.notice.proud img.p-photo { width: 34%; height: auto; aspect-ratio: 1; align-self: center; object-fit: cover; border-radius: 50%;
+  border: 0.6rem solid var(--tone); }
+.proud .p-icon { flex: none; width: 30%; aspect-ratio: 1; align-self: center; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--tone) 14%, var(--card)); color: var(--tone); }
+.proud .p-icon .tap-i { width: 55%; height: 55%; }
+
 /* Prayer times strip */
 aside section.prayers { flex: none; padding: 1.1rem 1.25rem; }
 aside section.prayers h2 { margin-bottom: 0.7rem; }
@@ -494,6 +542,10 @@ html[data-motion] #dots span.on::after { animation: fill var(--dur, 10s) linear 
   .notice { flex-direction: column; padding: 3rem; }
   .notice img.side { width: 100%; height: 40%; }
   .cd-num { font-size: 10rem; }
+  .rm-times { grid-template-columns: 1fr; }
+  .cc .x-what { white-space: normal; width: 1%; }
+  #date .hijri { display: none; } /* no room beside the name and the weather: the Ramadan slide still has it */
+  .blood-drop.side, .proud .p-icon, .notice.proud img.p-photo { width: 40%; }
   #em-text { font-size: 3.6rem; }
 }
 

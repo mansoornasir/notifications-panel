@@ -175,6 +175,8 @@ def send_one(sub, body, key, urgent):
 
 def item_text(item):
     """A notice's text for phones and card taps: its key facts (notice card or poster) and then its body."""
+    if item.get("kind") == "blood":
+        return "\n".join(filter(None, [item.get("title"), "Hospital: " + item.get("location", ""), "Contact: " + item.get("body", "")]))
     f = item.get("facts") or {}
     deadline = item["event_date"][:10] if item.get("event_date") and item.get("kind") in ("notice", "media") else ""
     lines = [f.get("who") and "For: " + f["who"], *("• " + p for p in f.get("points") or []),
@@ -185,7 +187,8 @@ def item_text(item):
 
 def payload(item, settings):
     """The notification: title and text, cut to fit the push services' size limit (Urdu is 2-3 bytes a letter)."""
-    title = (item.get("title") or settings.get("name") or "Notice").strip()
+    title = ("Blood needed: " + item["category"] if item["kind"] == "blood"
+             else item.get("title") or settings.get("name") or "Notice").strip()
     text = item_text(item)
     if item["kind"] in ("event", "calendar", "countdown") and item.get("event_date"):
         text = " · ".join(filter(None, [item["event_date"].replace("T", " "), item.get("location"), text]))

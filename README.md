@@ -1,6 +1,6 @@
 # Campus Notice Board
 
-A Raspberry Pi display for students, with a control panel for staff. It shows text notices, posters, PDFs (one slide per page), short videos, countdowns, upcoming events, the academic calendar, prayer times, the Quran verse and hadees of the day, teachers' counselling hours, today's exam papers (read from the date sheet PDF), lost & found, a scrolling ticker and a full-screen emergency alert. Text can be in English and Urdu/Arabic, and the screen's own labels can be English, Urdu or both.
+A Raspberry Pi display for students, with a control panel for staff. It shows text notices, posters, PDFs (one slide per page), short videos, countdowns, upcoming events, the academic calendar, prayer times, the Quran verse and hadees of the day, teachers' counselling hours, today's exam papers (read from the date sheet PDF), class changes (cancelled, room changed, teacher on leave, extra class), lost & found, blood donation requests, student achievements ("Proud of you"), the harassment inquiry committee and helplines, the Islamic date with Ramadan sehri and iftar times, weather and air quality, a scrolling ticker and a full-screen emergency alert. Text can be in English and Urdu/Arabic, and the screen's own labels can be English, Urdu or both.
 
 It is built to survive power cuts: nothing is written in place, the database commits with full sync, half-finished uploads are removed on start, a damaged database is restored from the daily snapshot automatically, and the screen keeps showing the last content it has while the server is down.
 
@@ -33,10 +33,14 @@ On first visit to `/admin` you create the first admin account (user name and pas
 | Ticker | Short one-line messages that scroll along the bottom. |
 | Lost & found | Lost or found items, one at a time in a small box at the bottom right of the screen, with what it is, where it was found or last seen, where to collect it or whom to contact, and a photo (or an icon). An *Urgent* item (a lost student card, medicine) also gets a full red slide in the rotation. *Found* / *Returned* takes it off; items go away by themselves after two weeks. |
 | Counselling hours | Each teacher's weekly counselling times and room. Every day a slide in the rotation lists that day's teachers (8 to a slide); a time leaves the slide once it is over. Pause a teacher who is away. |
+| Class changes | Cancelled class, room changed, teacher on leave or extra class: the day, class, department and details. A slide near the start of the rotation lists today's and tomorrow's changes by department (tomorrow's marked *Tomorrow*); each leaves by itself after its day. |
+| Proud of you | A student's achievement: name, programme, what they achieved, and a photo only with the student's permission (a medal without one). Shown for two weeks. |
+| Blood donation | Blood group, hospital, contact and an optional note; never the patient's name. A red slide before other notices for two days. WhatsApp and phone sharing work. |
+| Help & complaints | The harassment inquiry committee's members (the HEC policy asks for them on notice boards) and helplines such as Rescue 1122. One slide in every rotation, the committee first. |
 | Quran and Hadees | Admins only. The Quran verse (IndoPak script, with Urdu), hadees (Urdu, Sahih al-Bukhari and Sahih Muslim) and coding challenge of the day, shown after the notices. For each: pause, seconds on screen, *Show a different one today*, *Never show this one*; under *All Quran verses* / *All hadees*, untick texts to leave them out. The verses and hadees are a hand-picked list in `daily-texts.json`, so no internet is needed; the coding challenge comes from LeetCode when the board is online. |
 | Exam date sheets | Upload the department's date sheet PDF (a Word/Excel table printed to PDF, not a scan). The board reads date, time, class, room and paper into a grid beside the PDF; rows it is unsure of are yellow. Check, fix and publish. On each exam day a *Today's papers* slide lists the day's papers under a heading per time slot, at most 10 papers a slide, which admins can change (*Papers on one slide*, 4 to 15; more papers means smaller text) (a busy day goes on to more slides, keeping each time slot together), until each paper ends. The exam period also shows in the Academic calendar. |
 | Emergency alert | Turns the whole screen red with your message until you clear it. Admins only. |
-| Settings | Name, subtitle, logo, seconds per slide, accent colour, screen language, night sleep hours, prayer times, screen names, approval, your password, backup download and restore, free storage, and when each screen last checked in. Editors see only their own password here. |
+| Settings | Name, subtitle, logo, seconds per slide, accent colour, screen language, night sleep hours, prayer times, Islamic date (with a ±2 day correction for Pakistan's moon sighting), weather and air quality, screen names, approval, your password, backup download and restore, free storage, and when each screen last checked in. Editors see only their own password here. |
 | Student cards | Own group in the menu: *Enrol a student* (step by step, the student types their own password), *Students* (counts, free cards, taps per day, search, link a card, remove, download the enrolment list, remove a graduating batch), *Card handed back* (deregister a returned card so it can be reused) and *Card settings*. Students then tap their card at the board to see their CMS summary. Admins only. See below. |
 | Users | Admins add, remove and change accounts. |
 | Activity | Who changed what and when (the last 2000 actions). |
@@ -62,6 +66,10 @@ Any item can have a **Show from / Show until** time, so content appears and expi
 **Accounts and approval.** Admins can do everything. Editors can add and change notices, events, the calendar and the ticker, but not settings, users, the emergency alert or backups. With *Settings → Approval* turned on, an editor's new or changed item waits (hidden from the screen) until an admin presses *Approve*. A note in the side menu shows how many are waiting. While approval is on, editors cannot change or delete an item that is already showing (otherwise an edit would take approved content off the screen unreviewed); they add a new one and an admin removes the old one.
 
 **Prayer times.** Off by default. Tick *Show prayer times on the screens* in *Settings → Prayer times*; the location is already Peshawar (choose another city or type latitude and longitude if needed). The times are calculated on the board itself (University of Islamic Sciences, Karachi method; Hanafi or standard Asr), so no internet is needed. You can set a fixed jamaat time for any prayer; it is shown instead of the calculated time. On Fridays Zuhr is shown as Jumu'ah. The next prayer is highlighted.
+
+**Islamic date and Ramadan.** On by default (*Settings → Islamic date and Ramadan*). The header shows the Islamic date from the browser's Umm al-Qura calendar, moved by a correction of -2 to +2 days to match Pakistan's moon sighting: compare it with a Pakistani calendar after installing, and again when Ramadan, Eid and Muharram are announced. In Ramadan a slide shows the next sehri (ends at the calculated start of Fajr, never a jamaat time) and iftar (Maghrib) for the prayer location, each only on days that are in Ramadan. It works offline.
+
+**Weather and air quality.** On by default (*Settings → Weather and air quality*). Every 30 minutes the server fetches the temperature and the US AQI for the prayer location from [Open-Meteo](https://open-meteo.com) (free, no key, CC BY 4.0, credited on screen) into `weather.json`. The header shows them; both the server and the screen hide them once they are 3 hours old, so a board without internet shows nothing rather than old air. When the AQI is above 150 or the day reaches 40 °C, an advice slide joins the rotation. The AQI is Open-Meteo's model estimate, not a station reading.
 
 **More than one screen.** In *Settings → Screens*, name your screens (for example `library, cs-block`). Each item then has a *Show on* choice: all screens, or only some. A screen with a name opens `/display?screen=<name>`; a screen without one shows only items meant for all screens.
 
@@ -133,7 +141,7 @@ To update the app later, run `bash deploy/push.sh <user>@<pi-address>` again. Th
 
 ### Demo content
 
-To show the board or train staff, add one or more items of every kind (text notices, a notice card of each type, posters with and without key facts, a gallery, a countdown, events, calendar entries, ticker lines, lost & found, counselling hours, a paused notice and an exam date sheet). Dates count from the day you run it. On the Pi:
+To show the board or train staff, add one or more items of every kind (text notices, a notice card of each type, posters with and without key facts, a gallery, a countdown, events, calendar entries, ticker lines, lost & found, counselling hours, class changes, help contacts (a made-up committee plus Rescue 1122 and Police 15), a blood request, two achievements, a paused notice and an exam date sheet). Dates count from the day you run it. On the Pi:
 
 ```
 cd /data/notice-board/app && DATA_DIR=/data/notice-board/data python3 deploy/demo-data.py
@@ -272,6 +280,7 @@ qr.py       QR code maker (SVG)
 importer.py reads Excel (.xlsx) and CSV files for import
 examsheet.py reads exam date sheet PDFs into papers (needs pdftotext from poppler-utils)
 daily.py    Quran verse, hadees and coding challenge of the day; the texts are in daily-texts.json
+weather.py  weather and air quality for the header, from Open-Meteo
 config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM, PDFTOTEXT, ADMIN_ALLOW, TLS_CERT, TLS_KEY, HTTPS_PORT, PUSH_PORT, PUSH_URL)
 static/display/   TV page (prayer.js: prayer time calculation)
 static/push/      students' sign-up page for phone notifications, and its service worker

@@ -13,6 +13,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
   id INTEGER PRIMARY KEY,
   kind TEXT NOT NULL,              -- notice | media | gallery | countdown | event | calendar | ticker | lostfound | counsel
+                                 --   | classchange | helpline | blood | achievement
   title TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
   media TEXT NOT NULL DEFAULT '[]',-- JSON list of file names in MEDIA_DIR
@@ -142,6 +143,9 @@ DEFAULT_SETTINGS = {
     "prayer_lat": "34.0151",   # Peshawar; the prayer times panel is hidden when the location is cleared
     "prayer_lon": "71.5249",
     "prayer_asr": "hanafi",  # hanafi | standard
+    "hijri": "1",  # Islamic date under the clock, and the Ramadan sehri/iftar slide (uses the prayer location)
+    "hijri_offset": "0",  # days added to the Umm al-Qura date to match Pakistan's moon sighting (-2..2)
+    "weather": "1",  # weather and air quality in the header (weather.py, needs internet; hidden without it)
     "jamaat_fajr": "", "jamaat_zuhr": "", "jamaat_asr": "", "jamaat_maghrib": "", "jamaat_isha": "",
     "cms_enabled": "0",   # 1 = students can tap a card (for now: type their roll number) to see their CMS summary
     "cms_seconds": "15",  # how long the summary stays on screen

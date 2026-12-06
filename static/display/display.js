@@ -59,6 +59,17 @@ const LABELS = {
     forWho: "For", toDo: "What to do", contact: "Contact",
     ct_general: "Notice", ct_scholarship: "Scholarship", ct_internship: "Internship", ct_jobs: "Jobs", ct_training: "Training",
     ct_admission: "Admissions", ct_exam: "Exams", ct_event: "Event",
+    cc: "Class changes", cc_cancelled: "Cancelled", cc_room: "Room changed", cc_leave: "Teacher on leave", cc_extra: "Extra class",
+    help: "Help & complaints", help_head: "Need help? Talk to us in confidence", help_committee: "Harassment inquiry committee", help_helpline: "Helplines",
+    blood: "Blood needed", bloodAt: "Hospital", proud: "Proud of you",
+    ramadan: "Ramadan Mubarak", ramadanSoon: "Ramadan begins tomorrow", sehri0: "Sehri ends today", sehri1: "Sehri ends tomorrow",
+    iftar0: "Iftar today", iftar1: "Iftar tomorrow",
+    air: "Air", aqi0: "Good", aqi1: "Moderate", aqi2: "Unhealthy for some", aqi3: "Unhealthy", aqi4: "Very unhealthy", aqi5: "Hazardous",
+    wx_clear: "Clear", wx_partly: "Partly cloudy", wx_cloudy: "Cloudy", wx_fog: "Fog", wx_drizzle: "Drizzle", wx_rain: "Rain", wx_snow: "Snow", wx_storm: "Thunderstorm",
+    airHead: "The air is unhealthy today", airTips: ["Wear a mask outdoors", "Avoid sports and running outside", "Asthma? Keep your inhaler with you"],
+    heatHead: "Very hot today", heatTips: ["Drink plenty of water", "Stay in the shade", "Avoid the midday sun"],
+    maxTemp: "Highest today", wxSource: "Estimate from Open-Meteo",
+    hijri: ["Muharram", "Safar", "Rabi al-Awwal", "Rabi al-Thani", "Jumada al-Ula", "Jumada al-Thani", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qadah", "Dhu al-Hijjah"],
   },
   ur: {
     events: "آنے والی تقریبات", calendar: "تعلیمی کیلنڈر", updates: "تازہ ترین", prayers: "اوقاتِ نماز",
@@ -75,9 +86,21 @@ const LABELS = {
     forWho: "کس کے لیے", toDo: "کیا کریں", contact: "رابطہ",
     ct_general: "اطلاع", ct_scholarship: "اسکالرشپ", ct_internship: "انٹرن شپ", ct_jobs: "ملازمتیں", ct_training: "تربیت",
     ct_admission: "داخلے", ct_exam: "امتحانات", ct_event: "تقریب",
+    cc: "کلاسوں میں تبدیلی", cc_cancelled: "منسوخ", cc_room: "کمرہ تبدیل", cc_leave: "استاد رخصت پر", cc_extra: "اضافی کلاس",
+    help: "مدد اور شکایات", help_head: "مدد چاہیے؟ رازداری سے بات کریں", help_committee: "ہراسانی کی انکوائری کمیٹی", help_helpline: "ہیلپ لائنز",
+    blood: "خون کی ضرورت ہے", bloodAt: "ہسپتال", proud: "ہمیں آپ پر فخر ہے",
+    ramadan: "رمضان مبارک", ramadanSoon: "رمضان کل سے شروع", sehri0: "آج سحری کا اختتام", sehri1: "کل سحری کا اختتام",
+    iftar0: "آج افطار", iftar1: "کل افطار",
+    air: "ہوا", aqi0: "اچھی", aqi1: "معتدل", aqi2: "بعض کے لیے مضر", aqi3: "مضرِ صحت", aqi4: "انتہائی مضر", aqi5: "خطرناک",
+    wx_clear: "صاف", wx_partly: "جزوی ابر آلود", wx_cloudy: "ابر آلود", wx_fog: "دھند", wx_drizzle: "بوندا باندی", wx_rain: "بارش", wx_snow: "برف باری", wx_storm: "گرج چمک کے ساتھ بارش",
+    airHead: "آج ہوا مضرِ صحت ہے", airTips: ["باہر ماسک پہنیں", "باہر کھیل اور دوڑ سے گریز کریں", "دمہ ہو تو انہیلر ساتھ رکھیں"],
+    heatHead: "آج شدید گرمی ہے", heatTips: ["زیادہ پانی پئیں", "سائے میں رہیں", "دوپہر کی دھوپ سے بچیں"],
+    maxTemp: "آج زیادہ سے زیادہ", wxSource: "Estimate from Open-Meteo",
+    hijri: ["محرم", "صفر", "ربیع الاول", "ربیع الثانی", "جمادی الاول", "جمادی الثانی", "رجب", "شعبان", "رمضان", "شوال", "ذوالقعدہ", "ذوالحجہ"],
   },
 };
 const HEADINGS = new Set(["events", "calendar", "updates", "prayers", "alert", "scan", "daily_hadith", "daily_quran", "daily_code", "exams_today", "counsel", "counsel_head",
+  "cc", "help", "help_head", "help_committee", "help_helpline", "blood", "proud", "ramadan", "airHead", "heatHead",
   "lastDate", "ct_general", "ct_scholarship", "ct_internship", "ct_jobs", "ct_training", "ct_admission", "ct_exam", "ct_event"]);
 const lang = () => (["en", "ur", "both"].includes(data.settings.language) ? data.settings.language : "en");
 function t(key) {
@@ -98,6 +121,37 @@ const fDayMon = (d) => fmt({ day: "numeric", month: "short" }).format(d);
 const fTime = (d) => fmt({ hour: "numeric", minute: "2-digit" }).format(d);
 const fWeekday = (d) => fmt({ weekday: "short" }).format(d);
 const fLong = (d) => fmt({ weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
+const ymd = (d) => d.toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+
+// Islamic date of a day: { d, m (1-12), y } by the Umm al-Qura calendar, moved by Settings' correction (hijri_offset)
+// to match Pakistan's moon sighting. null when switched off or the browser can't (then nothing Islamic-dated shows).
+let hijriFmt;
+function hijri(date) {
+  if (data.settings.hijri !== "1") return null;
+  try {
+    const d = new Date(date);
+    d.setDate(d.getDate() + (parseInt(data.settings.hijri_offset, 10) || 0));
+    hijriFmt = hijriFmt || new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { day: "numeric", month: "numeric", year: "numeric" });
+    // A browser without this calendar quietly falls back to the Gregorian one: September would count as Ramadan
+    if (hijriFmt.resolvedOptions().calendar !== "islamic-umalqura") return null;
+    const parts = hijriFmt.formatToParts(d);
+    const n = (type) => parseInt((parts.find((p) => p.type === type) || {}).value, 10);
+    const h = { d: n("day"), m: n("month"), y: n("year") };
+    return h.d >= 1 && h.d <= 30 && h.m >= 1 && h.m <= 12 && h.y > 1400 && h.y < 1600 ? h : null;
+  } catch (e) { return null; }
+}
+const hijriText = (h) => (lang() === "ur" ? `${h.d} ${LABELS.ur.hijri[h.m - 1]} ${h.y}ھ` : `${h.d} ${LABELS.en.hijri[h.m - 1]} ${h.y} AH`);
+
+// Weather and air quality (weather.py): only while fresh, by the screen's own clock too (the cache outlives the network)
+function wxNow() {
+  const w = data.weather, age = w ? nowMs() - w.at * 1000 : -1;
+  return data.settings.weather === "1" && w && clockOk() && age > -600000 && age < 3 * 3600000 ? w : null;
+}
+const aqiBand = (a) => (a <= 50 ? 0 : a <= 100 ? 1 : a <= 150 ? 2 : a <= 200 ? 3 : a <= 300 ? 4 : 5); // US EPA bands
+const WX = [[[0], "clear"], [[1, 2], "partly"], [[3], "cloudy"], [[45, 48], "fog"], [[51, 53, 55, 56, 57], "drizzle"],
+  [[61, 63, 65, 66, 67, 80, 81, 82], "rain"], [[71, 73, 75, 77, 85, 86], "snow"], [[95, 96, 99], "storm"]]; // WMO weather codes
+const wxWord = (code) => { const m = WX.find(([codes]) => codes.includes(code)); return m ? t("wx_" + m[1]) : ""; };
+const HEAT_C = 40; // an advice slide from this day's highest temperature up
 
 // ---------- dates ----------
 // Pi has no battery clock: after a power cut without network the time can be far in the past,
@@ -200,16 +254,19 @@ function countdownLive(item) {
 
 function buildSlides() {
   if (PREVIEW && previewItem && previewItem.kind === "counsel") return counselSlides();
+  if (PREVIEW && previewItem && previewItem.kind === "classchange") return classSlides();
+  if (PREVIEW && previewItem && previewItem.kind === "helpline") return helpSlides();
   // An urgent lost & found item (a lost ID card, medicine) also gets a full slide, besides the small box
-  const inRotation = (i) => ROTATION.includes(i.kind) || (i.kind === "lostfound" && i.priority === "urgent");
+  const inRotation = (i) => ROTATION.includes(i.kind) || i.kind === "blood" || i.kind === "achievement" || (i.kind === "lostfound" && i.priority === "urgent");
+  const first = (i) => (i.priority === "urgent" || i.kind === "blood" ? 0 : 1); // a blood request goes with the urgent notices
   let items = data.items.filter((i) => inRotation(i) && isLive(i) && (i.kind !== "countdown" || countdownLive(i)));
   if (PREVIEW && previewItem && inRotation(previewItem)) items = [previewItem];
   // Emergency event: only the newest pinned item shows, nothing rotates (until its Show until, usually end of day)
   const pinned = items.filter((i) => i.pinned).sort((a, b) => b.id - a.id);
   if (pinned.length) items = [{ ...pinned[0], priority: "urgent" }]; // always red, whatever its saved priority
-  items.sort((a, b) => (a.priority === "urgent" ? 0 : 1) - (b.priority === "urgent" ? 0 : 1) || a.sort - b.sort || a.id - b.id);
-  // Exam day: today's papers first, one slide per time slot that has not ended yet
-  const slides = PREVIEW && previewItem || pinned.length ? [] : examSlides();
+  items.sort((a, b) => first(a) - first(b) || a.sort - b.sort || a.id - b.id);
+  // Exam day: today's papers first, one slide per time slot that has not ended yet; then class changes and air or heat advice
+  const slides = PREVIEW && previewItem || pinned.length ? [] : [...examSlides(), ...classSlides(), ...adviceSlides()];
   for (const item of items) {
     if (item.kind === "media" || item.kind === "gallery") { // each PDF page or gallery photo is its own slide
       item.media.forEach((file, page) => slides.push({ item, file, page, key: item.id + ":" + file + ":" + page }));
@@ -219,7 +276,7 @@ function buildSlides() {
   }
   // Counselling hours and the slides of the day (daily.py) after the notices; not in the editor's preview, which shows one item.
   if (!(PREVIEW && previewItem) && !pinned.length) {
-    slides.push(...counselSlides());
+    slides.push(...counselSlides(), ...helpSlides(), ...ramadanSlides());
     for (const [k, secs] of [["quran", 20], ["hadith", 20], ["code", 12]]) {
       const d = (data.daily || {})[k];
       if (d) slides.push({ item: { id: "daily-" + k, kind: "daily", daily: k, d, media: [], link: d.link || "",
@@ -304,6 +361,165 @@ function counselSlides() {
       item: { id: "counsel-" + n, kind: "counsel", rows: page, media: [], link: "", duration_s: Math.min(25, 10 + page.length * 2) } });
   }
   return slides;
+}
+
+// Class changes (panel: Class changes): today's and tomorrow's, under a heading per department, CC_LINES lines a slide.
+const CC_LINES = 10;
+function classSlides() {
+  if (!clockOk() && !PREVIEW) return [];
+  const now = new Date(nowMs()), tmr = new Date(now);
+  tmr.setDate(tmr.getDate() + 1);
+  const days = [ymd(now), ymd(tmr)];
+  const draft = PREVIEW && previewItem && previewItem.kind === "classchange" ? previewItem : null;
+  const list = (draft ? [draft] : data.items.filter((i) => i.kind === "classchange" && isLive(i) && days.includes((i.event_date || "").slice(0, 10))))
+    .sort((a, b) => (a.event_date || "").localeCompare(b.event_date || "") || (a.location || "").localeCompare(b.location || "") || a.title.localeCompare(b.title));
+  return pageRows(list, (i) => i.location || "", CC_LINES).map((pg, n) => ({ file: null,
+    key: "cc:" + days[0] + ":" + n + ":" + JSON.stringify(pg.map((i) => [i.id, i.title, i.body, i.location, i.category, i.event_date])),
+    item: { id: "cc-" + n, kind: "classchange", rows: pg, tomorrow: days[1], media: [], link: "", duration_s: Math.min(30, 10 + pg.length * 2) } }));
+}
+
+// Rows cut into slides of at most `lines` lines, counting a heading line each time the group changes.
+function pageRows(rows, group, lines) {
+  const out = [];
+  let page = [], used = 0;
+  for (const r of rows) {
+    const cost = page.length && group(r) === group(page[page.length - 1]) ? 1 : 2;
+    if (page.length && used + cost > lines) { out.push(page); page = []; used = 0; }
+    used += page.length ? cost : 2;
+    page.push(r);
+  }
+  if (page.length) out.push(page);
+  return out;
+}
+
+// A table with a heading row whenever the group changes (class changes by department, help contacts by committee/helpline)
+function groupTable(rows, group, heading, cells) {
+  const table = el("table", "x-table");
+  let last = null;
+  for (const r of rows) {
+    if (group(r) !== last) {
+      last = group(r);
+      if (last || heading(r)) {
+        const tr = el("tr", "x-slot"), td = el("td", null, heading(r));
+        td.colSpan = 3;
+        td.dir = "auto";
+        tr.append(td);
+        table.append(tr);
+      }
+    }
+    const tr = el("tr");
+    tr.append(...cells(r));
+    table.append(tr);
+  }
+  return table;
+}
+
+function renderClassChanges(item) {
+  const box = el("div", "slide notice daily exams cc tone3");
+  const text = el("div", "text");
+  text.append(el("span", "d-chip", t("cc")));
+  text.append(groupTable(item.rows, (i) => i.location || "", (i) => i.location, (i) => {
+    const what = el("td", "x-what");
+    what.append(el("span", "tag cc-" + i.category, t("cc_" + i.category)));
+    if ((i.event_date || "").slice(0, 10) === item.tomorrow) what.append(el("span", "tag", t("tomorrow")));
+    const cls = el("td", "x-class", i.title), note = el("td", "x-paper", i.body);
+    cls.dir = note.dir = "auto";
+    return [what, cls, note];
+  }));
+  box.append(text);
+  return box;
+}
+
+// Help & complaints (panel: Help & complaints): the harassment inquiry committee first (HEC policy: its members'
+// contacts must be on notice boards), then helplines. Always in the rotation.
+const HELP_LINES = 10;
+function helpSlides() {
+  const draft = PREVIEW && previewItem && previewItem.kind === "helpline" ? previewItem : null;
+  const order = { committee: 0, helpline: 1 };
+  const list = (draft ? [draft] : data.items.filter((i) => i.kind === "helpline" && isLive(i)))
+    .sort((a, b) => order[a.category] - order[b.category] || a.sort - b.sort || a.id - b.id);
+  return pageRows(list, (i) => i.category, HELP_LINES).map((pg, n) => ({ file: null,
+    key: "help:" + n + ":" + JSON.stringify(pg.map((i) => [i.id, i.title, i.location, i.body, i.category])),
+    item: { id: "help-" + n, kind: "helpline", rows: pg, media: [], link: "", duration_s: Math.min(25, 10 + pg.length * 2) } }));
+}
+
+function renderHelp(item) {
+  const box = el("div", "slide notice daily exams help tone2");
+  const text = el("div", "text");
+  text.append(el("span", "d-chip", t("help")), el("h2", null, t("help_head")));
+  text.append(groupTable(item.rows, (i) => i.category, (i) => t("help_" + i.category), (i) => {
+    const who = el("td", "x-class", i.title), role = el("td", "x-paper", i.location), phone = el("td", "x-room");
+    who.dir = role.dir = "auto";
+    phone.append(el("bdi", null, i.body));
+    return [who, role, phone];
+  }));
+  box.append(text);
+  return box;
+}
+
+// Ramadan: the next sehri (ends at the start of Fajr, never the jamaat time) and iftar (Maghrib), each only when
+// that day is in Ramadan by the Islamic date. Needs the prayer location, not the prayer times panel.
+function ramadanSlides() {
+  const s = data.settings, lat = parseFloat(s.prayer_lat), lon = parseFloat(s.prayer_lon);
+  if (!isFinite(lat) || !isFinite(lon) || !clockOk() || typeof prayerTimes !== "function") return [];
+  const now = new Date(nowMs()), rows = [];
+  for (const [k, label] of [["fajr", "sehri"], ["maghrib", "iftar"]]) {
+    for (const add of [0, 1]) {
+      const day = new Date(now);
+      day.setDate(day.getDate() + add);
+      day.setHours(12, 0, 0, 0);
+      const when = prayerTimes(day, lat, lon, s.prayer_asr)[k];
+      if (!when || when <= now) continue;
+      const h = hijri(day);
+      if (h && h.m === 9) rows.push({ label: label + add, when });
+      break;
+    }
+  }
+  if (!rows.length) return [];
+  rows.sort((a, b) => a.when - b.when);
+  const today = hijri(now);
+  const head = today && today.m === 9 ? hijriText(today) : t("ramadanSoon");
+  return [{ file: null, key: "ramadan:" + head + ":" + rows.map((r) => r.label + fTime(r.when)).join(","),
+    item: { id: "ramadan", kind: "ramadan", head, rows, media: [], link: "", duration_s: 12 } }];
+}
+
+function renderRamadan(item) {
+  const box = el("div", "slide notice daily ramadan tone1");
+  const text = el("div", "text");
+  text.append(el("span", "d-chip", t("ramadan")), el("h2", null, item.head));
+  const grid = el("div", "rm-times");
+  for (const r of item.rows) {
+    const cell = el("div", "rm-cell");
+    cell.append(el("div", "rm-l", t(r.label)), el("bdi", "rm-t", fTime(r.when)));
+    grid.append(cell);
+  }
+  text.append(grid);
+  box.append(text);
+  return box;
+}
+
+// Air or heat advice: a slide while the air is unhealthy (US AQI above 150) or today reaches HEAT_C.
+function adviceSlides() {
+  const w = wxNow();
+  if (!w) return [];
+  const out = [];
+  if (w.aqi != null && w.aqi > 150) out.push({ kind: "air", head: "airHead", tips: "airTips", value: `${t("air")} ${w.aqi} · ${t("aqi" + aqiBand(w.aqi))}`, level: aqiBand(w.aqi) });
+  if (w.max >= HEAT_C) out.push({ kind: "heat", head: "heatHead", tips: "heatTips", value: `${t("maxTemp")} ${w.max}°C`, level: 5 });
+  return out.map((a) => ({ file: null, key: "advice:" + a.kind + ":" + a.value,
+    item: { id: "advice-" + a.kind, kind: "advice", a, media: [], link: "", duration_s: 12 } }));
+}
+
+function renderAdvice(a) {
+  const box = el("div", "slide notice advice urgent");
+  const text = el("div", "text");
+  text.append(el("span", "badge aqi" + a.level, a.value), el("h2", null, t(a.head)));
+  const ul = el("ul", "nc-points");
+  for (const tip of LABELS[lang() === "ur" ? "ur" : "en"][a.tips]) ul.append(el("li", null, tip));
+  const src = el("p", "nc-src", t("wxSource"));
+  src.dir = "ltr";
+  text.append(ul, src);
+  box.append(text);
+  return box;
 }
 
 function renderCounsel(rows) {
@@ -462,6 +678,38 @@ function renderSlide(s) {
     box = renderExams(item.papers);
   } else if (item.kind === "counsel") {
     box = renderCounsel(item.rows);
+  } else if (item.kind === "classchange") {
+    box = renderClassChanges(item);
+  } else if (item.kind === "helpline") {
+    box = renderHelp(item);
+  } else if (item.kind === "ramadan") {
+    box = renderRamadan(item);
+  } else if (item.kind === "advice") {
+    box = renderAdvice(item.a);
+  } else if (item.kind === "blood") { // a request for blood donors: red, with the group large
+    box = el("div", "slide notice urgent lf-slide blood-slide");
+    const text = el("div", "text");
+    text.append(el("span", "badge", t("blood")));
+    if (item.title) text.append(el("h2", null, item.title));
+    for (const [label, value] of [["bloodAt", item.location], ["contact", item.body]]) {
+      const row = el("p", "lf-row");
+      if (lang() === "ur") row.dir = "rtl"; // Urdu label first, on the right (dir=auto would not see it: el() gives every child its own dir)
+      row.append(el("b", null, t(label)), el("bdi", null, value));
+      text.append(row);
+    }
+    const drop = el("div", "blood-drop side"), g = el("bdi", null, item.category.replace("-", "\u2212"));
+    g.dir = "ltr";
+    drop.append(g);
+    box.append(text, drop);
+  } else if (item.kind === "achievement") { // "Proud of you": the photo is optional (many students prefer none)
+    box = el("div", "slide notice daily proud tone" + (Math.abs(item.id || 0) % 5));
+    const text = el("div", "text");
+    text.append(el("span", "d-chip", t("proud")), el("h2", null, item.title));
+    if (item.location) { const who = el("p", "p-who", item.location); who.dir = "auto"; text.append(who); }
+    text.append(richText(item.body));
+    box.append(text);
+    if (item.media[0]) { const img = el("img", "p-photo side"); img.src = mediaUrl(item.media[0]); box.append(img); }
+    else { const ic = el("div", "p-icon side"); ic.append(tapIcon("award")); box.append(ic); }
   } else if (item.kind === "lostfound") { // urgent only: the box's item as a full red slide
     box = el("div", "slide notice urgent lf-slide");
     const text = el("div", "text"), lost = item.category === "lost";
@@ -469,6 +717,7 @@ function renderSlide(s) {
     for (const [label, value] of [[lost ? "lfLostAt" : "lfFoundAt", item.location], [lost ? "lfContact" : "lfCollect", item.body]]) {
       if (!value) continue;
       const row = el("p", "lf-row");
+      if (lang() === "ur") row.dir = "rtl"; // Urdu label first, on the right (dir=auto would not see it: el() gives every child its own dir)
       row.append(el("b", null, t(label)), el("bdi", null, value));
       text.append(row);
     }
@@ -923,8 +1172,29 @@ function tickClock() {
       if (c < 0) box.textContent = time;
       else box.replaceChildren(time.slice(0, c), el("span", "colon", ":"), time.slice(c + 1));
     }
-    $("date").textContent = fLong(now);
+    const h = hijri(now);
+    const day = fLong(now) + (h ? hijriText(h) : "");
+    if ($("date").dataset.d !== day) {
+      $("date").dataset.d = day;
+      const hs = h ? el("span", "hijri", " · ") : null; // each date isolated, so Urdu and English parts keep their order
+      if (hs) hs.append(el("bdi", null, hijriText(h)));
+      $("date").replaceChildren(el("bdi", null, fLong(now)), ...(hs ? [hs] : []));
+    }
   }
+  renderWeather();
+}
+
+function renderWeather() {
+  const w = wxNow(), box = $("wx");
+  box.hidden = !w;
+  if (!w) return;
+  const temp = `${w.temp}° ${wxWord(w.code)}`, air = w.aqi == null ? "" : `${t("air")} ${w.aqi} · ${t("aqi" + aqiBand(w.aqi))}`;
+  if (box.dataset.v === temp + air) return;
+  box.dataset.v = temp + air;
+  $("wx-t").textContent = temp;
+  $("wx-a").textContent = air;
+  $("wx-a").className = w.aqi == null ? "" : "aqi" + aqiBand(w.aqi);
+  $("wx-a").hidden = !air;
 }
 
 function renderAll() {

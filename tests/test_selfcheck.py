@@ -1738,5 +1738,61 @@ class SelfCheck(unittest.TestCase):
         for i in (cid, pid):
             self.req("DELETE", f"/api/items/{i}")
 
+    def test_32_student_features(self):
+        """Class changes, help contacts, blood requests, achievements; the Islamic date and weather settings; weather.py."""
+        import weather
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        add = lambda d: self.req("POST", "/api/items", d)[:2]
+        day = time.strftime("%Y-%m-%d")
+        bad = [
+            {"kind": "classchange", "title": "BS CS 3", "event_date": day},  # no type
+            {"kind": "classchange", "category": "lost", "title": "BS CS 3", "event_date": day},  # another kind's category
+            {"kind": "classchange", "category": "room", "title": "BS CS 3"},  # no day
+            {"kind": "helpline", "category": "committee", "title": "Dr. X"},  # no number
+            {"kind": "helpline", "category": "helpline", "title": "Rescue", "body": "1122", "media": []} | {"category": "found"},
+            {"kind": "blood", "category": "C+", "location": "LRH", "body": "0300"},
+            {"kind": "blood", "category": "B-", "location": "LRH"},  # no contact
+            {"kind": "achievement", "title": "Ayesha"},  # nothing achieved
+            {"kind": "calendar", "title": "x", "event_date": "2030-01-01", "category": "B-"},  # blood groups stay blood's
+        ]
+        for d in bad:
+            self.assertEqual(add(d)[0], 400, d)
+        ids = []
+        for d in ({"kind": "classchange", "category": "room", "title": "BS CS 3 · DS", "location": "CS", "body": "Room 14", "event_date": day},
+                  {"kind": "helpline", "category": "helpline", "title": "Rescue", "body": "1122"},
+                  {"kind": "blood", "category": "AB-", "location": "LRH", "body": "0300-0000000"},
+                  {"kind": "achievement", "title": "Ayesha", "body": "First position"}):
+            code, body = add(d)
+            self.assertEqual(code, 200, (d, body))
+            ids.append(json.loads(body)["id"])
+        items = {i["id"]: i for i in json.loads(self.req("GET", "/api/items")[1])["items"]}
+        self.assertEqual(items[ids[0]]["ends_at"], day + "T23:59")  # a class change leaves after its day
+        shown = json.loads(self.req("GET", "/api/display")[1])
+        self.assertTrue(set(ids) <= {i["id"] for i in shown["items"]})
+        for i in ids:
+            self.req("DELETE", f"/api/items/{i}")
+        # Settings
+        for d in ({"hijri_offset": "3"}, {"hijri": "yes"}, {"weather": "2"}):
+            self.assertEqual(self.req("PUT", "/api/settings", d)[0], 400, d)
+        self.assertEqual(self.req("PUT", "/api/settings", {"hijri_offset": "-1", "weather": "1"})[0], 200)
+        self.req("PUT", "/api/settings", {"hijri_offset": "0"})
+        # weather.py: parsing, odd air answers, and nothing older than 3 hours on the screens
+        fc = {"current": {"temperature_2m": 9.6, "weather_code": 45}, "daily": {"temperature_2m_max": [17.4], "temperature_2m_min": [8.0]}}
+        self.assertEqual(weather.parse(fc, {"current": {"us_aqi": 151}}), {"temp": 10, "code": 45, "max": 17, "min": 8, "aqi": 151})
+        for air in ({}, {"current": {"us_aqi": None}}, {"current": {"us_aqi": -5}}, {"current": {"us_aqi": "x"}}):
+            self.assertIsNone(weather.parse(fc, air)["aqi"], air)
+        import daily
+        daily.write_json(weather.FILE, {**weather.parse(fc, {}), "at": int(time.time())})
+        self.assertEqual(json.loads(self.req("GET", "/api/display")[1])["weather"]["code"], 45)
+        daily.write_json(weather.FILE, {**weather.parse(fc, {}), "at": int(time.time()) - 4 * 3600})
+        self.assertIsNone(json.loads(self.req("GET", "/api/display")[1])["weather"])
+        self.req("PUT", "/api/settings", {"weather": "0"})
+        daily.write_json(weather.FILE, {**weather.parse(fc, {}), "at": int(time.time())})
+        self.assertIsNone(json.loads(self.req("GET", "/api/display")[1])["weather"])  # switched off
+        weather.FILE.unlink()
+        self.req("PUT", "/api/settings", {"weather": "1"})
+
+
 if __name__ == "__main__":
     unittest.main()

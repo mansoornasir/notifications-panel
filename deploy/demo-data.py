@@ -1,4 +1,5 @@
-# Demo content: one or more of every kind of item, to show the board and train staff. Run from the app folder:
+# Demo content: one or more of every kind of item (class changes, help contacts, blood and achievements too), to show the
+# board and train staff. Run from the app folder:
 #   DATA_DIR=/data/notice-board/data python3 deploy/demo-data.py            add it
 #   DATA_DIR=/data/notice-board/data python3 deploy/demo-data.py --remove   take all of it away again
 # then restart the server (sudo systemctl restart notice-board) so open screens reload.
@@ -125,6 +126,28 @@ def add(con):
              location="Main hall", body="Porter's lodge, main gate", ends_at=day(14, "23:59")),
         dict(kind="lostfound", category="found", title="Black umbrella", location="Cafeteria", body="Security office",
              ends_at=day(14, "23:59")),
+        # Class changes: one of each, today and tomorrow, in two departments
+        dict(kind="classchange", category="cancelled", title="BS CS 3rd · Data Structures", location="Computer Science",
+             body="Today's lecture is cancelled", event_date=day(0)),
+        dict(kind="classchange", category="room", title="BS CS 5th · Operating Systems", location="Computer Science",
+             body="Now in Room 14, same time", event_date=day(0)),
+        dict(kind="classchange", category="leave", title="BS Physics 3rd · Mechanics", location="Physics",
+             body="Dr. N. Bibi (demo) is on leave until Thursday", event_date=day(1)),
+        dict(kind="classchange", category="extra", title="BS Physics 7th · Quantum Mechanics", location="Physics",
+             body="Extra class at 2 pm in Physics Lab 2", event_date=day(1)),
+        # Help & complaints: the committee is made up; 1122 and 15 are Pakistan's real rescue and police numbers
+        dict(kind="helpline", category="committee", title="Prof. S. Ahmad (demo)", location="Convener, Admin Block", body="Ext 101 (demo)"),
+        dict(kind="helpline", category="committee", title="Dr. R. Begum (demo)", location="Member, Women's Hostel", body="Ext 102 (demo)"),
+        dict(kind="helpline", category="committee", title="Mr. K. Yousaf (demo)", location="Member, Student Affairs", body="Ext 103 (demo)"),
+        dict(kind="helpline", category="helpline", title="Rescue", location="Ambulance and fire", body="1122"),
+        dict(kind="helpline", category="helpline", title="Police", location="Emergency", body="15"),
+        # A blood request (no patient name) and two achievements without photos
+        dict(kind="blood", category="B-", title="2 bags needed today (demo)", location="Lady Reading Hospital, Peshawar",
+             body="0300-0000000 (demo)", ends_at=day(2, "23:59")),
+        dict(kind="achievement", title="Ayesha Bibi (demo)", location="BS Physics, 8th semester",
+             body="**First position** in the university, BS Physics 2026", ends_at=day(14, "23:59")),
+        dict(kind="achievement", title="Hamza Khan (demo)", location="BS Computer Science, 5th semester",
+             body="Winner of the provincial programming contest", ends_at=day(14, "23:59")),
     ]
     # Counselling hours: today's slots start now (or at 9 am), so the slide shows on the day the demo runs
     other = [d for d in (1, 2, 3, 4, 5) if d != weekday]
