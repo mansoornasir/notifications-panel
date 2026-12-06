@@ -3,7 +3,8 @@
 # Raspberry Pi Connect (connect.raspberrypi.com):
 #   1. In Pi Connect, open "Remote shell" and run:  admin-window
 #   2. Open "Screen sharing" for the same Pi and use the panel there.
-#   3. Close the panel window (or press Ctrl+C in the shell). The board is underneath, unchanged.
+#   3. Close the panel window. The board is underneath, unchanged.
+# The window runs as its own user service (nb-admin-window), so closing the Remote shell does not close it.
 # The window uses a fresh browser profile that is deleted afterwards: log in each time, nothing is remembered.
 # Anyone in front of the screen sees the panel while it is open. At night the TV is not woken (most stay in standby).
 set -u
@@ -32,6 +33,18 @@ if ! curl -sfk -o /dev/null --max-time 10 "$URL"; then
   exit 1
 fi
 
+if [ -z "${NB_DETACHED:-}" ]; then
+  # Pi Connect ends everything started from its Remote shell when the shell closes: run the window outside it.
+  if ! systemd-run --user --quiet --collect --unit=nb-admin-window --setenv=NB_DETACHED=1 \
+      --setenv=XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" --setenv=WAYLAND_DISPLAY="$WAYLAND_DISPLAY" "$(readlink -f "$0")"; then
+    echo "The control panel window may already be open. To close it: systemctl --user stop nb-admin-window"
+    exit 1
+  fi
+  echo "Opening the control panel. Use it in Pi Connect's Screen sharing; close its window when you are done."
+  echo "You can close this shell now."
+  exit 0
+fi
+
 # At night kiosk.sh switches the HDMI output off. Switch it on for Screen sharing (no CEC wake, so the TV
 # normally stays in standby), and off again afterwards if it is still night.
 out="$(wlr-randr 2>/dev/null | awk '/^[^ ]/ {o = ($1 ~ /^HDMI/) ? $1 : ""} o && /Enabled: no/ {print o; exit}')"
@@ -51,6 +64,5 @@ done_() {
 trap done_ EXIT
 trap 'exit 0' HUP INT TERM
 
-echo "Opening the control panel. Use it in Pi Connect's Screen sharing; close its window when you are done."
 "$BROWSER" --user-data-dir="$profile" --no-first-run --no-default-browser-check --disable-features=Translate \
   --ozone-platform=wayland --password-store=basic --start-maximized "${flags[@]}" --app="$URL" >/dev/null 2>&1
