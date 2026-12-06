@@ -47,7 +47,7 @@ On first visit to `/admin` you create the first admin account (user name and pas
 | Users | Admins add, remove and change accounts. |
 | Activity | Who changed what and when (the last 2000 actions). |
 
-Any item can have a **Show from / Show until** time, so content appears and expires on its own. A saved change reaches the screens within a few seconds (each screen keeps a connection open and is told when something changes; if that fails it checks every 30 seconds). Scheduled and expired items are not sent to the screens at all, so they can't be read from the public display address early.
+Any item can have a **Show from / Show until** time, so content appears and expires on its own. A saved change reaches the screens within a few seconds (each screen keeps a connection open and is told when something changes; if that fails it checks every 30 seconds). Scheduled and expired items are not sent to the screens at all, so they can't be read from the public display address early (except while the board's clock looks wrong: then everything published is sent, so the screen is never empty).
 
 **Pause and emergency events.** *Pause* on any item takes it off the screens and keeps it with all its settings; *Resume* brings it back. *Make emergency* on a notice or poster turns it red and shows only it, nothing else rotates, until its end time (or the end of the day) or *Stop emergency*. While approval is on, only admins can do either.
 
@@ -187,7 +187,7 @@ The password is not in the profile until someone types it on the Pi. In Pi Conne
 
 The space before `sudo` keeps the line out of the shell history (Pi OS sets `HISTCONTROL=ignoreboth`). NetworkManager stores the password in `/etc/NetworkManager/system-connections/eduroam.nmconnection`, readable only by root. To check: `nmcli -f GENERAL.STATE con show eduroam` once on campus, or `nmcli device wifi list` to see whether eduroam is in range.
 
-To make the profile on a new SD card (it is not in the backup zips, because it holds a password):
+To make the profile on a new SD card (it is not in the backup zips, because it holds a password). This command matches the profile's settings above but has not been run as written:
 
 ```
 sudo nmcli connection add type wifi con-name eduroam ifname wlan0 ssid eduroam \
@@ -358,9 +358,9 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **Storage:** `/data` is on a 14 GB SanDisk Ultra USB flash stick (ext4, label `nb-data`, made by `setup-ssd.sh`). A flash stick is a stopgap until an SSD is available. The old SD-card copy is still at `/data-before-ssd`.
 - **Read-only root:** off. It was turned on and then turned off on purpose ("Power-cut hardening", step 3 describes how to turn it on again, with `recurse=0`).
 - **Setup options:** `--https` (control panel at `https://<pi-address>:8443/admin`). No `--admin-allow` yet: ask IT for the staff PCs' address range. No `--push-url` yet: phone notifications wait for a public address from IT.
-- **Backups:** daily database copies on the board, and the nightly encrypted Google Drive backup. No USB backup stick and no laptop backup. The Drive encryption password is kept off the board by the person who set it up.
+- **Backups:** daily database copies on the board, and the nightly encrypted Google Drive backup. No USB backup stick and no laptop backup. The Drive encryption password must be kept off the board by the person who set it up: confirm it is written down.
 - **Remote access:** Raspberry Pi Connect is signed in (Remote shell and Screen sharing). `admin-window` is installed. Screen sharing types with the US keyboard layout (see "Troubleshooting").
-- **Networks:** the home Wi-Fi it was set up on, and the `eduroam` profile for campus ("Networks and eduroam").
+- **Networks:** the home Wi-Fi it was set up on, and the `eduroam` profile for campus ("Networks and eduroam"). The profile uses a staff member's personal eduroam login, not an account made for the board: replace it with a board account from IT when possible.
 - **sudo:** the user `rpi5` needs a password for `sudo`, except for the two rules `setup-pi.sh` adds (the clock helper and `systemctl restart notice-board`). For other root work, type the password in Pi Connect's Remote shell.
 - **Content:** one admin account. Built-in sample items (made by `sample`) and demo content (made by `demo`, removable with `demo-data.py --remove`) are on the board until staff replace them.
 - **Not switched on:** student cards (the USB card reader has not arrived), phone notifications, prayer times, night sleep hours.

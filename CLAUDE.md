@@ -18,7 +18,7 @@ Other docs: `docs/staff-manual/staff-manual.html` (the full staff manual), `stat
 - **Python standard library only** (3.11+; the Pi has 3.13) plus plain HTML/CSS/JS. No pip, no npm, no build step, no CDN, no frameworks. Optional Debian packages only: `python3-cryptography`, `poppler-utils`, `rclone`.
 - **Never write a file in place.** Write to a temporary name, fsync, rename. SQLite stays WAL + `synchronous=FULL`.
 - **A wrong clock must never hide content or delete data** (`clock_ok()` in server.py, `clockOk()` in display.js).
-- **Public endpoints leak nothing private:** `/api/display` sends only live, published, non-programme items and no staff names.
+- **Public endpoints leak nothing private:** `/api/display` sends only published, non-programme items and no staff names; scheduled and expired items are left out too, except while the clock looks wrong (then all published items are sent, so the screen is never empty).
 - **Render user text with `textContent`**, never `innerHTML`. Use `dir="auto"` for text that may be Urdu.
 - **New database columns go in `db.ADDED_COLUMNS`** so old databases and old backup zips are upgraded.
 - **Every feature gets a numbered test** in `tests/test_selfcheck.py`, a README update, and a staff guide/manual update if staff see it.
@@ -45,6 +45,12 @@ On Windows, `test_08_restore_from_backup` fails with `WinError 10053`; this is k
 - Verify a deploy by comparing `sha256sum` of the changed files locally and on the Pi, and by `curl -s localhost:8080/api/health` on the Pi.
 - Read-only root is **off**. Do not turn it on without the user asking (README "Power-cut hardening" step 3; it needs `overlayroot=tmpfs:recurse=0`).
 - Remote access for the user is Raspberry Pi Connect. Processes started from Pi Connect's Remote shell die when it closes (use `systemd-run --user`); an SSH test does not reproduce this.
+
+## Sessions not on the original dev PC
+
+- **Cloud sessions (claude.ai/code) and other computers** get only what is in git. The Pi is on a private network: a cloud session cannot SSH to it or deploy. Deploy only from a computer on the same network as the Pi, or let the user do it through Pi Connect.
+- The original dev PC also has Claude memory notes under `~/.claude/projects/`. They are not in git. [docs/HISTORY.md](docs/HISTORY.md) is the shared record: add new decisions and open questions there.
+- In a Linux sandbox `pdftoppm`/`pdftotext` (poppler-utils) may be missing, so PDF and date sheet tests can fail; that is the environment, not the code.
 
 ## Working rules agreed with the user
 

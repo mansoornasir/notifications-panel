@@ -25,11 +25,11 @@ One Pi does everything: server, database, files and the screen. Extra screens ar
 ## Hard rules the code follows
 
 - **Python standard library only**, Python 3.11+ (the Pi has 3.13). No pip, no npm, no build step, no CDN: the board must work offline and survive OS updates. The only optional extras are Debian packages: `python3-cryptography` (student cards, phone notifications), `poppler-utils` (`pdftoppm`, `pdftotext`) and `rclone`.
-- **Nothing is written in place.** Uploads stream to `DATA_DIR/tmp/`, are fsync'd, then renamed into `media/`. Config files are written to `x.new` and renamed. The database is SQLite in WAL mode with `synchronous=FULL`, one committed transaction per request.
+- **Content is never written in place.** Uploads stream to `DATA_DIR/tmp/`, are fsync'd, then renamed into `media/`. Restores, snapshots, `rclone.conf` and app deploys (`app.new` → `app`) also go through a temporary name and a rename. The database is SQLite in WAL mode with `synchronous=FULL`, one committed transaction per request. (The setup scripts write `server.conf` and `screen.conf` directly; they run once, by hand.)
 - **Power cuts are normal.** Every start runs `db.init()` (quick_check, restore the newest good snapshot if damaged) and `db.sweep()` (delete tmp files and media no item uses). The display keeps the last good content in `localStorage`.
 - **A wrong clock must not hide content or delete anything.** `clock_ok()` (server) and `clockOk()` (display) treat the clock as wrong when the year is before 2025 or the time is earlier than the newest item's `created_at` (5 minutes' grace). With a wrong clock, the display shows everything, backups are skipped, and leaver removal is skipped.
-- **Public vs staff.** `/display`, `/api/display`, `/api/qr`, `/api/health`, `/api/changes`, `/api/screen` and `/media/*` are public. Everything else is the control panel: `require_staff()` (ADMIN_ALLOW address check, HTTPS-only once HTTPS is on), then a session login, then `require_admin()` where needed. `/api/display` never sends scheduled, expired, pending, paused or programme-only items, nor staff user names.
-- **Text is rendered with `textContent`** (the `h()` / `el()` helpers), never `innerHTML` with user text. All text elements use `dir="auto"` for Urdu.
+- **Public vs staff.** `/display`, `/api/display`, `/api/qr`, `/api/health`, `/api/changes`, `/api/screen` and `/media/*` are public. Everything else is the control panel: `require_staff()` (ADMIN_ALLOW address check, HTTPS-only once HTTPS is on), then a session login, then `require_admin()` where needed. `/api/display` never sends pending, paused or programme-only items, nor staff user names, and sends no scheduled or expired items while the clock looks right. While the clock looks wrong it sends every published item (so the screen is never empty).
+- **Text is rendered with `textContent`** (the `h()` / `el()` helpers), never `innerHTML` with user text (`innerHTML` is used only for constant icon markup and fixed messages). All text elements use `dir="auto"` for Urdu.
 
 ## Python modules
 
@@ -89,7 +89,7 @@ All under `/api/`, JSON in and out. The router is a list of `if route == (method
 | `GET backup` with `Authorization: Bearer` | laptop key | Laptop backup download. |
 | `GET me`, `POST setup`, `POST login`, `POST logout` | anyone allowed | Login state, first admin (needs the setup code unless on the Pi), login with lockout. |
 | — | | *`require_auth()` from here on* |
-| `items`, `items/<id>[/move|/approve|/push|/pause|/emergency]` | staff | Item CRUD and actions. Editors' changes wait for approval when `require_approval` is on. |
+| `items`, `items/<id>[/move\|/approve\|/push\|/pause\|/emergency]` | staff | Item CRUD and actions. Editors' changes wait for approval when `require_approval` is on. |
 | `POST upload?name=&fp=&item=` | staff | Raw body upload (no multipart: `cgi` is gone in 3.13). Returns stored names and duplicate warnings. |
 | `POST import`, `GET import-template` | staff | Excel/CSV import (dry run, then commit). |
 | `datesheets`, `datesheets/parse`, `datesheets/<id>` | staff | Exam date sheets. |
