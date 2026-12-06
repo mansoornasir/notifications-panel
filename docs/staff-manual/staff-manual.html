@@ -14,6 +14,8 @@
 :root { --navy: #29166f; --red: #ac2425; --ink: #1f2330; --muted: #5b6070; --line: #e3e1ec; --tint: #f5f3fb; --warn: #fff4e5; --warnline: #f0b46a; }
 body { font-family: "Nastaliq", "Inter", sans-serif; color: var(--ink); font-size: 9.6pt; line-height: 1.5;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* On screen, show the A4 page as a sheet: without this the text runs across the whole window. */
+@media screen { html { background: #e9e8ef; } body { width: 210mm; margin: 8mm auto; padding: 14mm 15mm 16mm; background: #fff; box-shadow: 0 1mm 4mm rgba(20, 10, 60, 0.15); } }
 
 /* cover */
 .cover { background: var(--navy); color: #fff; border-radius: 3mm; padding: 11mm 11mm 9mm; border-bottom: 2.2mm solid var(--red); }
@@ -141,7 +143,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
     <img src="img/d-classchange.png" alt="The notice board screen">
     <span class="m" style="left:29.5%;top:5%">1</span>
     <span class="m" style="left:58.3%;top:5%">2</span>
-    <span class="m" style="left:74.6%;top:8.5%">3</span>
+    <span class="m" style="left:81%;top:3.6%">3</span>
     <span class="m" style="left:2.2%;top:30%">4</span>
     <span class="m" style="left:31%;top:88%">5</span>
     <span class="m" style="left:72.3%;top:20%">6</span>

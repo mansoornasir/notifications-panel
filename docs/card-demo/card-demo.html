@@ -11,6 +11,8 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 :root { --navy: #29166f; --red: #ac2425; --ink: #1f2330; --muted: #5b6070; --line: #e3e1ec; --tint: #f5f3fb; --green: #15803d; --amber: #b45309; }
 body { font-family: "Inter", sans-serif; color: var(--ink); font-size: 9.8pt; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* On screen, show the A4 page as a sheet: without this the text runs across the whole window. */
+@media screen { html { background: #e9e8ef; } body { width: 210mm; margin: 8mm auto; padding: 14mm 15mm 15mm; background: #fff; box-shadow: 0 1mm 4mm rgba(20, 10, 60, 0.15); } }
 .cover { background: var(--navy); color: #fff; border-radius: 3mm; padding: 10mm 11mm 8mm; border-bottom: 2.2mm solid var(--red); }
 .kicker { font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; font-weight: 600; }
 .cover h1 { font-size: 28pt; line-height: 1.1; font-weight: 800; margin-top: 2mm; }
