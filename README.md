@@ -19,6 +19,8 @@ python tests/powercut.py 200          # kills the server 200 times mid-work, che
 node tests/soak_display.mjs http://localhost:8080/display 24 soak.csv   # display memory over 24 h (Node 22+, Chrome)
 ```
 
+**Working on the code** (people or Claude Code sessions): read [CLAUDE.md](CLAUDE.md) first, then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the code fits together, and [docs/HISTORY.md](docs/HISTORY.md) for what was decided and why.
+
 On first visit to `/admin` you create the first admin account (user name and password). From any computer other than the board itself it also asks for a **setup code**, so a student on the same network can't create the first admin before staff do. The server prints the code when it starts and keeps it in `data/setup-code` until the first account exists; on the Pi, `setup-pi.sh` shows it at the end. Data lives in `./data/`, or in the folder set by `DATA_DIR`.
 
 ## Using the control panel
@@ -51,7 +53,7 @@ Any item can have a **Show from / Show until** time, so content appears and expi
 
 **Staff guide.** *Staff guide (printable)* in the side menu opens a short how-to for staff (posting, formats, emergency alert, what the warnings mean). Print it and keep it near the staff computers.
 
-**Warnings.** The top of the control panel lists what needs attention, so nobody has to walk to the screen: a screen with nothing to show, a screen that stopped checking in (the unnamed main screen, and screens whose name is listed in *Settings → Screens*), storage almost full, the board's clock off by more than 5 minutes, and items that stop showing within 2 days. Admins also see backup problems: no USB or laptop backup at all, a failed USB backup, or a laptop backup that hasn't taken a copy for 3 days.
+**Warnings.** The top of the control panel lists what needs attention, so nobody has to walk to the screen: a screen with nothing to show, a screen that stopped checking in (the unnamed main screen, and screens whose name is listed in *Settings → Screens*), storage almost full, the board's clock off by more than 5 minutes, and items that stop showing within 2 days. Admins also see backup problems: no USB, laptop or Google Drive backup at all, a failed USB or Google Drive backup, or a laptop backup that hasn't taken a copy for 3 days.
 
 **Night sleep:** set *Screen off at* and *Screen on at* in Settings (for example 22:00 and 07:00). In those hours the display goes black and, on a Pi, the HDMI signal is switched off so most TVs go to standby. The screen stays on during an emergency alert, and also while the Pi's clock looks wrong.
 
@@ -102,7 +104,7 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
    The exit code is the number of FAILs.
 
 `setup-pi.sh` does the following:
-- Installs `chromium`, `poppler-utils`, `fake-hwclock`, `wlr-randr`, `unzip` and `openssl` if they are missing. Without internet it warns and carries on (only PDF uploads need `poppler-utils`).
+- Installs `chromium`, `fake-hwclock`, `curl`, `unzip`, `wlr-randr`, `openssl` and `v4l-utils` (`cec-ctl`, for TV standby) if they are missing; on the main board also `poppler-utils` (PDF uploads, date sheets), `python3-cryptography` (student cards, phone notifications) and `rclone` (Google Drive backup). Without internet it warns and carries on.
 - Saves its options in `/data/notice-board/setup-args`, so `recover.sh` can set up a new card the same way.
 - Runs the server as a systemd service with `Restart=always`. The service also has a watchdog: the server checks every 20 seconds that it still answers HTTP and reads the database, and tells systemd so. If it hangs without exiting, systemd restarts it within 60 seconds.
 - Logs in to the desktop automatically and starts `deploy/kiosk.sh`.
@@ -159,6 +161,48 @@ The control panel is only on the campus network. For a quick change from home, u
 3. Close the panel window. The board is underneath, unchanged. Without screen sharing, `systemctl --user stop nb-admin-window` in a Remote shell closes it too.
 
 The window starts with a fresh browser profile that is deleted afterwards, so you log in each time and nothing is remembered. Anyone in front of the screen sees the panel while it is open; at night the TV is not woken. Keep sessions short: screen sharing makes the Pi run hot. Chromium shows a bar about an "unsupported command-line flag": that flag trusts only the board's own HTTPS certificate. Close the bar. `setup-pi.sh` installs the `admin-window` command (`deploy/admin-window.sh`).
+
+## Networks and eduroam
+
+The board joins whichever known network is in range; NetworkManager keeps one profile per network. A new Wi-Fi network that uses a plain password can be added in Raspberry Pi Imager (when flashing) or with `sudo nmcli device wifi connect <name> password '<password>'`.
+
+**eduroam (campus).** eduroam uses a personal login (WPA2-Enterprise), which Imager cannot set. The board already has a profile named `eduroam`:
+
+| Setting | Value |
+|---|---|
+| Network name (SSID) | `eduroam` |
+| Security | WPA/WPA2 Enterprise (`wpa-eap`) |
+| EAP method | PEAP |
+| Inner authentication (phase 2) | MSCHAPv2 |
+| CA certificate | none: "Do not validate" |
+| Identity | the eduroam login, e.g. `name@ad.icp.edu.pk` |
+| Connect automatically | yes, priority 10 (other networks are 0, so eduroam wins when both are in range) |
+| Address | DHCP |
+
+The password is not in the profile until someone types it on the Pi. In Pi Connect's Remote shell, or over SSH:
+
+```
+ sudo nmcli connection modify eduroam 802-1x.password 'THE-PASSWORD'
+```
+
+The space before `sudo` keeps the line out of the shell history (Pi OS sets `HISTCONTROL=ignoreboth`). NetworkManager stores the password in `/etc/NetworkManager/system-connections/eduroam.nmconnection`, readable only by root. To check: `nmcli -f GENERAL.STATE con show eduroam` once on campus, or `nmcli device wifi list` to see whether eduroam is in range.
+
+To make the profile on a new SD card (it is not in the backup zips, because it holds a password):
+
+```
+sudo nmcli connection add type wifi con-name eduroam ifname wlan0 ssid eduroam \
+  wifi-sec.key-mgmt wpa-eap 802-1x.eap peap 802-1x.phase2-auth mschapv2 \
+  802-1x.identity 'name@ad.icp.edu.pk' 802-1x.system-ca-certs no \
+  connection.autoconnect yes connection.autoconnect-priority 10
+```
+
+Then add the password as above. With the read-only root on, turn it off first, or the profile is gone after the next reboot.
+
+Keep in mind:
+- **"Do not validate" trusts any access point named eduroam.** A fake one could capture the login. Use a login made for the board (ask IT), not a staff member's personal one, and ask IT for the RADIUS server's CA certificate and domain so validation can be turned on (`802-1x.ca-cert`, `802-1x.domain-suffix-match`).
+- **On campus the board gets a new address.** Find it in Pi Connect's Remote shell with `hostname -I`. Ask IT for a DHCP reservation, or extra screens and staff bookmarks lose it.
+- **eduroam often blocks devices from reaching each other** (client isolation). Staff PCs may then not reach `http://<pi-address>:8080/admin`. Pi Connect still works because it goes out through the internet. Ask IT for a wired port or a staff network for the board if the panel must be reachable on campus.
+- A wired cable (Ethernet) is used before Wi-Fi when plugged in.
 
 ## Power-cut hardening
 
@@ -225,9 +269,9 @@ Keep in mind:
 
 ## Backup and restore
 
-The daily copies in `backups/` protect against a damaged database, not against a dead SD card. Three ways to keep a copy elsewhere (the USB stick protects against a dead card; the laptop also against a lost or burnt Pi):
+The daily copies in `backups/` protect against a damaged database, not against a dead SD card or `/data` drive. Ways to keep a copy elsewhere (a USB backup stick protects against a dead card; the laptop and Google Drive also against a lost or burnt Pi):
 
-- **USB drive (automatic).** Make a folder named `notice-board-backups` at the top of a USB stick and leave it plugged into the Pi. Every night (and within an hour of plugging it in) the board writes a full backup zip into that folder and keeps the newest 3. *Settings → Backup* shows the newest copy, or why it failed (for example, a full stick). It never writes to a folder on the SD card itself. A FAT32 stick can't hold a file over 4 GB, so with many videos format the stick as exFAT. Avoid NTFS: after a power cut Linux may refuse to write to an NTFS stick until Windows repairs it (`check-pi.sh` warns). Keep the live data on the SD card: a USB stick is for these copies, not for `/data`, because sticks wear out under a database's constant writes.
+- **USB drive (automatic).** Make a folder named `notice-board-backups` at the top of a USB stick and leave it plugged into the Pi. Every night (and within an hour of plugging it in) the board writes a full backup zip into that folder and keeps the newest 3. *Settings → Backup* shows the newest copy, or why it failed (for example, a full stick). It never writes to a folder on the SD card itself. A FAT32 stick can't hold a file over 4 GB, so with many videos format the stick as exFAT. Avoid NTFS: after a power cut Linux may refuse to write to an NTFS stick until Windows repairs it (`check-pi.sh` warns). This backup stick is a second stick, separate from any drive that holds `/data` (that one is mounted at `/data`, not under `/media`, so it is never used for these copies). A flash stick wears out under a database's constant writes faster than an SSD: if `/data` is on a stick (as on the board today, see "This installation"), replace it with an SSD when one is available.
 - **Staff laptop (automatic, Windows).** In *Settings → Backup*, click **Set up laptop backup…** on the laptop that should keep the copies. It downloads `notice-board-laptop-backup.ps1`; right-click it → **Run with PowerShell**. It asks for a folder and how many daily copies to keep (default 5), adds a Windows scheduled task named "Notice board backup", and makes the first copy. From then on, whenever the laptop is on and on the campus network, it takes one copy a day (it tries at logon and every 2 hours). Each run adds a line to `backup-log.txt` in that folder, and *Settings → Backup* shows when the laptop last took a copy. Old copies are removed only after a new one has downloaded and checked out.
   - **For a copy in the cloud too,** choose a folder inside Google Drive for desktop (e.g. `G:\My Drive\Notice board backups`). Drive for desktop then uploads each copy; the board itself needs no internet and no Google account. Each copy holds all videos, so keep the number of copies small on a 15 GB free Drive.
   - The script holds a key that can download everything on the board (content and accounts), so keep it on that laptop only. Clicking **Set up laptop backup…** again makes a new key and stops the old one; **Turn off laptop backup** stops it entirely. To remove it from the laptop, delete the task in Task Scheduler.
@@ -305,6 +349,31 @@ Only zips made by this version or later contain the app. After updating the app,
 
 **Faster still: a spare card.** Keep a second card that is already a working board, labelled and stored near the Pi. Make it once with the rebuild steps above (on the same Pi, or any Pi), and test it. When the card in use dies, swap in the spare, then run step 3 again to load the newest content. This also proves the stick works before you need it.
 
+## This installation
+
+The board as it was set up on 2026-12-07 (update this section when it changes):
+
+- **Hardware:** Raspberry Pi 5 with its built-in clock (fit the RTC battery), no fan. It runs at about 65-75 °C, and at 84 °C and throttled while a Pi Connect screen-sharing session is open: the official Active Cooler is recommended. No TV is connected yet, so the TV standby (HDMI-CEC) and screen-mode handling in `kiosk.sh` are untested on a real TV.
+- **OS:** Raspberry Pi OS 64-bit (Trixie, Debian 13), Python 3.13, user `rpi5`, hostname `rpi5`.
+- **Storage:** `/data` is on a 14 GB SanDisk Ultra USB flash stick (ext4, label `nb-data`, made by `setup-ssd.sh`). A flash stick is a stopgap until an SSD is available. The old SD-card copy is still at `/data-before-ssd`.
+- **Read-only root:** off. It was turned on and then turned off on purpose ("Power-cut hardening", step 3 describes how to turn it on again, with `recurse=0`).
+- **Setup options:** `--https` (control panel at `https://<pi-address>:8443/admin`). No `--admin-allow` yet: ask IT for the staff PCs' address range. No `--push-url` yet: phone notifications wait for a public address from IT.
+- **Backups:** daily database copies on the board, and the nightly encrypted Google Drive backup. No USB backup stick and no laptop backup. The Drive encryption password is kept off the board by the person who set it up.
+- **Remote access:** Raspberry Pi Connect is signed in (Remote shell and Screen sharing). `admin-window` is installed. Screen sharing types with the US keyboard layout (see "Troubleshooting").
+- **Networks:** the home Wi-Fi it was set up on, and the `eduroam` profile for campus ("Networks and eduroam").
+- **sudo:** the user `rpi5` needs a password for `sudo`, except for the two rules `setup-pi.sh` adds (the clock helper and `systemctl restart notice-board`). For other root work, type the password in Pi Connect's Remote shell.
+- **Content:** one admin account. Built-in sample items (made by `sample`) and demo content (made by `demo`, removable with `demo-data.py --remove`) are on the board until staff replace them.
+- **Not switched on:** student cards (the USB card reader has not arrived), phone notifications, prayer times, night sleep hours.
+
+## Troubleshooting
+
+- **Pi Connect screen sharing types Urdu (or another language) letters.** Screen sharing takes its keyboard layout from `/etc/default/keyboard`, not from your computer. Set `XKBLAYOUT="us"` there, then restart it: `sudo sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="us"/' /etc/default/keyboard && systemctl --user restart rpi-connect-wayvnc`. Reconnect the screen share.
+- **`admin-window` closes when the Remote shell closes.** Make sure the Pi has the current app (`push.sh`): the current `admin-window` runs as its own user service. "The control panel window may already be open" means it is: `systemctl --user stop nb-admin-window` closes it.
+- **A script on the Pi fails with `set: -: invalid option` or `$'\r': command not found`.** It has Windows line endings. `.gitattributes` keeps `*.sh` as LF in git, but a Windows editor can still write CRLF into the working copy. Check with `git ls-files --eol` before `push.sh`, and fix with `rm <file> && git checkout -- <file>` (git then writes it with LF).
+- **Changes are gone after a reboot.** The read-only root is on: only `/data` keeps changes. Run `check-pi.sh`; if it says `/data` is covered by the overlay, `recurse=0` is missing ("Power-cut hardening", step 3).
+- **The board shows nothing new and the panel is unreachable.** Over Pi Connect's Remote shell: `systemctl status notice-board`, `journalctl -u notice-board -n 50`, and `bash /data/notice-board/app/deploy/check-pi.sh`.
+- **"Google Drive backup failed" in the panel.** The message after the colon says why: no internet, access removed in the Google account (run `setup-cloud-backup.sh` again to sign in), or Drive full. The board tries again every hour.
+
 ## Files
 
 ```
@@ -328,8 +397,16 @@ deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (reb
             admin-window.sh (control panel over the board, for Pi Connect from home),
             check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD), setup-cloud-backup.sh (Google Drive backup),
             demo-data.py + demo/ (demo content of every kind, see "Demo content")
-static/admin/guide.html   printable staff guide
+static/admin/guide.html   printable staff guide (Staff guide in the panel's side menu)
 tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs
+daily-texts.json   the hand-picked Quran verses and hadees for the slides of the day
+docs/staff-manual/ the full staff manual (HTML with screenshots; print it to PDF from a browser)
+docs/proposal/     one-page proposal for the college (its screenshot board.png shows the crest and is not in git)
+docs/card-demo/    student card tap demo (HTML + PDF), made with made-up data
+docs/nuc-notes.md  notes on an Intel NUC as a spare or as the server (not built)
+docs/ARCHITECTURE.md  how the code works: modules, data, API, background jobs, tests
+docs/HISTORY.md       decisions, rejected options and open questions, with dates
+CLAUDE.md          instructions for Claude Code sessions working on this repo
 ```
 
 ## Security notes
