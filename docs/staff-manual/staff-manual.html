@@ -494,7 +494,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
     <tr><td>Advanced: Screens</td><td>Names for several screens (e.g. <i>library, cs-block</i>). Each item can then be shown on all screens or only some, under <b>Show on</b> in its form. Shows when each screen last checked in.</td></tr>
     <tr><td>Advanced: Approval</td><td>Editors’ items wait for an admin before they show.</td></tr>
     <tr><td>Your password</td><td>Change your own password (8 characters or more).</td></tr>
-    <tr><td>Backup</td><td>Download a full backup, restore one, and see the newest USB and laptop copies.</td></tr>
+    <tr><td>Backup</td><td>Download a full backup, restore one, and see the newest Google Drive copy.</td></tr>
   </tbody>
 </table>
 <figure><img src="img/settings-more.png" alt="More settings"><figcaption>Settings → Islamic date and Ramadan, and Weather and air quality. “Today shows as” previews the Islamic date with the correction.</figcaption></figure>
@@ -518,7 +518,10 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 
 <h3>Backups</h3>
 <ul class="dots">
-  <li>The board keeps its own daily copy, and a nightly copy on the <b>USB stick</b> plugged into the board. Keep the stick plugged in.</li>
+  <li>The board keeps its own daily copy of the database.</li>
+  <li>Every night it also puts a full copy in <b>Google Drive</b>, in the college’s backup account (<span class="ui">My Drive → notice-board-backups</span>). The newest 7 are kept. <span class="ui">Settings → Backup</span> shows the newest one.</li>
+  <li>The copies in Drive are locked with an <b>encryption password</b>, so Google cannot read them. The password is written down and kept away from the board: find out where, because without it the copies cannot be opened.</li>
+  <li><b>Never unplug the USB stick</b> from the board. It holds all the board’s content: without it the board stops.</li>
   <li>After big changes, press <span class="ui">Settings → Backup → Download backup</span> and keep the file on another computer.</li>
   <li><span class="ui">Restore from backup…</span> replaces <b>all</b> content and user accounts with the backup. It cannot be undone, so download a backup of the current content first.</li>
 </ul>
@@ -546,7 +549,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
     <tr><td>“The board’s clock is … behind”</td><td>The board lost its time after a power cut. An admin presses <span class="ui">Set the board’s clock to this computer’s time</span>, only when the computer’s own clock is right.</td></tr>
     <tr><td>“… has nothing to show”</td><td>Every item for that screen has ended. Add one, or extend a <b>Show until</b> date.</td></tr>
     <tr><td>“Screen … stopped checking in”</td><td>That screen is off or off the network: check its power and network cable.</td></tr>
-    <tr><td>Backup messages <span class="badge">Admins</span></td><td>Keep the USB stick plugged into the board. <span class="ui">Settings → Backup</span> shows the newest copy.</td></tr>
+    <tr><td>Backup messages <span class="badge">Admins</span></td><td>“Google Drive backup failed”: usually the board has no internet, or the backup Google account’s access was removed or its Drive is full. It tries again every hour. If it stays, tell the person who looks after the board. <span class="ui">Settings → Backup</span> shows the newest copy.</td></tr>
   </tbody>
 </table>
 
