@@ -41,7 +41,7 @@ A notice board for students of **Islamia College Peshawar**: a Raspberry Pi 5 dr
 ## Open questions and pending work
 
 - **Campus move:** eduroam password to be added on the Pi; check client isolation (staff PCs may not reach the panel); new IP address (ask IT for a DHCP reservation); ask IT for the staff PC range (`--admin-allow`) and, ideally, the eduroam CA certificate.
-- **Backups:** no USB backup stick and no laptop backup yet; only Google Drive and the on-board snapshots. Confirm the Drive encryption password is written down off the board.
+- **Backups:** no USB backup stick and no laptop backup yet; only Google Drive and the on-board snapshots. (The Drive encryption password is written down off the board: confirmed 2026-12-07.)
 - **Hardware:** an Active Cooler for the Pi 5; an SSD to replace the flash stick; a UPS; the RTC battery; a real TV to test HDMI-CEC standby, night sleep and 4K→1080p.
 - **Phone notifications:** waiting for a public `https://` name from IT. Unverified on a real Android phone over HTTPS and on iPhone.
 - **Student cards:** waiting for the reader; then calibrate reader speed, check the reader's number format against the printed card number, confirm probation and credit-hour values, verify request-row parsing (no volunteer had a request).
