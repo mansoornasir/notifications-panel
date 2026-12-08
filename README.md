@@ -53,7 +53,7 @@ Any item can have a **Show from / Show until** time, so content appears and expi
 
 **Staff guide.** *Staff guide (printable)* in the side menu opens a short how-to for staff (posting, formats, emergency alert, what the warnings mean). Print it and keep it near the staff computers.
 
-**Warnings.** The top of the control panel lists what needs attention, so nobody has to walk to the screen: a screen with nothing to show, a screen that stopped checking in (the unnamed main screen, and screens whose name is listed in *Settings → Screens*), storage almost full, the board's clock off by more than 5 minutes, and items that stop showing within 2 days. Admins also see backup problems: no USB, laptop or Google Drive backup at all, a failed USB or Google Drive backup, or a laptop backup that hasn't taken a copy for 3 days.
+**Warnings.** The top of the control panel lists what needs attention, so nobody has to walk to the screen: a screen with nothing to show, a screen that stopped checking in (the unnamed main screen, and screens whose name is listed in *Settings → Screens*), storage almost full, the board's clock off by more than 5 minutes, and items that stop showing within 2 days. Admins also see backup problems: no USB, laptop or Google Drive backup at all, a failed USB or Google Drive backup, a Google Drive copy that failed the weekly restore check, or a laptop backup that hasn't taken a copy for 3 days.
 
 **Night sleep:** set *Screen off at* and *Screen on at* in Settings (for example 22:00 and 07:00). In those hours the display goes black and, on a Pi, the HDMI signal is switched off so most TVs go to standby. The screen stays on during an emergency alert, and also while the Pi's clock looks wrong.
 
@@ -104,13 +104,14 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
    The exit code is the number of FAILs.
 
 `setup-pi.sh` does the following:
-- Installs `chromium`, `fake-hwclock`, `curl`, `unzip`, `wlr-randr`, `openssl` and `v4l-utils` (`cec-ctl`, for TV standby) if they are missing; on the main board also `poppler-utils` (PDF uploads, date sheets), `python3-cryptography` (student cards, phone notifications) and `rclone` (Google Drive backup). Without internet it warns and carries on.
+- Installs `chromium`, `fake-hwclock`, `curl`, `unzip`, `wlr-randr`, `openssl`, `v4l-utils` (`cec-ctl`, for TV standby) and `iputils-arping` (network watchdog) if they are missing; on the main board also `poppler-utils` (PDF uploads, date sheets), `python3-cryptography` (student cards, phone notifications) and `rclone` (Google Drive backup). Without internet it warns and carries on.
 - Saves its options in `/data/notice-board/setup-args`, so `recover.sh` can set up a new card the same way.
 - Runs the server as a systemd service with `Restart=always`. The service also has a watchdog: the server checks every 20 seconds that it still answers HTTP and reads the database, and tells systemd so. If it hangs without exiting, systemd restarts it within 60 seconds.
 - Logs in to the desktop automatically and starts `deploy/kiosk.sh`.
 - Turns off screen blanking.
 - Turns on the hardware watchdog, so a frozen Pi reboots.
 - Keeps the system log across restarts (at most 64 MB on the SD card), so after a power cut or a freeze `journalctl -b -1` shows what happened before it.
+- Turns on the network watchdog, which reconnects the network, and if needed restarts the Pi, when the router stops answering ("Network watchdog").
 - Installs `/usr/local/sbin/notice-board-set-clock` (owned by root) and a sudo rule that lets the board run only that, for the control panel's clock button.
 - Makes sure `fsck.repair=yes` is set.
 - When `/data` is its own drive (`setup-ssd.sh`), keeps `fake-hwclock`'s saved time in `/data/fake-hwclock.data` and loads it after `/data` is mounted.
@@ -175,7 +176,7 @@ git push origin master:live
 
 The Pi only connects out, to `ssh.github.com` on port 443, so it needs no address of its own. Networks that block SSH usually allow that port; on eduroam this is not tested yet. Without internet nothing changes: the board keeps running the version it has. It reads the repository with a read-only **deploy key** that only it holds (`/data/notice-board/update-key`). Anyone who can push to `live` changes the board: keep two-factor sign-in on for every GitHub account with write access.
 
-Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request approved by the owner, who is the code owner of every file (`.github/CODEOWNERS`). A new commit after an approval cancels it, and someone other than the last person to push must approve. The tests must also pass: GitHub Actions runs them and ShellCheck on the deploy scripts for every pull request (the check `tests`, `.github/workflows/tests.yml`). Every night it also runs the power-cut test (`tests/powercut.py`, `.github/workflows/powercut.yml`); GitHub emails the owner when it fails. Dependabot opens a pull request when a GitHub Actions version used there needs an update. Secret scanning and push protection are on, so GitHub refuses a push that contains a known kind of key or token. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`. The guide for collaborators is `docs/collaborators/Collaborator Guide.pdf` (made from `collaborator-guide.html` in the same folder).
+Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request approved by the owner, who is the code owner of every file (`.github/CODEOWNERS`). A new commit after an approval cancels it, and someone other than the last person to push must approve. The tests must also pass: GitHub Actions runs them and ShellCheck on the deploy scripts for every pull request (the check `tests`, `.github/workflows/tests.yml`). Every night it also runs the power-cut test (`tests/powercut.py`, `.github/workflows/powercut.yml`); GitHub emails the owner when it fails. The workflows use each GitHub Action at a fixed commit, not a tag its owner could move; Dependabot opens a pull request when one needs an update. CodeQL (GitHub's code scanning, default setup) checks the Python, JavaScript and workflows on every pull request and weekly; its alerts are under the repository's **Security** tab. Secret scanning and push protection are on, so GitHub refuses a push that contains a known kind of key or token. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`. The guide for collaborators is `docs/collaborators/Collaborator Guide.pdf` (made from `collaborator-guide.html` in the same folder).
 
 To turn it on, run this on the Pi as `rpi5`, in Pi Connect's Remote shell or over SSH:
 
@@ -226,6 +227,24 @@ Keep in mind:
 - **On campus the board gets a new address.** Find it in Pi Connect's Remote shell with `hostname -I`. Ask IT for a DHCP reservation, or extra screens and staff bookmarks lose it.
 - **eduroam often blocks devices from reaching each other** (client isolation). Staff PCs may then not reach `http://<pi-address>:8080/admin`. Pi Connect still works because it goes out through the internet. Ask IT for a wired port or a staff network for the board if the panel must be reachable on campus.
 - A wired cable (Ethernet) is used before Wi-Fi when plugged in.
+
+### Network watchdog
+
+On 2026-12-08 the Pi left the Wi-Fi and came back only after a power cycle. The network watchdog (`deploy/net-watchdog.sh`, run every minute by `notice-board-net.timer`) checks that the router answers (ping, or ARP on networks that block ping):
+
+- **5 minutes without the router:** it restarts NetworkManager. The Activity log shows *restarted the network* (user `board`).
+- **15 minutes:** it restarts the Pi. The Activity log shows *restarted the Pi*.
+- **Only when the router answered earlier since the Pi started.** A power cut that also took the router down, or a board with no network at all, makes it restart the Pi at most once, not again and again.
+- Before each step it writes the network state and the last kernel messages to the system log: `journalctl -u notice-board-net` (with the log kept across restarts, `journalctl -b -1 -u notice-board-net` after a restart).
+
+It runs as root from a root-owned copy, `/usr/local/sbin/notice-board-net-watchdog`, so updates from GitHub or `push.sh` never change it. `setup-pi.sh` installs it; `check-pi.sh` warns when it is off or older than the app's copy. To install or refresh it on a board set up before 2026-12-09, run in Pi Connect's Remote shell (it asks for the `sudo` password):
+
+```
+sudo install -m 755 -o root -g root /data/notice-board/app/deploy/net-watchdog.sh /usr/local/sbin/notice-board-net-watchdog
+sudo install -m 644 /data/notice-board/app/deploy/notice-board-net.service /data/notice-board/app/deploy/notice-board-net.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now notice-board-net.timer
+```
 
 ## Power-cut hardening
 
@@ -330,6 +349,8 @@ Every night the board uploads the same full backup zip to Google Drive with `rcl
   3. Open **Screen sharing**: a Google sign-in window is on the board. Sign in with the backup account and allow access.
   4. Back in the shell, the script uploads a test file and shows an **encryption password once**. Write it down and keep it off the Pi, for example in the college safe. Without it nobody can open the backups. With it, the Google sign-in is not needed to open a downloaded copy.
 - *Settings → Backup* shows the newest copy in Drive, and a warning appears in the control panel when an upload fails, e.g. no internet, or access was removed in the Google account.
+- **After a power cut the board waits for network time** (at most 15 minutes) before the first upload. The clock can be an hour behind until then, and Google refuses the upload with `Invalid Credentials`.
+- **Once a week the board checks that the newest copy can be restored.** It downloads the copy, decrypts it and checks it as a restore would (every file's checksum, the database, the app for `recover.sh`), without changing anything. This downloads one full copy a week. A copy that fails gives admins a warning until a later check passes; it is checked again the next day. No internet is not a failure: the board tries again the next hour. *Settings → Backup* shows the last check.
 - The Google token and the password are in `/data/notice-board/rclone.conf`, readable only by the board's user. They are never put in a backup zip. Run the script again to sign in again; the encryption password stays the same. `setup-cloud-backup.sh --off` stops the uploads.
 - **Each copy holds all videos.** A free Drive has 15 GB, so with many videos the uploads will fail once Drive is full: delete old videos, or use a larger Drive.
 - **To open a copy** on any computer with [rclone](https://rclone.org):
@@ -388,6 +409,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **Content:** one admin account. Built-in sample items (made by `sample`) and demo content (made by `demo`, removable with `demo-data.py --remove`) are on the board until staff replace them.
 - **Student cards:** on since 2026-12-08, with the USB reader (`ffff:0035` "IC Reader") on the Pi and *Reader speed* 80 ms. A few test students are enrolled. As a precaution, plug the reader in or out only while the Pi is off: once, moving it while the Pi ran was followed by the Pi dropping off the network (cause unknown).
 - **Updates from GitHub:** on since 2026-12-08, following `live` of `mansoornasir/notifications-panel` with a read-only deploy key ("notice board" in the repository's Deploy keys). Tested on the home network; not yet on eduroam.
+- **Not installed yet (they need the `sudo` password):** the system log kept across restarts ("Troubleshooting") and the network watchdog ("Network watchdog"). `check-pi.sh` warns about both until they are.
 - **Not switched on:** phone notifications, prayer times, night sleep hours.
 
 ## Troubleshooting
@@ -396,7 +418,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **`admin-window` closes when the Remote shell closes.** Make sure the Pi has the current app (`push.sh`): the current `admin-window` runs as its own user service. "The control panel window may already be open" means it is: `systemctl --user stop nb-admin-window` closes it.
 - **A script on the Pi fails with `set: -: invalid option` or `$'\r': command not found`.** It has Windows line endings. `.gitattributes` keeps `*.sh` as LF in git, but a Windows editor can still write CRLF into the working copy. Check with `git ls-files --eol` before `push.sh`, and fix with `rm <file> && git checkout -- <file>` (git then writes it with LF).
 - **Changes are gone after a reboot.** The read-only root is on: only `/data` keeps changes. Run `check-pi.sh`; if it says `/data` is covered by the overlay, `recurse=0` is missing ("Power-cut hardening", step 3).
-- **The Pi restarted or lost the network, and you want to know why.** `journalctl -b -1 -n 200` shows the end of the run before the last restart. This needs the system log kept across restarts: `setup-pi.sh` does that. On a board set up before 2026-12-09, run once in Pi Connect's Remote shell (it asks for the `sudo` password):
+- **The Pi restarted or lost the network, and you want to know why.** The Activity log shows *restarted the network* and *restarted the Pi* when the network watchdog acted. `journalctl -b -1 -n 200` shows the end of the run before the last restart. This needs the system log kept across restarts: `setup-pi.sh` does that. On a board set up before 2026-12-09, run once in Pi Connect's Remote shell (it asks for the `sudo` password):
 
   ```
   sudo mkdir -p /etc/systemd/journald.conf.d
@@ -405,6 +427,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
   ```
 - **The board shows nothing new and the panel is unreachable.** Over Pi Connect's Remote shell: `systemctl status notice-board`, `journalctl -u notice-board -n 50`, and `bash /data/notice-board/app/deploy/check-pi.sh`.
 - **"Google Drive backup failed" in the panel.** The message after the colon says why: no internet, access removed in the Google account (run `setup-cloud-backup.sh` again to sign in), or Drive full. The board tries again every hour.
+- **"The Google Drive copy … could not be restored" in the panel.** "It cannot be decrypted": the encryption password in `rclone.conf` no longer matches the copies (was `setup-cloud-backup.sh` run with a new password?). Any other fault: the copy was damaged on the way. Tomorrow's copy is new and is checked again; until then, older copies are in Drive. To look yourself, download a copy with rclone ("To open a copy") and restore it on a PC ("Run it on a PC").
 
 ## Files
 
@@ -430,6 +453,7 @@ deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (reb
             check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD), setup-cloud-backup.sh (Google Drive backup),
             install-app.sh (folder swap, restart, rollback; used by push.sh and pull-update.sh),
             setup-updates.sh + pull-update.sh + notice-board-update.service/.timer (updates from GitHub),
+            net-watchdog.sh + notice-board-net.service/.timer (network watchdog, installed as root by setup-pi.sh),
             demo-data.py + demo/ (demo content of every kind, see "Demo content")
 static/admin/guide.html   printable staff guide (Staff guide in the panel's side menu)
 tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs

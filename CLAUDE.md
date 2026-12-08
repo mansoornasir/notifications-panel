@@ -34,7 +34,7 @@ bash deploy/push.sh <user>@<pi-address> # deploy to the Pi with automatic rollba
 
 `push.sh` copies the **working copy**, uncommitted changes included. Before running it, check `git ls-files --eol`: any `*.sh` with `w/crlf` breaks on the Pi (`set: -: invalid option`); fix it with `rm <file> && git checkout -- <file>`.
 
-GitHub Actions (`.github/workflows/tests.yml`) runs the tests on every pull request and every push to `master`; the `master` ruleset requires the check `tests` to pass.
+GitHub Actions (`.github/workflows/tests.yml`) runs the tests on every pull request and every push to `master`; the `master` ruleset requires the check `tests` to pass. Pin new Actions to a commit with the version in a comment. CodeQL default setup scans pull requests.
 
 ## The installed Pi
 
@@ -43,6 +43,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the tests on every pull requ
 - SSH from the original dev PC uses a key: `ssh -i ~/.ssh/id_ed25519_pi rpi5@<pi-address>` (no `~/.ssh/config` entry). For `push.sh`, wrap ssh/scp in bash functions that add `-i ~/.ssh/id_ed25519_pi -o BatchMode=yes` and `export -f` them.
 - `rpi5` has **no passwordless sudo**, except `sudo -n /usr/bin/systemctl restart notice-board` and the clock helper. For other root work the user either types the password or temporarily adds `/etc/sudoers.d/090_setup`; remove it again when done.
 - Verify a deploy by comparing `sha256sum` of the changed files locally and on the Pi, and by `curl -s localhost:8080/api/health` on the Pi.
+- `/usr/local/sbin/notice-board-net-watchdog` and `notice-board-set-clock` are root-owned copies of `deploy/` scripts: updates do not refresh them; reinstall with `sudo install` (README, "Network watchdog").
 - Read-only root is **off**. Do not turn it on without the user asking (README "Power-cut hardening" step 3; it needs `overlayroot=tmpfs:recurse=0`).
 - Remote access for the user is Raspberry Pi Connect. Processes started from Pi Connect's Remote shell die when it closes (use `systemd-run --user`); an SSH test does not reproduce this.
 

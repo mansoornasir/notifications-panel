@@ -44,6 +44,38 @@ trailer<</Root 1 0 R>>
 """
 
 
+def find_bash():
+    """bash for the deploy script tests: on Windows Git's own (System32's bash.exe is WSL and drops PATH)."""
+    if os.name != "nt":
+        return shutil.which("bash")
+    git = shutil.which("git")
+    found = [p / "usr/bin/bash.exe" for p in Path(git).resolve().parents if (p / "usr/bin/bash.exe").exists()] if git else []
+    return str(found[0]) if found else None
+
+
+def fake_drive(drive, calls):
+    """A stand-in for server.rclone: drive maps file names in the encrypted Drive folder to their bytes."""
+    def rclone(*args, timeout=300):
+        calls.append(args[0])
+        remote = lambda a: a[len(config.CLOUD_REMOTE):]
+        if args[0] == "lsf":
+            return "".join(n + "\n" for n in sorted(drive))
+        if args[0] == "size":
+            data = drive[remote(args[-1])]
+            return json.dumps({"count": 1, "bytes": 100 if isinstance(data, Exception) else len(data)})
+        if args[0] == "copyto" and args[1].startswith(config.CLOUD_REMOTE):  # download
+            data = drive[remote(args[1])]
+            if isinstance(data, Exception):
+                raise data
+            Path(args[2]).write_bytes(data)
+        elif args[0] == "copyto":
+            drive[remote(args[2])] = Path(args[1]).read_bytes()
+        elif args[0] == "deletefile":
+            drive.pop(remote(args[1]))
+        return ""
+    return rclone
+
+
 class SelfCheck(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -609,16 +641,7 @@ class SelfCheck(unittest.TestCase):
         drive = {f"notice-board-backup-2020-01-0{d}.zip": b"old" for d in range(1, 9)}
         drive["notice-board-backup-2099-01-01.zip"] = b"ahead"
         calls = []
-        def fake_rclone(*args, timeout=300):
-            calls.append(args[0])
-            if args[0] == "lsf":
-                return "".join(n + "\n" for n in sorted(drive))
-            if args[0] == "copyto":
-                drive[args[2][len(config.CLOUD_REMOTE):]] = Path(args[1]).read_bytes()
-            elif args[0] == "deletefile":
-                drive.pop(args[1][len(config.CLOUD_REMOTE):])
-            return ""
-        real_rclone, server.rclone = server.rclone, fake_rclone
+        real_rclone, server.rclone = server.rclone, fake_drive(drive, calls)
         try:
             name = server.cloud_backup()
             self.assertEqual(sorted(drive), [f"notice-board-backup-2020-01-0{d}.zip" for d in range(3, 9)] + [name])
@@ -1951,12 +1974,7 @@ class SelfCheck(unittest.TestCase):
         # pull-update.sh installs the live branch when it moves, once; a version that does not start is put back
         # and not tried again. A local repository stands in for GitHub; stubs stand in for systemd, sudo and the
         # health check (it answers when the app folder has a file "ok").
-        if os.name == "nt":  # Git's own bash, the one that keeps PATH as given (System32's bash.exe is WSL)
-            git = shutil.which("git")
-            found = [p / "usr/bin/bash.exe" for p in Path(git).resolve().parents if (p / "usr/bin/bash.exe").exists()] if git else []
-            bash = str(found[0]) if found else None
-        else:
-            bash = shutil.which("bash")
+        bash = find_bash()
         if not bash or not shutil.which("git"):
             self.skipTest("needs bash and git")
         root = Path(TMP) / "upd"
@@ -2043,6 +2061,163 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(warn(), [])
         finally:
             config.CONF_DIR = old
+            con.close()
+
+    def test_37_network_watchdog(self):
+        # net-watchdog.sh: router silent 5 minutes, restart NetworkManager; 15 minutes, restart the Pi. Never when
+        # the router has not answered since this boot (a power cut took it down too). Stubs stand in for the system.
+        bash = find_bash()
+        if not bash:
+            self.skipTest("needs bash")
+        root = Path(TMP) / "net"
+        stubs, nb, state = root / "bin", root / "nb", root / "run"
+        for d in (stubs, nb / "app", nb / "data"):
+            d.mkdir(parents=True)
+        (nb / "data" / "app.db").write_text("")
+        stub = {"ip": '[ ! -f "$T/route" ] || cat "$T/route"', "ping": '[ -f "$T/ping-ok" ]', "arping": "exit 1",
+                "nmcli": "exit 0", "journalctl": "exit 0", "sync": "exit 0", "stat": "echo rpi5",
+                "systemctl": 'echo "$*" >> "$T/calls"',
+                "runuser": 'shift $(($# - 2)); echo "$1|$2" >> "$T/activity"'}
+        for name, body in stub.items():
+            (stubs / name).write_text(f"#!/bin/bash\n{body}\n", newline="\n")
+            (stubs / name).chmod(0o755)
+        env = {**os.environ, "T": root.as_posix(), "NET_STATE": state.as_posix(), "NB_DIR": nb.as_posix(),
+               "UPTIME_FILE": (root / "uptime").as_posix(), "PATH": str(stubs) + os.pathsep + os.environ["PATH"]}
+        script = (Path(config.APP_DIR) / "deploy" / "net-watchdog.sh").as_posix()
+
+        def run(uptime):
+            (root / "uptime").write_text(f"{uptime}.42 100.00\n")
+            r = subprocess.run([bash, script], capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        calls = lambda: (root / "calls").read_text().splitlines() if (root / "calls").exists() else []
+        activity = lambda: (root / "activity").read_text().splitlines() if (root / "activity").exists() else []
+        router = lambda on: (root / "ping-ok").write_text("") if on else (root / "ping-ok").unlink(missing_ok=True)
+
+        for t in (60, 400, 1000, 2000):  # router off since boot (power cut): never acts
+            run(t)
+        (root / "route").write_text("default via 192.168.1.1 dev wlan0 proto dhcp src 192.168.1.5 metric 600\n")
+        run(2100)  # route, but the router does not answer: still never up
+        self.assertEqual(calls(), [])
+        router(True)
+        run(2160)
+        self.assertTrue((state / "was-up").exists())
+        router(False)
+        for t in (3000, 3299):
+            run(t)
+        self.assertEqual(calls(), [])
+        run(3300)
+        self.assertEqual(calls(), ["restart NetworkManager"])
+        self.assertEqual(activity(), ["restarted the network|the router did not answer for 5 minutes"])
+        run(3600)  # once per drop
+        self.assertEqual(calls(), ["restart NetworkManager"])
+        run(3900)
+        self.assertEqual(calls(), ["restart NetworkManager", "reboot"])
+        self.assertEqual(activity()[-1], "restarted the Pi|the network was down for 15 minutes")
+        router(True)  # back: the next drop starts again from nothing
+        run(4000)
+        self.assertFalse((state / "down").exists())
+        router(False)
+        run(4100)
+        run(4399)
+        self.assertEqual(len(calls()), 2)
+        run(4400)
+        self.assertEqual(calls()[-1], "restart NetworkManager")
+        shutil.rmtree(state)  # the restart empties /run: a router still off never restarts the Pi again
+        for t in (60, 1000, 2000):
+            run(t)
+        self.assertEqual(len(calls()), 3)
+        (root / "route").unlink()  # no route at all (Wi-Fi gone) counts as down
+        router(True)
+        run(2100)
+        self.assertFalse((state / "was-up").exists())
+
+    def test_38_drive_waits_for_network_time(self):
+        # After a power cut the clock can be an hour behind until network time syncs; Google then refuses the
+        # backup. The hourly run waits for timesyncd's "synchronized" file (15 minutes at most), without a warning.
+        sync = Path(TMP) / "timesync"
+        sync.mkdir()
+        conf = Path(TMP) / "rclone38.conf"
+        conf.write_text("")
+        drive, calls = {}, []
+        old = config.TIMESYNC_DIR, config.CLOUD_CONF, server.rclone, server.UP_SINCE
+        config.TIMESYNC_DIR, config.CLOUD_CONF, server.rclone = sync, conf, fake_drive(drive, calls)
+        server.CLOUD_STATUS["error"] = ""
+        try:
+            server.UP_SINCE = time.monotonic()
+            self.assertTrue(server.network_time_wait())
+            self.assertTrue(server.housekeeping())  # run again in two minutes
+            self.assertEqual((calls, server.CLOUD_STATUS["error"]), ([], ""))
+            (sync / "synchronized").write_text("")
+            self.assertFalse(server.housekeeping())
+            self.assertIn("copyto", calls)
+            self.assertEqual(len(drive), 1)
+            (sync / "synchronized").unlink()
+            server.UP_SINCE = time.monotonic() - 901  # network time blocked: after 15 minutes it tries anyway
+            self.assertFalse(server.network_time_wait())
+            config.TIMESYNC_DIR = Path(TMP) / "no-timesyncd"  # a PC, or chrony: no wait
+            server.UP_SINCE = time.monotonic()
+            self.assertFalse(server.network_time_wait())
+        finally:
+            config.TIMESYNC_DIR, config.CLOUD_CONF, server.rclone, server.UP_SINCE = old
+            server.CLOUD_STATUS.update(on=False, error="")
+            con = db.connect()
+            db.set_settings(con, {"cloud_check": ""})
+            con.close()
+
+    def test_39_drive_restore_check(self):
+        # Weekly the board downloads the newest Drive copy and checks it as a restore would, changing nothing.
+        # Only a bad copy warns (a network failure retries); the result survives restarts in settings.
+        buf = io.BytesIO()
+        server.write_backup_zip(buf)
+        good = buf.getvalue()
+        name = "notice-board-backup-2026-01-02.zip"
+        drive, calls = {"notice-board-backup-2026-01-01.zip": b"older", name: good}, []
+        real, server.rclone = server.rclone, fake_drive(drive, calls)
+        con = db.connect()
+        warn = lambda: [w for _, w in server.panel_warnings(con, True) if "could not be restored" in w]
+        check = lambda: db.get_settings(con)["cloud_check"].split("|")
+        today = time.strftime("%Y-%m-%d")
+        before = (sorted(p.name for p in config.MEDIA_DIR.iterdir()),
+                  [tuple(r) for r in con.execute("SELECT * FROM items ORDER BY id")])
+        server.CLOUD_STATUS["on"] = True
+        try:
+            db.set_settings(con, {"cloud_check": ""})
+            self.assertEqual(server.cloud_check(con), "")
+            self.assertEqual(check(), [today, name, ""])
+            self.assertEqual(warn(), [])
+            calls.clear()
+            self.assertIsNone(server.cloud_check(con))  # checked this week
+            self.assertEqual(calls, [])
+
+            def due_again():
+                db.set_settings(con, {"cloud_check": time.strftime("%Y-%m-%d", time.localtime(time.time() - 8 * 86400)) + f"|{name}|"})
+            due_again()
+            bad = bytearray(good)
+            bad[good.index(b"SQLite format 3") + 500] ^= 0xFF  # one byte of the database changed
+            drive[name] = bytes(bad)
+            self.assertEqual(server.cloud_check(con), "the file app.db in it is damaged.")
+            self.assertIn("The Google Drive copy 2026-01-02 could not be restored", warn()[0])
+            self.assertIsNone(server.cloud_check(con))  # a fault is checked again the next day, not every hour
+            for data, fault in ((b"junk", "it is not a readable zip file."),
+                                (OSError("failed to authenticate decrypted block - bad password?"), "it cannot be decrypted")):
+                due_again()
+                drive[name] = data
+                self.assertTrue(server.cloud_check(con).startswith(fault))
+            due_again()
+            drive[name] = OSError("couldn't connect: dial tcp: no such host")  # no internet: no verdict, no warning
+            with self.assertRaises(OSError):
+                server.cloud_check(con)
+            self.assertEqual(check()[2], "")
+            drive[name] = good
+            self.assertEqual(server.cloud_check(con), "")
+            self.assertEqual(warn(), [])
+            self.assertEqual(list(config.TMP_DIR.glob("cloudcheck-*")), [])
+            self.assertEqual(before, (sorted(p.name for p in config.MEDIA_DIR.iterdir()),
+                                      [tuple(r) for r in con.execute("SELECT * FROM items ORDER BY id")]))
+        finally:
+            server.rclone = real
+            server.CLOUD_STATUS["on"] = False
+            db.set_settings(con, {"cloud_check": ""})
             con.close()
 
     def test_35_tap_limits(self):

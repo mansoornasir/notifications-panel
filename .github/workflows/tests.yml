@@ -15,7 +15,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      # A fixed commit, not a tag its owner can move; Dependabot updates it and the comment.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The system Python and Debian packages, as on the Pi: the project installs nothing with pip.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils python3-cryptography
       - run: /usr/bin/python3 -c "import sys, cryptography; print(sys.version, cryptography.__version__)"

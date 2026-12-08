@@ -54,7 +54,7 @@ APP=/data/notice-board/app
 ME="$(id -un)"
 
 echo "== Packages"
-PKGS=(chromium fake-hwclock curl unzip wlr-randr openssl v4l-utils)   # recent Pi OS images ship without Chromium; v4l-utils: cec-ctl (TV standby)
+PKGS=(chromium fake-hwclock curl unzip wlr-randr openssl v4l-utils iputils-arping)   # recent Pi OS images ship without Chromium; v4l-utils: cec-ctl (TV standby); arping: network watchdog
 [ -n "$SERVER" ] || PKGS+=(poppler-utils python3-cryptography rclone)   # PDF conversion; student cards (cms.py); Google Drive backup
 MISSING=()
 for p in "${PKGS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p"); done
@@ -142,6 +142,13 @@ sudo mkdir -p /etc/systemd/journald.conf.d
 printf "[Journal]\nStorage=persistent\nSystemMaxUse=64M\nSyncIntervalSec=60\n" \
   | sudo tee /etc/systemd/journald.conf.d/90-notice-board.conf >/dev/null
 sudo systemctl restart systemd-journald
+
+echo "== Network watchdog (reconnects, then restarts the Pi, when the router stops answering)"
+# A root-owned copy, as for the clock button: the app folder belongs to the desktop user and to updates.
+sudo install -m 755 -o root -g root "$APP/deploy/net-watchdog.sh" /usr/local/sbin/notice-board-net-watchdog
+sudo install -m 644 "$APP/deploy/notice-board-net.service" "$APP/deploy/notice-board-net.timer" /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now notice-board-net.timer
 
 if mountpoint -q /data && dpkg -s fake-hwclock >/dev/null 2>&1; then
   echo "== Saved clock time on /data"

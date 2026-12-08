@@ -95,6 +95,12 @@ esac
 # Not just "is /var/log/journal there": Pi OS has that folder empty while it keeps the log in memory.
 if journalctl --header -n0 2>/dev/null | grep -q "File path: /var/log/journal"; then ok "System log is kept across restarts (journalctl -b -1: the run before the last restart)"
 else warn "System log is kept in memory only: a power cut erases what happened before it (run setup-pi.sh, or README, Troubleshooting)"; fi
+# Updates never refresh the root-owned copy: compare it with the app's.
+if ! systemctl is-active -q notice-board-net.timer; then
+  warn "Network watchdog is off: a Pi that loses the Wi-Fi stays off the network until a power cycle (README, Network watchdog)"
+elif ! cmp -s "$NB/app/deploy/net-watchdog.sh" /usr/local/sbin/notice-board-net-watchdog; then
+  warn "Network watchdog runs an older copy: install the new one (README, Network watchdog)"
+else ok "Network watchdog: reconnects after 5 minutes without the router, restarts the Pi after 15"; fi
 
 echo "== Clock"
 TZ_NAME="$(timedatectl show -p Timezone --value 2>/dev/null)"

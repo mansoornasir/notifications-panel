@@ -41,6 +41,9 @@ CLOUD_CONF = Path(os.environ.get("CLOUD_CONF", CONF_DIR / "rclone.conf"))
 CLOUD_REMOTE = "nb-crypt:"
 CLOUD_KEEP = 7           # a free Drive has 15 GB and each zip holds all media
 RCLONE = os.environ.get("RCLONE") or shutil.which("rclone") or "rclone"
+CLOUD_CHECK_DAYS = 7     # how often the newest Drive copy is downloaded and checked as a restore would
+# systemd-timesyncd puts a file "synchronized" here once network time has set the clock (each boot).
+TIMESYNC_DIR = Path(os.environ.get("TIMESYNC_DIR", "/run/systemd/timesync"))
 
 LOGIN_MAX_FAILS = 5      # per address, within LOGIN_WINDOW_S
 LOGIN_USER_MAX_FAILS = 20  # per user name, from addresses that never logged in as that user

@@ -1,0 +1,7 @@
+[Unit]
+Description=Bring the network back when it stays down (deploy/net-watchdog.sh)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/notice-board-net-watchdog
+TimeoutStartSec=2min

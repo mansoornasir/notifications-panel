@@ -534,14 +534,40 @@ def restore_backup(rfile, length):
 
 def restore_files(z, tok, dbtmp):
     """Validate the zip's database into dbtmp and move its media files into place."""
+    files, media = backup_entries(z)
+    if shutil.disk_usage(config.DATA_DIR).free - sum(i.file_size for i in files) < config.MIN_FREE_BYTES:
+        raise ApiError(507, "Not enough free storage to restore this backup.")
+    check_backup_db(z, dbtmp)
+    for i in media:  # a corrupt entry raises BadZipFile: reported as a 400 below
+        name = i.filename[6:]
+        dest = config.MEDIA_DIR / name
+        if dest.exists():  # names are random: same name means same file
+            continue
+        tmp = config.TMP_DIR / f"restore-{tok}-{name}"
+        with z.open(i) as src, open(tmp, "wb") as dst:
+            head = src.read(16)
+            dst.write(head)
+            shutil.copyfileobj(src, dst)
+        ext = os.path.splitext(name)[1]
+        if not magic_ok(UPLOAD_KIND[ext], ext, head):
+            raise ApiError(400, f"File {name} in the backup is not a valid {UPLOAD_KIND[ext]}.")
+        db.fsync_file(tmp)
+        os.replace(tmp, dest)
+
+
+def backup_entries(z):
+    """The zip's files and its media files, or ApiError if it is not a notice board backup."""
     # app/ and conf/ hold the code and Pi settings for deploy/recover.sh; a restore here leaves them alone.
     files = [i for i in z.infolist() if not i.is_dir() and not i.filename.startswith(("app/", "conf/"))]
     media = [i for i in files if i.filename != "app.db"]
     if len(media) == len(files) or not all(
             i.filename.startswith("media/") and MEDIA_NAME.match(i.filename[6:]) for i in media):
         raise ApiError(400, "This zip is not a notice board backup.")
-    if shutil.disk_usage(config.DATA_DIR).free - sum(i.file_size for i in files) < config.MIN_FREE_BYTES:
-        raise ApiError(507, "Not enough free storage to restore this backup.")
+    return files, media
+
+
+def check_backup_db(z, dbtmp):
+    """Copy the zip's database to dbtmp and check it, or ApiError. Used by a restore and the Drive check."""
     ok = False
     try:
         with z.open("app.db") as src, open(dbtmp, "wb") as dst:
@@ -572,21 +598,6 @@ def restore_files(z, tok, dbtmp):
         pass
     if not ok:
         raise ApiError(400, "The database in this backup is damaged.")
-    for i in media:  # a corrupt entry raises BadZipFile: reported as a 400 below
-        name = i.filename[6:]
-        dest = config.MEDIA_DIR / name
-        if dest.exists():  # names are random: same name means same file
-            continue
-        tmp = config.TMP_DIR / f"restore-{tok}-{name}"
-        with z.open(i) as src, open(tmp, "wb") as dst:
-            head = src.read(16)
-            dst.write(head)
-            shutil.copyfileobj(src, dst)
-        ext = os.path.splitext(name)[1]
-        if not magic_ok(UPLOAD_KIND[ext], ext, head):
-            raise ApiError(400, f"File {name} in the backup is not a valid {UPLOAD_KIND[ext]}.")
-        db.fsync_file(tmp)
-        os.replace(tmp, dest)
 
 
 def clock_ok(con):
@@ -706,6 +717,11 @@ def panel_warnings(con, admin):
             USB_STATUS["folder"] = str(find_usb_folder() or "")
         if CLOUD_STATUS["error"]:
             out.append(["warn", "Google Drive backup failed: " + CLOUD_STATUS["error"]])
+        day, name, fault = (s.get("cloud_check", "").split("|") + ["", "", ""])[:3]
+        if fault and CLOUD_STATUS["on"]:
+            out.append(["warn", f"The Google Drive copy {name[20:30]} could not be restored when the board checked it"
+                                f" on {day}: {fault} Older copies may still be good. Tell the person who looks after"
+                                " the board. The board checks again tomorrow."])
         if not USB_STATUS["folder"] and not laptop_on and not CLOUD_STATUS["on"]:
             out.append(["warn", "All data is only on this Pi. Set up a USB, laptop or Google Drive backup (Settings > Backup)."])
         out += update_warnings(con, t)
@@ -1015,6 +1031,67 @@ def cloud_backup(keep=None):
     for n in [n for n in have if n > name] + old[:-(keep - 1) or None]:
         rclone("deletefile", config.CLOUD_REMOTE + n)
     return name
+
+
+UP_SINCE = time.monotonic()
+
+
+def network_time_wait():
+    """True while the board should wait for network time before the Drive backup: after a power cut the clock
+    can be an hour behind until it syncs, and Google then refuses with "Invalid Credentials". Only where
+    systemd-timesyncd runs (not on a PC, not with chrony), and only for 15 minutes after a start, so a network
+    that blocks network time still gets its backup tried."""
+    d = config.TIMESYNC_DIR
+    return d.is_dir() and not (d / "synchronized").exists() and time.monotonic() - UP_SINCE < 900
+
+
+def cloud_check(con):
+    """Every CLOUD_CHECK_DAYS: download the newest Drive copy, decrypt it and check it as a restore would,
+    changing nothing. The result is kept in settings (cloud_check = "day|file|fault", fault empty when it
+    passed), so power cuts neither skip it nor repeat it; after a fault it is checked again the next day.
+    A network or rclone failure raises, and is tried again the next hour: only a bad copy warns."""
+    day, name, fault = (db.get_settings(con).get("cloud_check", "").split("|") + ["", "", ""])[:3]
+    today = time.strftime("%Y-%m-%d")
+    due = time.strftime("%Y-%m-%d", time.localtime(time.time() - (1 if fault else config.CLOUD_CHECK_DAYS) * 86400))
+    if due < day <= today:
+        return None
+    have = sorted(n for n in rclone("lsf", "--files-only", config.CLOUD_REMOTE).split()
+                  if n.startswith("notice-board-backup-") and n.endswith(".zip"))
+    if not have:
+        return None
+    name = have[-1]
+    size = json.loads(rclone("size", "--json", config.CLOUD_REMOTE + name))["bytes"]
+    if shutil.disk_usage(config.TMP_DIR).free < 2 * size + config.MIN_FREE_BYTES:
+        return None  # the backup itself warns about space
+    tok = secrets.token_hex(8)
+    zpath, dbtmp = config.TMP_DIR / f"cloudcheck-{tok}.zip", config.TMP_DIR / f"cloudcheck-{tok}.db"  # db.sweep() removes them after a power cut
+    fault = ""
+    try:
+        try:
+            rclone("copyto", config.CLOUD_REMOTE + name, str(zpath), timeout=3 * 3600)
+        except OSError as e:
+            if not re.search(r"decrypt|encrypted|bad password", str(e), re.I):
+                raise
+            fault = f"it cannot be decrypted ({e})."
+        if not fault:
+            try:
+                with zipfile.ZipFile(zpath) as z:
+                    backup_entries(z)
+                    bad = z.testzip()  # reads every file and checks its checksum
+                    if bad:
+                        raise ApiError(400, f"the file {bad} in it is damaged.")
+                    if "app/server.py" not in z.namelist():
+                        raise ApiError(400, "it has no copy of the app, which deploy/recover.sh needs.")
+                    check_backup_db(z, dbtmp)
+            except (zipfile.BadZipFile, EOFError):
+                fault = "it is not a readable zip file."
+            except ApiError as e:
+                fault = e.message[0].lower() + e.message[1:]
+    finally:
+        zpath.unlink(missing_ok=True)
+        dbtmp.unlink(missing_ok=True)
+    db.set_settings(con, {"cloud_check": f"{today}|{name}|{fault.replace('|', '/')}"})
+    return fault
 
 
 # ---------- HTTP ----------
@@ -1651,7 +1728,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "disk_free": du.free, "disk_total": du.total, "screens": screens,
                                    "recovery_note": s.get("recovery_note", "") if me["role"] == "admin" else "",
                                    "usb_backup": USB_STATUS if me["role"] == "admin" else None,
-                                   "cloud_backup": CLOUD_STATUS if me["role"] == "admin" else None,
+                                   "cloud_backup": dict(CLOUD_STATUS, check=s.get("cloud_check", ""))
+                                   if me["role"] == "admin" else None,
                                    "laptop_backup": {"on": bool(s.get("laptop_key_hash")), "last": s.get("laptop_last", "")}
                                    if me["role"] == "admin" else None,
                                    "https_error": TLS_ERROR if me["role"] == "admin" else "",
@@ -2133,7 +2211,8 @@ def watchdog_loop(interval):
 
 
 def housekeeping():
-    """Hourly: daily database snapshot, expired sessions, daily backup to a USB drive if one is plugged in."""
+    """Hourly: daily database snapshot, expired sessions, daily backup to a USB drive if one is plugged in, and
+    to Google Drive. Returns True to be run again in two minutes: the Drive backup waits for network time."""
     try:
         if db.snapshot_due() and db.check_file(config.DB_PATH) == "ok":
             db.snapshot()
@@ -2183,11 +2262,22 @@ def housekeeping():
                 con.close()
             if not clock:  # same reason as the USB copy
                 CLOUD_STATUS["error"] = "skipped: the Pi's clock looks wrong (no network time yet)"
+            elif network_time_wait():
+                return True  # no warning: this clears itself within minutes
             else:
                 CLOUD_STATUS.update(last=cloud_backup(), error="")
+                try:
+                    con = db.connect()
+                    try:
+                        cloud_check(con)
+                    finally:
+                        con.close()
+                except Exception:  # no internet, Drive busy: the next hour tries again
+                    traceback.print_exc()
         except Exception as e:
             CLOUD_STATUS["error"] = str(e) or type(e).__name__
             traceback.print_exc()
+    return False
 
 
 def daily_loop():
@@ -2228,8 +2318,7 @@ def weather_loop():
 
 def backup_loop():
     while True:
-        housekeeping()
-        time.sleep(3600)
+        time.sleep(120 if housekeeping() else 3600)
 
 
 def main():

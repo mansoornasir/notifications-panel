@@ -760,7 +760,9 @@ function cloudText(c) {
   if (!c) return "";
   if (!c.on) return "Google Drive backup: off. Set it up on the Pi with deploy/setup-cloud-backup.sh (README, \"Google Drive backup\").";
   if (c.error) return "Google Drive backup failed: " + c.error;
-  return c.last ? `Google Drive backup: newest copy is ${c.last} (encrypted, the newest 7 are kept).` : "Google Drive backup: on; the first copy is made within the hour.";
+  const [day, file, fault] = (c.check || "").split("|");
+  const check = !day ? "" : fault ? ` The copy ${file.slice(20, 30)} failed the restore check on ${day}: ${fault}` : ` On ${day} the board downloaded the copy ${file.slice(20, 30)} and checked it: it can be restored.`;
+  return (c.last ? `Google Drive backup: newest copy is ${c.last} (encrypted, the newest 7 are kept).` : "Google Drive backup: on; the first copy is made within the hour.") + check;
 }
 
 // ---------- student cards (admin): three pages under "Student cards" in the side menu ----------
