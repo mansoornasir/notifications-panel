@@ -1305,8 +1305,8 @@ window.addEventListener("error", () => {
 // A card reader types the card's code followed by Enter, like a keyboard (until there is one: a roll number
 // typed on a keyboard). The summary lives only in this overlay, never in localStorage, and is cleared on hide.
 let tapKeys = [], tapTimer = 0, tapBusy = false;
-// Same card again: tap 2 closes the summary; taps 3 and 4 (a prompt, then a confirm) remove the student.
-let tapState = "", tapCode = "", tapAt = 0, tapCanRemove = false; // tapState: "" | summary | closed | confirm
+// Same card again: tap 2 closes the summary. A tap never removes a student: only staff do, at the desk.
+let tapState = "", tapCode = "", tapAt = 0; // tapState: "" | summary | closed
 function tapHide() {
   clearTimeout(tapTimer);
   $("tap").hidden = true;
@@ -1454,54 +1454,49 @@ function tapSummary(d) {
   right.append(...rows);
   if (att) cols.append(tapAttendance(d.attendance));
   cols.append(right);
-  const foot = el("p", "tap-foot", "Tap your card again to close." +
-    (d.can_remove ? " To stop using your card here, tap it twice more after that." : ""));
+  const foot = el("p", "tap-foot", "Tap your card again to close.");
   return [head, cols, foot];
 }
-async function tap(code, gap, removeMe) {
+async function tap(code, gap) {
   if (tapBusy) return;
   tapBusy = true;
-  tapShow([el("p", "tap-msg", removeMe ? "Removing you…" : "Reading your card…")], 40);
+  // Taps off: the card still goes to the server, in case staff are enrolling with this reader; nothing else shows.
+  const on = data.settings.cms_enabled === "1";
+  if (on) tapShow([el("p", "tap-msg", "Reading your card…")], 40);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 35000); // the server gives up on the CMS well before this
   let nodes, state = "", secs = Math.min(60, Math.max(5, Number(data.settings.cms_seconds) || 15));
-  tapCanRemove = false;
   try {
     const r = await fetch("/api/tap", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, gap_ms: gap, remove: !!removeMe }), cache: "no-store", signal: ctrl.signal });
+      body: JSON.stringify({ code, gap_ms: gap }), cache: "no-store", signal: ctrl.signal });
     const j = await r.json();
-    if (r.ok && j.removed) {
-      nodes = [el("p", "tap-msg", "Done: your card no longer opens your CMS summary. Please hand it in at the office.")];
-      secs = 12;
-    } else if (r.ok) { nodes = tapSummary(j); state = "summary"; tapCanRemove = !!j.can_remove; }
+    if (r.ok && j.captured) { nodes = [el("p", "tap-msg", "Card read for the office. Carry on at the computer.")]; secs = 5; }
+    else if (!on) nodes = null;
+    else if (r.ok) { nodes = tapSummary(j); state = "summary"; }
     else { nodes = [el("p", "tap-msg err", j.error || "Something went wrong. Please try again.")]; secs = 7; }
   } catch (e) {
-    nodes = [el("p", "tap-msg err", "Something went wrong. Please try again.")];
+    nodes = on ? [el("p", "tap-msg err", "Something went wrong. Please try again.")] : null;
     secs = 7;
   }
   clearTimeout(timer);
   tapBusy = false;
-  tapShow(nodes, secs, state);
+  if (nodes) tapShow(nodes, secs, state);
 }
 function onCard(code, gap) {
   const now = Date.now(), same = code.toUpperCase() === tapCode.toUpperCase(), since = now - tapAt;
   tapAt = now;
-  // shortcut: 1 s guess; some readers repeat a card left on them. Check with the real reader: if it repeats
-  // more slowly than this, a card left on it would step through close / prompt / remove.
+  // shortcut: 1 s guess; some readers repeat a card left on them. The board's reader gave no repeat reads for a
+  // card left lying on it (2026-12-08), but the interval of repeats while a card is held was not timed.
   if (same && since < 1000) return;
   tapCode = code;
   if (same && tapState === "summary") {
     tapHide();
     tapState = "closed";
-  } else if (same && tapState === "closed" && since < 6000 && tapCanRemove) {
-    tapShow([el("p", "tap-msg", "Remove yourself from the board?"),
-      el("p", "tap-foot", "Tap your card once more to confirm. Do nothing to cancel.")], 10, "confirm");
-  } else if (same && tapState === "confirm") tap(code, gap, true);
-  else tap(code, gap);
+  } else tap(code, gap);
 }
 if (!PREVIEW) {
   addEventListener("keydown", (e) => {
-    if (data.settings.cms_enabled !== "1" || asleep()) return; // screen dark: nobody would see the answer
+    if (asleep()) return; // screen dark: nobody would see the answer (taps off: see tap())
     const now = e.timeStamp; // when the key arrived, not when this handler ran: a busy page must not look like slow typing
     // Keys up to 10 s apart join one code, for typing a roll number by hand.
     if (tapKeys.length && now - tapKeys[tapKeys.length - 1][1] > 10000) tapKeys = [];

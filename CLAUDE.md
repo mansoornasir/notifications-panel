@@ -60,7 +60,7 @@ On Windows, `test_08_restore_from_backup` fails with `WinError 10053`; this is k
 - **No real personal data:** never store CMS pages or student data on disk, in the repo or in notes. Demo content and screenshots use made-up data.
 - **Never commit** a real exam date sheet PDF, the college crest, or `docs/proposal/board.png`. Do not copy the college's official assets from the internet.
 - **Never publish OCR or AI-drafted text** taken from letters on the board; staff write notice cards themselves.
-- **Do not propose a PIN for student cards** (rejected). Student cards are deferred until the reader arrives.
+- **Do not propose a PIN for student cards** (rejected), and **do not add removal at the board back**: only staff remove students, at the desk. Student cards are on, with the real reader (README, "This installation").
 - Write user-facing text (panel, display, README, manuals) in plain, short English: short sentences, active voice, one term per thing.
 - Keep existing code comments; comment only the *why*.
 

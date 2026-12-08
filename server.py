@@ -1319,15 +1319,17 @@ class Handler(BaseHTTPRequestHandler):
         if route == ("POST", "tap"):
             if not on_pi(self.client_address[0]):
                 raise ApiError(403, "Cards work only on the board itself")
-            if db.get_settings(self.db).get("cms_enabled") != "1":
-                raise ApiError(404, "Student cards are off")
             data = self.read_json()
             code = str(data.get("code") or "").strip()  # in the body: request paths can reach the log
             if not 3 <= len(code) <= 40:
                 raise ApiError(400, "Bad card")
             gap = data.get("gap_ms")
             gap = gap if isinstance(gap, int) and not isinstance(gap, bool) and gap >= 0 else None
-            st, result = cms.tap(self.db, code, gap, data.get("remove") is True)
+            if cms.capture_take(self.db, code, gap):  # staff are enrolling with this reader: works with taps off too
+                return self.send_json({"captured": True})
+            if db.get_settings(self.db).get("cms_enabled") != "1":
+                raise ApiError(404, "Student cards are off")
+            st, result = cms.tap(self.db, code, gap)  # a "remove" flag from an older board page is ignored
             if st == 200 and "reg_no" in result:
                 result = {**result, "notices": self.programme_notices(result["reg_no"])}  # a copy: RECENT keeps the original
             return self.send_json(result, st)
@@ -1716,6 +1718,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(503, "The CMS is not answering. Try again later.")
             self.log("enrolled student", reg_no + (" with a card" if card else ""))
             return self.send_json({"ok": True})
+
+        if route == ("POST", "cms/capture"):
+            return self.send_json({"id": cms.capture_start()})
+        m = re.fullmatch(r"cms/capture/([0-9a-f]{16})", api)
+        if m and method == "GET":
+            return self.send_json({"code": cms.capture_result(m[1])})
 
         m = re.fullmatch(r"cms/students/([^/]+)", api)
         if m and method == "PUT":

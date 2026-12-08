@@ -770,12 +770,34 @@ function iconCard(ic, title, ...kids) {
   return h("div", { class: "card", style: "margin-top:16px" }, h("h3", { class: "with-ic" }, h("span", { class: "kind-ic" }, icon(ic)), title), ...kids);
 }
 const goCards = (page) => h("button", { onclick: () => (location.hash = page) }, icon(NAV_ICON[page]), CARD_PAGES[page]);
+// While the only reader is plugged into the board: the next card tapped there within a minute fills `input`
+// (then `then` runs). A reader plugged into this computer types into the field by itself and needs no button.
+function boardReaderButton(input, then) {
+  const LABEL = "Use the board's reader", text = h("span", null, LABEL);
+  const btn = h("button", { type: "button", style: "flex:none", title: "For a reader plugged into the board: tap the card there within a minute." }, icon("card"), text);
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    text.textContent = "Tap the card at the board…";
+    try {
+      const { id } = await api("POST", "cms/capture", {});
+      for (const end = Date.now() + 60000; Date.now() < end && btn.isConnected;) {
+        await new Promise((r) => setTimeout(r, 1000));
+        const { code } = await api("GET", "cms/capture/" + id);
+        if (code === null) break; // the minute ran out, or another computer is now waiting for a card
+        if (code) { input.value = code; toast("Card read on the board's reader"); if (then) then(); return; }
+      }
+      if (btn.isConnected) toast("No card was tapped on the board's reader. Press the button and try again.");
+    } catch (err) { toast(err.message); }
+    finally { btn.disabled = false; text.textContent = LABEL; }
+  });
+  return btn;
+}
 
 async function renderCards(view) {
   const res = await api("GET", "cms/students"), { available, students } = res;
   const notes = [];
   if (!available) notes.push(h("div", { class: "banner" }, h("p", null, "Student cards need python3-cryptography on the board: sudo apt-get install python3-cryptography, then restart the board.")));
-  if (settings.cms_enabled !== "1") notes.push(h("div", { class: "banner" }, h("p", null, "Taps are switched off: the board ignores cards and roll numbers for now."),
+  if (settings.cms_enabled !== "1") notes.push(h("div", { class: "banner" }, h("p", null, "Taps are switched off: the board ignores cards and roll numbers for now. Use the board's reader still works for enrolling."),
     view === "cards-settings" ? null : goCards("cards-settings")));
   const body = view === "cards-enrol" ? cardsEnrol() : view === "cards-students" ? cardsStudents(students, res)
     : view === "cards-return" ? cardsReturn() : cardsSettings();
@@ -808,8 +830,8 @@ function cardsEnrol() {
       h("div", { class: "row" }, h("label", null, "Roll number", e.reg), h("label", null, "CMS password", e.pw)),
       h("p", { class: "muted" }, "The board checks these with the CMS and keeps the password encrypted; nobody can see it again. If the student changes their CMS password later, they enrol again here.")),
     iconCard("card", "2. Their card (optional)",
-      h("label", null, "Card number", e.card),
-      h("p", { class: "muted" }, "Tap the card on a USB reader at this computer, or type the number printed on it. No card yet? Leave it empty: their roll number works at the board until you link a card under Students.")),
+      h("div", { class: "row" }, h("label", null, "Card number", e.card), boardReaderButton(e.card)),
+      h("p", { class: "muted" }, "Tap the card on a USB reader at this computer, or press Use the board's reader and tap it at the board, or type the number printed on it. No card yet? Leave it empty: their roll number works at the board until you link a card under Students.")),
     iconCard("check", "3. Student agrees",
       h("label", { class: "check" }, e.grades, "Show my CGPA, SGPA and courses to repeat on the screen"),
       h("label", { class: "check" }, e.consent, "I agree that the board stores my CMS password (encrypted) and shows my summary on the screen when I tap my card. I can ask the office to remove it at any time."),
@@ -824,7 +846,7 @@ function cardsUsage(usage) {
   const why = {};
   for (const u of usage) if (u.outcome !== "ok") why[u.outcome] = (why[u.outcome] || 0) + u.n;
   const WHY = { "CMS down": "CMS not answering", "not enrolled": "card or roll number not enrolled", "enrol again": "must enrol again",
-    "lost card": "lost card tapped", typed: "card number typed instead of tapped", busy: "board busy", removed: "removed by the student at the board" };
+    "lost card": "lost card tapped", typed: "card number typed instead of tapped", busy: "board busy", removed: "removed at the board (no longer possible)" };
   const tile = (count, label, cls) => h("div", { class: "tile " + (cls || "") }, h("b", null, count), h("span", null, label));
   return iconCard("activity", "Taps",
     h("div", { class: "tiles" }, tile(sum(0, true), "summaries today"), tile(sum(6, true), "last 7 days"), tile(sum(29, true), "last 30 days"),
@@ -864,10 +886,22 @@ function cardsBatch() {
 }
 
 function cardsStudents(students, res) {
-  const linkCard = async (s) => {
-    const code = prompt(`Card for ${s.reg_no}: tap it on the desk reader, or type the number printed on it. From then on only the card works, not the roll number.`);
-    if (!code || !code.trim()) return;
-    try { await api("PUT", "cms/students/" + encodeURIComponent(s.reg_no), { card: code.trim() }); toast("Card linked to " + s.reg_no); render(); } catch (err) { toast(err.message); }
+  let linkForm = null;
+  const linkCard = (s, row) => {
+    if (linkForm) linkForm.remove();
+    const code = h("input", { type: "text", autocomplete: "off", placeholder: "tap it on the reader, or type the number on it" });
+    const save = async () => {
+      if (!code.value.trim()) return code.focus();
+      try { await api("PUT", "cms/students/" + encodeURIComponent(s.reg_no), { card: code.value.trim() }); toast("Card linked to " + s.reg_no); render(); } catch (err) { toast(err.message); }
+    };
+    code.addEventListener("keydown", (ev) => { if (ev.key === "Enter") save(); }); // a desk reader ends with Enter
+    linkForm = iconCard("link", "Card for " + s.reg_no,
+      h("div", { class: "row" }, h("label", null, "Card number", code), boardReaderButton(code, save)),
+      h("p", { class: "muted" }, "Tap it on a USB reader at this computer, or press Use the board's reader and tap it at the board, or type the number printed on it. From then on only the card works, not the roll number."),
+      h("div", { class: "row end" }, h("button", { onclick: () => { linkForm.remove(); linkForm = null; } }, "Cancel"),
+        h("button", { class: "primary", onclick: save }, icon("link"), "Link card")));
+    row.after(linkForm);
+    code.focus();
   };
   const remove = async (s) => {
     if (!confirm(`Remove ${s.reg_no}? Their stored CMS password is deleted, and their card stops working.`)) return;
@@ -883,7 +917,7 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
     try { await api("POST", "cms/students/" + encodeURIComponent(s.reg_no) + "/lost", {}); toast("Card blocked"); render(); } catch (err) { toast(err.message); }
   };
   const noCard = n((s) => !s.card);
-  // Free cards: bought minus linked minus lost. A student who removed themselves at the board may still hold one.
+  // Free cards: bought minus linked minus lost. A student removed without handing their card back may still hold one.
   const bought = Number(settings.cms_cards_bought) || 0, free = bought - n((s) => s.card === 1) - res.lost_cards;
   const lostCount = n((s) => s.card === 2);
   // card: 0 roll number, 1 card linked, 2 card reported lost
@@ -898,7 +932,7 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
           s.last_ok_at ? "last used " + fDate.format(utc(s.last_ok_at)) : "not used yet",
           s.show_grades ? "grades shown" : "grades hidden"].join(" · "))),
     h("div", { class: "actions" },
-      h("button", { class: s.card === 1 ? "" : "primary", onclick: () => linkCard(s) }, icon("link"), ["Link card", "New card", "Link new card"][s.card]),
+      h("button", { class: s.card === 1 ? "" : "primary", onclick: (ev) => linkCard(s, ev.currentTarget.closest(".item")) }, icon("link"), ["Link card", "New card", "Link new card"][s.card]),
       s.card === 1 ? h("button", { onclick: () => lost(s) }, icon("lock"), "Lost / stolen") : null,
       h("button", { class: "danger", onclick: () => remove(s) }, icon("trash"), "Remove"))));
   const list = h("div", { class: "list" }, rows);
@@ -914,7 +948,7 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
       tile("hash", noCard, "roll number only", noCard ? "warn" : ""),
       lostCount ? tile("lock", lostCount, "card lost", "warn") : null,
       tile("alert", n((s) => s.status !== "ok"), "must enrol again", n((s) => s.status !== "ok") ? "warn" : ""),
-      bought ? h("div", { title: "Bought, minus linked and lost cards. A student who removed themselves at the board may still hold one." },
+      bought ? h("div", { title: "Bought, minus linked and lost cards. A student removed without handing their card back may still hold one." },
         tile("card", Math.max(0, free), `free of ${bought} cards`, free < 5 ? "warn" : "")) : null),
     ...(noCard ? [h("p", { class: "muted" }, "Anyone who knows a roll number can type it at the board and see that student's summary, so link a card to each student as soon as cards arrive.")] : []),
     h("div", { class: "row" }, h("label", { class: "search" }, icon("search"), search),
@@ -983,8 +1017,8 @@ function cardsReturn() {
   return [
     h("p", { class: "muted" }, "When a student leaves and hands their card back, deregister it here so it can go to another student. A card reported lost that turns up is unblocked here too."),
     iconCard("card", "1. Tap the returned card",
-      h("div", { class: "row" }, h("label", null, "Card number", code), h("button", { class: "primary", style: "flex:none", onclick: find }, icon("search"), "Find")),
-      h("p", { class: "muted" }, "Tap it on the USB reader at this computer, or type the number printed on it. Leaving without a card? Use Remove under Students.")),
+      h("div", { class: "row" }, h("label", null, "Card number", code), boardReaderButton(code, find), h("button", { class: "primary", style: "flex:none", onclick: find }, icon("search"), "Find")),
+      h("p", { class: "muted" }, "Tap it on the USB reader at this computer, or press Use the board's reader and tap it at the board, or type the number printed on it. Leaving without a card? Use Remove under Students.")),
     out,
   ];
 }

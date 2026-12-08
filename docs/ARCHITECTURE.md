@@ -38,7 +38,7 @@ One Pi does everything: server, database, files and the screen. Extra screens ar
 | `server.py` | ~2150 | `ThreadingHTTPServer` + `Handler`: routing (`Handler.route`), static files with HTTP Range (video seeking), JSON API, auth and sessions, upload pipeline (`store_upload`, PDF → PNG pages with `pdftoppm`, MP4 codec check), validation (`validate_item`, `clean_settings`), backup zip write/restore, USB and Google Drive backup, panel warnings, the HTTPS listener (`TLSServer`), the phone sign-up listener (`PushHandler`), systemd notify + watchdog, and the background threads. |
 | `db.py` | ~550 | Schema (`SCHEMA`), column upgrades for old databases and old backups (`ADDED_COLUMNS`, `prepare()`), settings defaults (`DEFAULT_SETTINGS` are public, `PRIVATE_SETTINGS` are not sent to screens), item CRUD and ordering, users, activity log, date sheets, daily snapshots (`snapshot()`, `recover()`), startup `sweep()`. |
 | `config.py` | ~55 | Paths and limits, all from environment variables (see "Configuration"). |
-| `cms.py` | ~650 | Student cards: logs in to the college CMS (Odoo 15 with the AARSOL "odoocms" portal) as the student, scrapes the portal pages, builds the tap summary. AES-GCM sealing of CMS passwords with `DATA_DIR/cms.key` (never backed up). In-memory CMS sessions for 1 hour. Lost cards, reader-speed check, leaver removal. |
+| `cms.py` | ~650 | Student cards: logs in to the college CMS (Odoo 15 with the AARSOL "odoocms" portal) as the student, scrapes the portal pages, builds the tap summary. AES-GCM sealing of CMS passwords with `DATA_DIR/cms.key` (never backed up). In-memory CMS sessions for 1 hour. Lost cards, reader-speed check, leaver removal, the board's reader as desk reader (`capture_*`). |
 | `push.py` | ~260 | Web push: RFC 8291 payload encryption and VAPID (RFC 8292) signing with `cryptography`, subscriber table, sending in a background thread. The VAPID key is in the settings table, so backups carry it. |
 | `daily.py` | ~150 | Slides of the day: picks a Quran verse and a hadees from `daily-texts.json` (hand-picked, offline), and fetches the LeetCode daily problem when online. State in `DATA_DIR/daily.json`. |
 | `weather.py` | ~55 | Open-Meteo forecast + air quality for the prayer location, saved to `DATA_DIR/weather.json`; hidden when older than 3 hours. |
@@ -84,7 +84,7 @@ All under `/api/`, JSON in and out. The router is a list of `if route == (method
 | `GET health` | public | `{ok, now, started}`: screens sync their clock to `now` and reload when `started` changes (new version deployed). |
 | `GET changes?since=` | public | Long poll (25 s): answers early when any write succeeded (`bump_changes`), so screens update within seconds. |
 | `GET screen` | public | `{on}`: `kiosk.sh` polls it to switch HDMI off for night sleep. |
-| `POST tap` | Pi only (127.0.0.1) | Student card tap from the kiosk browser. |
+| `POST tap` | Pi only (127.0.0.1) | Student card tap from the kiosk browser. If a staff computer is waiting (`cms/capture`), a reader-typed card goes there instead, even with taps off. Never removes a student (staff do that in the panel); a `remove` field from an older page is ignored. |
 | — | | *`require_staff()` from here on* |
 | `GET backup` with `Authorization: Bearer` | laptop key | Laptop backup download. |
 | `GET me`, `POST setup`, `POST login`, `POST logout` | anyone allowed | Login state, first admin (needs the setup code unless on the Pi), login with lockout. |
@@ -95,7 +95,7 @@ All under `/api/`, JSON in and out. The router is a list of `if route == (method
 | `datesheets`, `datesheets/parse`, `datesheets/<id>` | staff | Exam date sheets. |
 | `GET/PUT settings` | staff / admin | Settings; GET also returns warnings, backup status, screens seen. |
 | `GET backup`, `POST restore`, `POST/DELETE laptop-backup`, `DELETE recovery-note`, `POST clock` | admin | Backups and the clock button. |
-| `cms/...` | admin | Student cards: students, CSV, batch removal, lost cards, handover. |
+| `cms/...` | admin | Student cards: students, CSV, batch removal, lost cards, handover, and `cms/capture` (wait up to 60 s for the next card read on the board's reader; in memory, one at a time). |
 | `daily`, `daily/next` | admin | Quran and Hadees page. |
 | `users`, `users/<id>`, `activity`, `POST password` | admin / self | Accounts and the activity log. |
 

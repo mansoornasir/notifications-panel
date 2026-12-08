@@ -448,10 +448,6 @@ OUTCOMES = {200: "ok", 403: "typed", 404: "not enrolled", 409: "enrol again", 41
             503: "CMS down"}
 
 
-def reader_check(con):
-    return int(db.get_settings(con).get("cms_reader_ms") or 0) > 0
-
-
 def typed_card(con, h, gap_ms):
     """True when a card's number was typed by a person instead of read by the reader. A card number is not
     secret (any NFC phone reads it), but only a reader types it this fast. Roll numbers (no card yet) may
@@ -468,25 +464,62 @@ def typed_card(con, h, gap_ms):
     return bool(who)
 
 
+# The board's reader as the desk reader (only one reader for now): staff press "Use the board's reader" in the
+# panel, and the next card tapped at the board within CAPTURE_S fills their field instead of opening a summary.
+# In memory only, one at a time: a newer request replaces an older one.
+CAPTURE = {"id": "", "until": 0.0, "code": ""}
+CAPTURE_LOCK = threading.Lock()
+CAPTURE_S = 60
+
+
+def capture_start():
+    with CAPTURE_LOCK:
+        CAPTURE.update(id=secrets.token_hex(8), until=time.time() + CAPTURE_S, code="")
+        return CAPTURE["id"]
+
+
+def capture_take(con, code, gap_ms):
+    """True when this tap was a card read for a waiting staff computer. Only a card the reader typed (fast
+    keys), so a roll number typed at the board still goes to the summary."""
+    limit = int(db.get_settings(con).get("cms_reader_ms") or 0)
+    if not CARD.fullmatch(code) or (limit and (gap_ms is None or gap_ms > limit)):
+        return False
+    with CAPTURE_LOCK:
+        if not CAPTURE["id"] or CAPTURE["code"] or time.time() >= CAPTURE["until"]:
+            return False
+        CAPTURE["code"] = code
+        return True
+
+
+def capture_result(cid):
+    """The card read for this request: "" while waiting, None once it ran out or another request replaced it.
+    The code is handed over once."""
+    with CAPTURE_LOCK:
+        if cid != CAPTURE["id"] or (not CAPTURE["code"] and time.time() >= CAPTURE["until"]):
+            return None
+        code = CAPTURE["code"]
+        if code:
+            CAPTURE.update(id="", code="")
+        return code
+
+
 def count(con, outcome):
     """Taps per day and outcome, for the panel. No roll number or card: only how often."""
     con.execute("INSERT INTO cms_tap_counts(day, outcome, n) VALUES (date('now', 'localtime'), ?, 1) "
                 "ON CONFLICT(day, outcome) DO UPDATE SET n = n + 1", (outcome,))
 
 
-def tap(con, code, gap_ms=None, remove_me=False):
+def tap(con, code, gap_ms=None):
     """(http status, result) for a tap with this card code. gap_ms: the longest pause between the keys that
-    typed it (None: unknown). remove_me: the student confirmed at the board that they want to be removed."""
+    typed it (None: unknown). A tap never removes anyone: only staff do that, at the desk."""
     if not available():
         return 503, {"error": "Student cards need python3-cryptography on the board"}
     h = card_hash(code)
     if typed_card(con, h, gap_ms):  # before RECENT: a typed copy must not get the real card's cached answer
         res = 403, {"error": "Please tap your card on the reader."}
-    elif remove_me:
-        res = _remove_me(con, h)
     else:
         res = _cached_tap(con, h)
-    count(con, "removed" if remove_me and res[0] == 200 else OUTCOMES.get(res[0], str(res[0])))
+    count(con, OUTCOMES.get(res[0], str(res[0])))
     return res
 
 
@@ -503,24 +536,6 @@ def _cached_tap(con, h):
         if res[0] in (200, 404, 409, 410):  # not the "CMS down" answer: that one may work on the next tap
             RECENT[h] = (time.time(), res)
         return res
-    finally:
-        TAP_LOCK.release()
-
-
-def _remove_me(con, h):
-    """A student removes themselves at the board (tapped 3 times, then confirmed). Only with a linked card:
-    a roll number is no proof, as anyone may know it."""
-    if not TAP_LOCK.acquire(blocking=False):
-        return 429, {"error": "One moment, the board is busy. Tap again."}
-    try:
-        if _lost(con, h):
-            return 410, {"error": "This card was reported lost or stolen. Please hand it in at the office."}
-        row = con.execute("SELECT reg_no FROM cms_students WHERE card_hash = ? AND card = 1", (h,)).fetchone()
-        if not row or not reader_check(con):  # without the check a typed card number could remove its student
-            return 404, {"error": "Only a linked card can do this. Ask at the office."}
-        remove(con, row[0])
-        db.log(con, "board", "student removed themselves", row[0])
-        return 200, {"removed": True}
     finally:
         TAP_LOCK.release()
 
@@ -554,7 +569,6 @@ def _tap(con, h):
         return 503, {"error": "The CMS is not answering right now. Please try again later."}
     con.execute("UPDATE cms_students SET last_ok_at = datetime('now') WHERE reg_no = ?", (row["reg_no"],))
     out = summarise(pages, row["reg_no"], bool(row["show_grades"]), db.get_settings(con))
-    out["can_remove"] = row["card"] == 1 and reader_check(con)  # the board offers "remove me" only to a real card (see _remove_me)
     return 200, out
 
 
