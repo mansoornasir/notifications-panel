@@ -142,6 +142,7 @@ sudo mkdir -p /etc/systemd/journald.conf.d
 printf "[Journal]\nStorage=persistent\nSystemMaxUse=64M\nSyncIntervalSec=60\n" \
   | sudo tee /etc/systemd/journald.conf.d/90-notice-board.conf >/dev/null
 sudo systemctl restart systemd-journald
+sudo journalctl --flush   # a restarted journald keeps writing to memory until flushed (normally done at boot)
 
 echo "== Network watchdog (reconnects, then restarts the Pi, when the router stops answering)"
 # A root-owned copy, as for the clock button: the app folder belongs to the desktop user and to updates.

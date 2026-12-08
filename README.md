@@ -409,7 +409,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **Content:** one admin account. Built-in sample items (made by `sample`) and demo content (made by `demo`, removable with `demo-data.py --remove`) are on the board until staff replace them.
 - **Student cards:** on since 2026-12-08, with the USB reader (`ffff:0035` "IC Reader") on the Pi and *Reader speed* 80 ms. A few test students are enrolled. As a precaution, plug the reader in or out only while the Pi is off: once, moving it while the Pi ran was followed by the Pi dropping off the network (cause unknown).
 - **Updates from GitHub:** on since 2026-12-08, following `live` of `mansoornasir/notifications-panel` with a read-only deploy key ("notice board" in the repository's Deploy keys). Tested on the home network; not yet on eduroam.
-- **Not installed yet (they need the `sudo` password):** the system log kept across restarts ("Troubleshooting") and the network watchdog ("Network watchdog"). `check-pi.sh` warns about both until they are.
+- **System log and network watchdog:** the system log is kept across restarts, and the network watchdog is installed (both since 2026-12-09).
 - **Not switched on:** phone notifications, prayer times, night sleep hours.
 
 ## Troubleshooting
@@ -424,6 +424,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
   sudo mkdir -p /etc/systemd/journald.conf.d
   printf '[Journal]\nStorage=persistent\nSystemMaxUse=64M\nSyncIntervalSec=60\n' | sudo tee /etc/systemd/journald.conf.d/90-notice-board.conf
   sudo systemctl restart systemd-journald
+  sudo journalctl --flush
   ```
 - **The board shows nothing new and the panel is unreachable.** Over Pi Connect's Remote shell: `systemctl status notice-board`, `journalctl -u notice-board -n 50`, and `bash /data/notice-board/app/deploy/check-pi.sh`.
 - **"Google Drive backup failed" in the panel.** The message after the colon says why: no internet, access removed in the Google account (run `setup-cloud-backup.sh` again to sign in), or Drive full. The board tries again every hour.
