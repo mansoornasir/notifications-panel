@@ -1,0 +1,9 @@
+[Unit]
+Description=Check GitHub for a new notice board version every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

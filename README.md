@@ -139,7 +139,7 @@ bash /data/notice-board/app/deploy/setup-pi.sh --admin-allow 10.0.5.0/24 --https
 
 Both settings are saved in `/data/notice-board/server.conf`. Running `setup-pi.sh` again without them turns them off.
 
-To update the app later, run `bash deploy/push.sh <user>@<pi-address>` again. The upload goes into a new folder that then replaces the old one, so a power cut during the copy cannot leave a half-updated app. After the restart it waits up to 30 seconds for the board to answer. If it doesn't, the previous version is put back and restarted, the failed one is kept in `/data/notice-board/app.failed`, the last log lines are shown, and the script ends with an error.
+To update the app later, run `bash deploy/push.sh <user>@<pi-address>` again. The upload goes into a new folder that then replaces the old one, so a power cut during the copy cannot leave a half-updated app. After the restart it waits up to 30 seconds for the board to answer. If it doesn't, the previous version is put back and restarted, the failed one is kept in `/data/notice-board/app.failed`, the last log lines are shown, and the script ends with an error. `push.sh` needs a computer on the same network as the Pi. To update from anywhere, see "Updates from GitHub" below.
 
 ### Demo content
 
@@ -161,6 +161,26 @@ The control panel is only on the campus network. For a quick change from home, u
 3. Close the panel window. The board is underneath, unchanged. Without screen sharing, `systemctl --user stop nb-admin-window` in a Remote shell closes it too.
 
 The window starts with a fresh browser profile that is deleted afterwards, so you log in each time and nothing is remembered. Anyone in front of the screen sees the panel while it is open; at night the TV is not woken. Keep sessions short: screen sharing makes the Pi run hot. Chromium shows a bar about an "unsupported command-line flag": that flag trusts only the board's own HTTPS certificate. Close the bar. `setup-pi.sh` installs the `admin-window` command (`deploy/admin-window.sh`).
+
+### Updates from GitHub
+
+The board can update itself from the GitHub repository, so a new version can come from any computer on any network. Every 5 minutes the Pi checks the repository's `live` branch. When `live` has moved, the Pi installs that version the same way `push.sh` does: a folder swap, a restart, and the previous version put back if the new one does not answer within 30 seconds. A version that does not start is not tried again. The control panel's Activity log shows each new version ("installed a new version") and each failed one ("new version failed").
+
+Work goes to `master` as usual. To put it on the board, move `live` to it:
+
+```
+git push origin master:live
+```
+
+The Pi only connects out, to `ssh.github.com` on port 443, so it needs no address of its own. Networks that block SSH usually allow that port; on eduroam this is not tested yet. Without internet nothing changes: the board keeps running the version it has. It reads the repository with a read-only **deploy key** that only it holds (`/data/notice-board/update-key`). Anyone who can push to `live` changes the board: keep two-factor sign-in on for every GitHub account with write access.
+
+To turn it on, run this on the Pi as `rpi5`, in Pi Connect's Remote shell or over SSH:
+
+1. `bash /data/notice-board/app/deploy/setup-updates.sh OWNER/REPO` (the repository's name on GitHub). The first run makes the key and shows it. `live` must already contain these scripts: the first check installs it, replacing whatever `push.sh` copied.
+2. In GitHub, open the repository > **Settings** > **Deploy keys** > **Add deploy key**. Paste the key and leave **Allow write access** off.
+3. Run the same command again. It checks that the Pi can read the repository and that `live` exists, installs `live` if it is not running yet, then asks for the `sudo` password to install the timer (`notice-board-update.timer`).
+
+`check-pi.sh` shows whether updates are on and whether the last check worked. The log is in `journalctl -u notice-board-update`. A version copied with `push.sh` stays on the board until `live` moves again. `setup-updates.sh --off` turns updates off. After rebuilding a board with `recover.sh`, run `setup-updates.sh` again and add the new key in GitHub.
 
 ## Networks and eduroam
 
@@ -397,6 +417,8 @@ deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (reb
             set-clock.sh (root helper for the control panel's clock button),
             admin-window.sh (control panel over the board, for Pi Connect from home),
             check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD), setup-cloud-backup.sh (Google Drive backup),
+            install-app.sh (folder swap, restart, rollback; used by push.sh and pull-update.sh),
+            setup-updates.sh + pull-update.sh + notice-board-update.service/.timer (updates from GitHub),
             demo-data.py + demo/ (demo content of every kind, see "Demo content")
 static/admin/guide.html   printable staff guide (Staff guide in the panel's side menu)
 tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs

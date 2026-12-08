@@ -3,3 +3,4 @@
 *.service text eol=lf
 *.ttf binary
 *.woff2 binary
+*.timer text eol=lf

@@ -126,7 +126,10 @@ Plain JS, no framework, no build. Each page is one `index.html` + CSS + JS, serv
 
 | Script | Runs on | What it does |
 |---|---|---|
-| `push.sh user@pi` | PC (bash) | Tars the **working copy** (not git HEAD; excludes `data/`, dot files, `__pycache__`) into `app.new`, swaps it in, restarts, waits 30 s for `/api/display`, rolls back to `app.old` on failure. |
+| `push.sh user@pi` | PC (bash) | Tars the **working copy** (not git HEAD; excludes `data/`, dot files, `__pycache__`) into `app.new`, then runs that copy's `install-app.sh`. |
+| `install-app.sh NB DIR` | Pi | Under `flock install.lock`: swaps `DIR` in as `app` (old one to `app.old`), restarts with `sudo -n`, waits 30 s for `/api/display`, rolls back on failure (`app.failed`). Exit 0 running, 1 rolled back, 2 nothing changed. |
+| `pull-update.sh` | Pi, `notice-board-update.timer` (5 min, as the desktop user) | Reads `update.conf` (URL, BRANCH=live); shallow-fetches the branch into the bare repo `/data/notice-board/repo` over ssh.github.com:443 with `update-key` and the pinned host key in `update-known-hosts`. If the commit differs from `update-seen`: `git archive` into `app.pull` (top-level dot files dropped), runs its `install-app.sh` from a copy, records the commit (also after a rollback, so a bad commit is tried once), writes the Activity log as user `board`. A damaged local repo is deleted and fetched again. |
+| `setup-updates.sh OWNER/REPO [--off]` | Pi, once | Makes the deploy key, checks access and the `live` branch, writes `update.conf`, runs the first check, installs and enables the timer (sudo). |
 | `setup-pi.sh [options]` | Pi, once | Packages, systemd service (`notice-board.service`), autologin + kiosk autostart, screen blanking off, hardware watchdog, clock helper + sudo rules, `admin-window`, options saved to `setup-args`, `server.conf`, `screen.conf`. Run again to change options. |
 | `kiosk.sh` | Pi, at login | Waits for the server, clears Chromium's crash flag, keeps Chromium full-screen, switches HDMI for night sleep, picks 1080p on 4K TVs. |
 | `check-pi.sh [--hdmi-test]` | Pi | Read-only health check, OK/WARN/FAIL; exit code = FAILs. |

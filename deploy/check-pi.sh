@@ -262,6 +262,17 @@ if [ -z "$MAIN" ]; then
     || fail "Main board does not answer at $NB_SERVER"
 fi
 
+echo "== Updates from GitHub"
+if [ -f "$NB/update.conf" ]; then
+  BR="$(. "$NB/update.conf"; echo "$BRANCH")"
+  systemctl is-active -q notice-board-update.timer && ok "On: the board installs the $BR branch when it moves"     || fail "update.conf is there but the timer is off: run deploy/setup-updates.sh again"
+  if [ "$(systemctl show -p Result --value notice-board-update.service)" = success ]; then ok "Last check worked"
+  else warn "Last check failed (no internet, or the deploy key was removed): journalctl -u notice-board-update -n 20"; fi
+  [ -f "$NB/update-seen" ] && info "Last version from GitHub: $(cut -c1-7 "$NB/update-seen")"
+else
+  info "Off (deploy/setup-updates.sh turns them on)"
+fi
+
 echo
 echo "$FAILS FAIL, $WARNS WARN"
 exit $(( FAILS > 98 ? 98 : FAILS ))

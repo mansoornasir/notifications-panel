@@ -48,13 +48,13 @@ On Windows, `test_08_restore_from_backup` fails with `WinError 10053`; this is k
 
 ## Sessions not on the original dev PC
 
-- **Cloud sessions (claude.ai/code) and other computers** get only what is in git. The Pi is on a private network: a cloud session cannot SSH to it or deploy. Deploy only from a computer on the same network as the Pi, or let the user do it through Pi Connect.
+- **Cloud sessions (claude.ai/code) and other computers** get only what is in git. The Pi is on a private network: a cloud session cannot SSH to it. Deploy with `push.sh` only from a computer on the same network as the Pi; from anywhere else, deploy by pushing to `live` (only when the user asks).
 - The original dev PC also has Claude memory notes under `~/.claude/projects/`. They are not in git. [docs/HISTORY.md](docs/HISTORY.md) is the shared record: add new decisions and open questions there.
 - In a Linux sandbox `pdftoppm`/`pdftotext` (poppler-utils) may be missing, so PDF and date sheet tests can fail; that is the environment, not the code.
 
 ## Working rules agreed with the user
 
-- **Commit and push only when asked.** Deploy to the Pi only when asked.
+- **Commit and push only when asked.** Deploy to the Pi only when asked. Pushing to the `live` branch is a deploy: once updates from GitHub are on (README, "Updates from GitHub"), the board installs `live` within 5 minutes.
 - **Never type passwords, tokens or keys** (SSH, sudo, eduroam, Google, CMS). The user types them. Never print `rclone.conf`, `cms.key`, `server.conf` secrets or the eduroam password.
 - **No package downloads and no persistent system changes on the dev PC without asking.** Never run `deploy/laptop-backup.ps1` there without `-Run` (without it, it installs a scheduled task).
 - **No real personal data:** never store CMS pages or student data on disk, in the repo or in notes. Demo content and screenshots use made-up data.

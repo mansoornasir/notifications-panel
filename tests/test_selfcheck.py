@@ -8,6 +8,7 @@ import re
 import shutil
 import sqlite3
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1945,6 +1946,78 @@ class SelfCheck(unittest.TestCase):
         finally:
             con.execute("DELETE FROM cms_students")
             con.close()
+
+    def test_34_updates_from_github(self):
+        # pull-update.sh installs the live branch when it moves, once; a version that does not start is put back
+        # and not tried again. A local repository stands in for GitHub; stubs stand in for systemd, sudo and the
+        # health check (it answers when the app folder has a file "ok").
+        if os.name == "nt":  # Git's own bash, the one that keeps PATH as given (System32's bash.exe is WSL)
+            git = shutil.which("git")
+            found = [p / "usr/bin/bash.exe" for p in Path(git).resolve().parents if (p / "usr/bin/bash.exe").exists()] if git else []
+            bash = str(found[0]) if found else None
+        else:
+            bash = shutil.which("bash")
+        if not bash or not shutil.which("git"):
+            self.skipTest("needs bash and git")
+        root = Path(TMP) / "upd"
+        nb, origin, stubs = root / "nb", root / "origin", root / "bin"
+        for d in (nb / "app", nb / "data", origin / "deploy", stubs):
+            d.mkdir(parents=True)
+        (nb / "app" / "server.py").write_text("v0")
+        (nb / "app" / "ok").write_text("")
+        (nb / "update.conf").write_text(f"URL={origin.as_posix()}\nBRANCH=live\n")
+        stub = {"sudo": '[ "$1" != -n ] || shift; exec "$@"', "systemctl": "exit 0", "journalctl": "exit 0", "flock": "exit 0", "sleep": "exit 0",
+                "sync": "exit 0", "curl": '[ -f "$NB_DIR/app/ok" ]',
+                "python3": 'printf "%s|%s\\n" "$3" "$4" >> "$NB_DIR/activity"'}
+        for name, body in stub.items():
+            (stubs / name).write_text(f"#!/bin/bash\n{body}\n", newline="\n")
+            (stubs / name).chmod(0o755)
+        shutil.copy(Path(config.APP_DIR) / "deploy" / "install-app.sh", origin / "deploy")
+        env = {**os.environ, "NB_DIR": nb.as_posix(), "PATH": str(stubs) + os.pathsep + os.environ["PATH"],
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        g = lambda *a: subprocess.run(["git", "-C", str(origin), *a], check=True, capture_output=True, env=env)
+        script = (Path(config.APP_DIR) / "deploy" / "pull-update.sh").as_posix()
+        run = lambda: subprocess.run([bash, script], capture_output=True, text=True, env=env).returncode
+        activity = lambda: (nb / "activity").read_text().splitlines() if (nb / "activity").exists() else []
+        seen = lambda: (nb / "update-seen").read_text().strip()
+        g("init", "-q", "-b", "live")
+        (origin / "server.py").write_text("v1")
+        (origin / "ok").write_text("")
+        (origin / ".gitignore").write_text("data/\n")
+        g("add", "-A")
+        g("commit", "-q", "-m", "first version")
+        self.assertEqual(run(), 0)
+        self.assertEqual((nb / "app" / "server.py").read_text(), "v1")
+        self.assertFalse((nb / "app" / ".gitignore").exists())  # same files as push.sh
+        self.assertEqual((nb / "app.old" / "server.py").read_text(), "v0")
+        self.assertRegex(activity()[-1], r"^installed a new version\|[0-9a-f]{7} first version$")
+        self.assertEqual(run(), 0)  # nothing new: nothing installed
+        self.assertEqual(len(activity()), 1)
+        (origin / "server.py").write_text("v2")
+        g("rm", "-q", "ok")
+        g("commit", "-qam", "broken version")
+        self.assertEqual(run(), 1)
+        self.assertEqual((nb / "app" / "server.py").read_text(), "v1")
+        self.assertEqual((nb / "app.failed" / "server.py").read_text(), "v2")
+        self.assertIn("new version failed|", activity()[-1])
+        self.assertEqual(seen(), g("rev-parse", "HEAD").stdout.decode().strip())
+        self.assertEqual(run(), 0)  # not tried again
+        self.assertEqual((nb / "app" / "server.py").read_text(), "v1")
+        self.assertEqual(len(activity()), 2)
+        # A power cut while a version was being tried: it runs but does not answer. The next install keeps the
+        # version before it (app.old) to go back to.
+        shutil.copytree(nb / "app", nb / "app.old")
+        (nb / "app" / "ok").unlink()
+        (origin / "server.py").write_text("v3")
+        (origin / "ok").write_text("")
+        g("add", "-A")
+        g("commit", "-qm", "fixed version")
+        self.assertEqual(run(), 0)
+        self.assertEqual((nb / "app" / "server.py").read_text(), "v3")
+        self.assertEqual((nb / "app.old" / "server.py").read_text(), "v1")
+        self.assertFalse((nb / "app.failed" / "ok").exists())
+        (nb / "update.conf").unlink()  # off
+        self.assertEqual(run(), 0)
 
 
 if __name__ == "__main__":

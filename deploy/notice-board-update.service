@@ -1,0 +1,11 @@
+[Unit]
+Description=Install a new notice board version from GitHub (deploy/pull-update.sh)
+RequiresMountsFor=/data
+Wants=network-online.target
+After=network-online.target notice-board.service
+
+[Service]
+Type=oneshot
+User=__USER__
+ExecStart=/bin/bash /data/notice-board/app/deploy/pull-update.sh
+TimeoutStartSec=15min
