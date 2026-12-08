@@ -433,6 +433,7 @@ docs/nuc-notes.md  notes on an Intel NUC as a spare or as the server (not built)
 docs/ARCHITECTURE.md  how the code works: modules, data, API, background jobs, tests
 docs/HISTORY.md       decisions, rejected options and open questions, with dates
 CLAUDE.md          instructions for Claude Code sessions working on this repo
+LICENSE            MIT licence for the code; the fonts and the texts in daily-texts.json keep their own terms
 ```
 
 ## Security notes
