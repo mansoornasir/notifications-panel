@@ -54,7 +54,7 @@ On Windows, `test_08_restore_from_backup` fails with `WinError 10053`; this is k
 
 ## Working rules agreed with the user
 
-- **Commit and push only when asked.** Deploy to the Pi only when asked. Pushing to the `live` branch is a deploy: once updates from GitHub are on (README, "Updates from GitHub"), the board installs `live` within 5 minutes.
+- **Commit and push only when asked.** Deploy to the Pi only when asked. Pushing to the `live` branch is a deploy: once updates from GitHub are on (README, "Updates from GitHub"), the board installs `live` within 5 minutes. The repository is public; rulesets let only the owner update `live` and require a reviewed pull request for `master` (the owner bypasses both; docs/HISTORY.md).
 - **Never type passwords, tokens or keys** (SSH, sudo, eduroam, Google, CMS). The user types them. Never print `rclone.conf`, `cms.key`, `server.conf` secrets or the eduroam password.
 - **No package downloads and no persistent system changes on the dev PC without asking.** Never run `deploy/laptop-backup.ps1` there without `-Run` (without it, it installs a scheduled task).
 - **No real personal data:** never store CMS pages or student data on disk, in the repo or in notes. Demo content and screenshots use made-up data.

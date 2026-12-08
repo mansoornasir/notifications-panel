@@ -174,6 +174,8 @@ git push origin master:live
 
 The Pi only connects out, to `ssh.github.com` on port 443, so it needs no address of its own. Networks that block SSH usually allow that port; on eduroam this is not tested yet. Without internet nothing changes: the board keeps running the version it has. It reads the repository with a read-only **deploy key** that only it holds (`/data/notice-board/update-key`). Anyone who can push to `live` changes the board: keep two-factor sign-in on for every GitHub account with write access.
 
+Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request with one approval. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`.
+
 To turn it on, run this on the Pi as `rpi5`, in Pi Connect's Remote shell or over SSH:
 
 1. `bash /data/notice-board/app/deploy/setup-updates.sh OWNER/REPO` (the repository's name on GitHub). The first run makes the key and shows it. `live` must already contain these scripts: the first check installs it, replacing whatever `push.sh` copied.
