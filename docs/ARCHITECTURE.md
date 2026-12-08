@@ -84,7 +84,7 @@ All under `/api/`, JSON in and out. The router is a list of `if route == (method
 | `GET health` | public | `{ok, now, started}`: screens sync their clock to `now` and reload when `started` changes (new version deployed). |
 | `GET changes?since=` | public | Long poll (25 s): answers early when any write succeeded (`bump_changes`), so screens update within seconds. |
 | `GET screen` | public | `{on}`: `kiosk.sh` polls it to switch HDMI off for night sleep. |
-| `POST tap` | Pi only (127.0.0.1) | Student card tap from the kiosk browser. If a staff computer is waiting (`cms/capture`), a reader-typed card goes there instead, even with taps off. Never removes a student (staff do that in the panel); a `remove` field from an older page is ignored. |
+| `POST tap` | Pi (127.0.0.1), or an admin session from an allowed address | Student card tap from the kiosk browser, or an admin testing taps with `/display` open on their computer (each logged as `tested a card tap`). If a staff computer is waiting (`cms/capture`), a reader-typed card goes there instead, even with taps off. Never removes a student (staff do that in the panel); a `remove` field from an older page is ignored. |
 | — | | *`require_staff()` from here on* |
 | `GET backup` with `Authorization: Bearer` | laptop key | Laptop backup download. |
 | `GET me`, `POST setup`, `POST login`, `POST logout` | anyone allowed | Login state, first admin (needs the setup code unless on the Pi), login with lockout. |

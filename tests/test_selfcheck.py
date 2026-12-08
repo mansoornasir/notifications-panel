@@ -1064,12 +1064,13 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual([s["reg_no"] for s in listed], ["BSSE-990001"])
             self.assertNotIn("secret", listed[0])
 
-            # A tap works only from the board itself, and only while the feature is on.
+            # A tap works only from the board itself (or an admin's computer, below), and only while the feature is on.
             self.req("PUT", "/api/settings", {"cms_enabled": "1"})
             real_on_pi = server.on_pi
             server.on_pi = lambda addr: False
+            stranger = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
             try:
-                self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 403)
+                self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"}, opener=stranger)[0], 403)
             finally:
                 server.on_pi = real_on_pi
             self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-000000"})[0], 404)
@@ -1079,6 +1080,20 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(calls, ["good-pass"])
             self.req("POST", "/api/tap", {"code": "BSSE-990001"})
             self.assertEqual(len(calls), 1)  # a second tap within 30 s shows the same answer without a new login
+
+            # An admin testing taps on a laptop (/display, logged in): the summary, and a line in the activity log.
+            self.assertEqual(self.req("POST", "/api/users", {"username": "tapper", "password": "editor-pass", "role": "editor"})[0], 200)
+            editor = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            self.assertEqual(self.req("POST", "/api/login", {"username": "tapper", "password": "editor-pass"}, opener=editor)[0], 200)
+            server.on_pi = lambda addr: False
+            try:
+                self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"}, opener=editor)[0], 403)
+                st, body, _ = self.req("POST", "/api/tap", {"code": "BSSE-990001"})
+            finally:
+                server.on_pi = real_on_pi
+            self.assertEqual((st, json.loads(body)["reg_no"]), (200, "BSSE-990001"))
+            self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'tested a card tap' "
+                                         "ORDER BY id DESC").fetchone()[0], "BSSE-990001")
 
             # CMS down: a message, nothing changes. Wrong password: marked, and never tried again.
             cms.RECENT.clear()

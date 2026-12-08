@@ -1316,9 +1316,15 @@ class Handler(BaseHTTPRequestHandler):
         # A card tap from the display on the Pi itself (the kiosk browser types the card code). Before
         # require_staff: the kiosk uses plain HTTP even when the panel is HTTPS-only. From any other
         # address it is refused, or anyone on the network could read a student's summary by roll number.
+        # Except an admin testing taps: /display opened in a browser logged in to the panel, with a reader on that
+        # computer. Every such tap goes to the activity log, as it shows a student's data on a staff computer.
         if route == ("POST", "tap"):
+            tester = None
             if not on_pi(self.client_address[0]):
-                raise ApiError(403, "Cards work only on the board itself")
+                self.require_staff()
+                tester = self.current_user()
+                if not tester or tester["role"] != "admin":
+                    raise ApiError(403, "Cards work only on the board itself, or on a computer logged in to the panel as an admin")
             data = self.read_json()
             code = str(data.get("code") or "").strip()  # in the body: request paths can reach the log
             if not 3 <= len(code) <= 40:
@@ -1330,6 +1336,9 @@ class Handler(BaseHTTPRequestHandler):
             if db.get_settings(self.db).get("cms_enabled") != "1":
                 raise ApiError(404, "Student cards are off")
             st, result = cms.tap(self.db, code, gap)  # a "remove" flag from an older board page is ignored
+            if tester:
+                db.log(self.db, tester["username"], "tested a card tap",
+                       result.get("reg_no") or f"no summary ({result.get('error', st)})")
             if st == 200 and "reg_no" in result:
                 result = {**result, "notices": self.programme_notices(result["reg_no"])}  # a copy: RECENT keeps the original
             return self.send_json(result, st)
