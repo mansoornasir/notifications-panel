@@ -54,6 +54,13 @@ else
   fail "Python 3.11 or newer is needed"
 fi
 MISSING=()
+# Pi OS is updated by hand (README, Pi OS updates). apt's log is rotated monthly, so read the old ones too.
+LAST_UP="$(zcat -f /var/log/apt/history.log* 2>/dev/null | grep -B1 -E '^Commandline: apt(-get)? .*upgrade' \
+  | sed -n 's/^Start-Date: \([0-9-]*\).*/\1/p' | sort | tail -n 1)"
+if [ -z "$LAST_UP" ]; then warn "Pi OS has not been updated since it was installed (README, Pi OS updates)"
+elif [ $(( ($(date +%s) - $(date -d "$LAST_UP" +%s)) / 86400 )) -gt 45 ]; then
+  warn "Pi OS was last updated on $LAST_UP: more than 45 days ago (README, Pi OS updates)"
+else ok "Pi OS updated on $LAST_UP"; fi
 for p in curl wlr-randr fake-hwclock unzip openssl $([ -n "$MAIN" ] && echo poppler-utils); do
   dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p")
 done
@@ -265,7 +272,14 @@ if has nmcli; then
     if [ -n "$MAIN" ]; then warn "Address comes from DHCP: ask IT to reserve it, or extra screens and staff bookmarks lose the board"
     else info "Address comes from DHCP (fine for an extra screen)"; fi
   elif [ -n "$CON" ]; then ok "Fixed address ($CON)"; fi
+  if nmcli -t -f TYPE device 2>/dev/null | grep -qx wifi; then
+    if grep -rqsE '^\s*wifi\.powersave\s*=\s*2' /etc/NetworkManager/conf.d/; then ok "Wi-Fi power saving is off"
+    else warn "Wi-Fi power saving is on: the Wi-Fi can drop or answer late (run setup-pi.sh, or README, Networks and eduroam)"; fi
+  fi
 fi
+if ss -tuln 2>/dev/null | grep -qE '[:.]111\s'; then
+  warn "Port 111 (rpcbind) is open to the network, and the board does not use it (run setup-pi.sh, or README, Security notes)"
+else ok "Port 111 (rpcbind) is closed"; fi
 if [ -z "$MAIN" ]; then
   curl -sf --max-time 5 -o /dev/null "$NB_SERVER/api/health" && ok "Main board answers at $NB_SERVER" \
     || fail "Main board does not answer at $NB_SERVER"

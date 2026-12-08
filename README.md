@@ -92,14 +92,14 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
    On a Pi 4, plug the TV into the HDMI port next to the power socket (HDMI 0).
 4. Check the time zone with `timedatectl` (set it with `sudo timedatectl set-timezone Asia/Karachi` or your zone). Sleep hours, the clock and expiry times all use it.
 5. After the reboot, run `bash /data/notice-board/app/deploy/check-pi.sh` (add `--hdmi-test` and watch the TV). It changes nothing and lists each check as OK, WARN or FAIL:
-   - OS, packages and power supply;
+   - OS, Pi OS updates, packages and power supply;
    - the `/data` partition, read-only root, `fsck.repair`, watchdog and the system log;
    - time zone, network time, hardware clock and fake-hwclock;
    - service, HTTPS, `--admin-allow`, the clock button and PDF support;
    - the USB backup stick (writable, FAT32 size limit);
    - kiosk start-up, auto-login, screen blanking, screen mode and rotation;
    - which videos Chromium plays, and whether 1080p is smooth;
-   - DHCP or fixed address.
+   - DHCP or fixed address, Wi-Fi power saving and port 111.
 
    The exit code is the number of FAILs.
 
@@ -112,6 +112,8 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
 - Turns on the hardware watchdog, so a frozen Pi reboots.
 - Keeps the system log across restarts (at most 64 MB on the SD card), so after a power cut or a freeze `journalctl -b -1` shows what happened before it.
 - Turns on the network watchdog, which reconnects the network, and if needed restarts the Pi, when the router stops answering ("Network watchdog").
+- Turns Wi-Fi power saving off, for every Wi-Fi network ("Networks and eduroam").
+- Closes port 111: `rpcbind` comes with Pi OS and answers every device on the network ("Security notes").
 - Installs `/usr/local/sbin/notice-board-set-clock` (owned by root) and a sudo rule that lets the board run only that, for the control panel's clock button.
 - Makes sure `fsck.repair=yes` is set.
 - When `/data` is its own drive (`setup-ssd.sh`), keeps `fake-hwclock`'s saved time in `/data/fake-hwclock.data` and loads it after `/data` is mounted.
@@ -186,6 +188,25 @@ To turn it on, run this on the Pi as `rpi5`, in Pi Connect's Remote shell or ove
 
 The control panel warns admins when the newest version did not start, and when the board has not reached GitHub for a day (no internet, or a network that blocks port 443). `check-pi.sh` shows whether updates are on and whether the last check worked. The log is in `journalctl -u notice-board-update`. A version copied with `push.sh` stays on the board until `live` moves again. `setup-updates.sh --off` turns updates off. After rebuilding a board with `recover.sh`, run `setup-updates.sh` again and add the new key in GitHub.
 
+### Pi OS updates
+
+The board never updates Pi OS by itself. A power cut in the middle of an update can leave the system half-installed, with nobody there to notice. So Chromium and the system get security fixes only when someone installs them. `check-pi.sh` warns when the last update is more than 45 days old.
+
+Once a month, in Pi Connect's Remote shell or over SSH:
+
+1. Run `check-pi.sh`. If the read-only root is on, turn it off first ("Power-cut hardening", step 3): with it on, the update is lost at the next reboot. Turn it on again afterwards.
+2. Run (it asks for the `sudo` password):
+
+   ```
+   sudo apt update
+   sudo apt full-upgrade
+   ```
+
+   Read the list before you answer `Y`. It needs internet and takes 5 to 20 minutes. **Keep the Remote shell open until the prompt comes back:** closing it stops the update halfway.
+3. `sudo reboot`. Then run `check-pi.sh` again and look at the screen.
+
+If the update was stopped halfway (power cut, closed shell), run `sudo dpkg --configure -a`, then step 2 again.
+
 ## Networks and eduroam
 
 The board joins whichever known network is in range; NetworkManager keeps one profile per network. A new Wi-Fi network that uses a plain password can be added in Raspberry Pi Imager (when flashing) or with `sudo nmcli device wifi connect <name> password '<password>'`.
@@ -227,6 +248,13 @@ Keep in mind:
 - **On campus the board gets a new address.** Find it in Pi Connect's Remote shell with `hostname -I`. Ask IT for a DHCP reservation, or extra screens and staff bookmarks lose it.
 - **eduroam often blocks devices from reaching each other** (client isolation). Staff PCs may then not reach `http://<pi-address>:8080/admin`. Pi Connect still works because it goes out through the internet. Ask IT for a wired port or a staff network for the board if the panel must be reachable on campus.
 - A wired cable (Ethernet) is used before Wi-Fi when plugged in.
+- **Wi-Fi power saving is off** for every Wi-Fi network (`/etc/NetworkManager/conf.d/90-notice-board-wifi.conf`, from `setup-pi.sh`). With it on, the Pi's Wi-Fi can drop off the network or answer late. On a board set up before 2026-12-09, run once (it asks for the `sudo` password), then restart the Pi:
+
+  ```
+  sudo mkdir -p /etc/NetworkManager/conf.d
+  printf '[connection]\nwifi.powersave = 2\n' | sudo tee /etc/NetworkManager/conf.d/90-notice-board-wifi.conf
+  sudo reboot
+  ```
 
 ### Network watchdog
 
@@ -482,4 +510,5 @@ LICENSE            MIT licence for the code; the fonts and the texts in daily-te
 - Without `--https`, logins cross the network unencrypted, and anyone on the same Wi-Fi could capture them. Use `--https`, `--admin-allow`, or both (see "Raspberry Pi setup").
 - Student cards: CMS passwords are encrypted (AES-GCM) with a key kept in `data/cms.key`, which no backup copies, so a backup alone reveals no password. A board restored onto a new SD card makes a new key, and students enrol again. A card or roll number is checked only when it comes from the board itself (127.0.0.1) or from a computer logged in to the panel as an admin (each such tap is logged), so another computer can't look up a student. It needs `python3-cryptography` (setup-pi.sh installs it).
 - Phone notifications: the public port (8081) answers only `/push/`. A phone's sign-up is accepted only if its address belongs to a known push service (Google, Apple, Mozilla, Microsoft), so the Pi never posts to anywhere else, such as the campus network. The board stores no names or numbers, only each browser's push address and keys.
+- Port 111 (`rpcbind`, for network drives) comes with Pi OS and answers every device on the network. The board does not use it, so `setup-pi.sh` turns it off. On a board set up before 2026-12-09, run once: `sudo systemctl mask --now rpcbind.socket rpcbind.service`. The ports left open are 22 (SSH), 8080 and 8443 (the board), and 5353 (the `rpi5.local` name).
 - Uploads are checked by extension and file signature and get random server-made names. A size cap and a free-space check (500 MB must remain) stop the SD card from filling.

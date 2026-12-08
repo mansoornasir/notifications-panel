@@ -151,6 +151,16 @@ sudo install -m 644 "$APP/deploy/notice-board-net.service" "$APP/deploy/notice-b
 sudo systemctl daemon-reload
 sudo systemctl enable --now notice-board-net.timer
 
+echo "== Wi-Fi power saving off (with it on, the Pi's Wi-Fi can drop off the network or answer late)"
+# The default for every Wi-Fi profile that does not set its own, eduroam and later ones included.
+# NetworkManager reads it when it starts: from the reboot below.
+sudo mkdir -p /etc/NetworkManager/conf.d
+printf "[connection]\nwifi.powersave = 2\n" | sudo tee /etc/NetworkManager/conf.d/90-notice-board-wifi.conf >/dev/null
+
+echo "== Port 111 closed (rpcbind: for network drives, which the board does not use)"
+# It answers every device on the network. Masked, not removed: Pi OS's desktop packages need nfs-common, which brings it.
+sudo systemctl mask --now rpcbind.socket rpcbind.service
+
 if mountpoint -q /data && dpkg -s fake-hwclock >/dev/null 2>&1; then
   echo "== Saved clock time on /data"
   # Without a battery clock (Pi 4) the time after a power cut is fake-hwclock's last save. With the
