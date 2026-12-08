@@ -110,6 +110,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
       <li>Student services</li>
       <li>Urgent situations</li>
       <li>For admins: settings, users, backups</li>
+      <li>Student cards</li>
       <li>Messages and troubleshooting</li>
       <li>Good practice</li>
     </ol>
@@ -120,7 +121,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
       <thead><tr><th style="width:22mm">Role</th><th>What they can do</th></tr></thead>
       <tbody>
         <tr><td>Editor</td><td>Add, change, pause and remove notices, posters, events, the calendar, the ticker, class changes and student services.</td></tr>
-        <tr><td>Admin</td><td>Everything an editor can do, plus the emergency alert, approval of editors’ items, settings, Quran and Hadees, user accounts, the activity log and backups.</td></tr>
+        <tr><td>Admin</td><td>Everything an editor can do, plus the emergency alert, approval of editors’ items, settings, Quran and Hadees, student cards, user accounts, the activity log and backups.</td></tr>
       </tbody>
     </table>
     <div class="tip"><b>The main ideas</b>
@@ -206,7 +207,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
     <tr><td>Emergency alert <span class="badge">Admins</span></td><td>A red message that covers every screen.</td></tr>
     <tr><td>Student services</td><td>Lost &amp; found, Counselling hours, Proud of you, Blood donation, Help &amp; complaints, and Quran and Hadees (admins).</td></tr>
     <tr><td>Calendar &amp; exams</td><td>Academic calendar and Exam date sheets.</td></tr>
-    <tr><td>Student cards</td><td>Not in use yet. Leave it alone.</td></tr>
+    <tr><td>Student cards <span class="badge">Admins</span></td><td>Enrol students, link and block their cards, and the card settings (chapter 11).</td></tr>
     <tr><td>Administration <span class="badge">Admins</span></td><td>Users (staff accounts) and Activity (who changed what).</td></tr>
     <tr><td>Settings</td><td>Admins: everything about the screens. Editors: their own password.</td></tr>
     <tr><td>Open display</td><td>Shows the board in your browser, as students see it.</td></tr>
@@ -536,9 +537,66 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 <div class="warn"><b>Keep it short</b>Anyone at the screen sees the panel while it is open, and screen sharing makes the board run hot. A bar about an “unsupported command-line flag” may appear at the top: it is expected, close it.</div>
 </section>
 
-<!-- ================= 11 TROUBLESHOOTING ================= -->
+<!-- ================= 11 STUDENT CARDS ================= -->
 <section class="chapter">
-<h2><span class="n">11</span> Messages and troubleshooting</h2>
+<h2><span class="n">11</span> Student cards <span class="badge">Admins</span></h2>
+<p>A student taps their card on the reader at the board. For a few seconds the board shows their own summary from the college CMS: attendance in each course, CGPA and latest SGPA, credit hours done out of their degree’s total and this term’s credit hours, courses to repeat, fee status (the due date, never amounts), attendance fines (yes or no, never amounts), registration, their latest requests, and notices meant for their programme. Nothing from the CMS is saved on the board. Tapping again closes the summary.</p>
+<figure><img src="../card-demo/img/watch.png" alt="A tap summary on the board"><figcaption>A tap summary on the board (a made-up student).</figcaption></figure>
+
+<h3>Enrol a student</h3>
+<ol class="steps">
+  <li><span class="ui">Student cards → Enrol a student</span>. The student must be at the desk.</li>
+  <li>Hand the keyboard to the student. <b>They</b> type their roll number and CMS password. Never type or ask for a student’s password.</li>
+  <li><b>Card number:</b> tap the card on the USB reader at your computer. With no reader at your computer, press <span class="ui">Use the board’s reader</span> and tap the card at the board within a minute. No card yet? Leave it empty: their roll number works at the board until you link a card.</li>
+  <li>The student chooses whether their grades show, and ticks that they agree. Press <span class="ui">Enrol</span>. The board checks the login with the CMS first.</li>
+</ol>
+<div class="tip"><b>“Please enrol again”</b>The student changed their CMS password. Enrol them again the same way: their card stays linked.</div>
+
+<h3>Students</h3>
+<figure><img src="img/cards-students.png" alt="The Students page"><figcaption>Student cards → Students (made-up students).</figcaption></figure>
+<ul class="dots">
+  <li>The tiles count students with and without a card, students who must enrol again, and free cards.</li>
+  <li>Find a student by roll number or card number, or choose a programme in the list next to the search box.</li>
+  <li><span class="ui">Link card</span>: give a student their first card, or a new one.</li>
+  <li><span class="ui">Lost / stolen</span>: the card stops working at once. Anyone who taps it is told to bring it to the office, and each tap is in the Activity log. Link a new card when the student gets one.</li>
+  <li><span class="ui">Remove</span>: the student leaves the board and their stored password is deleted. Only staff remove students, here at the desk.</li>
+  <li><span class="ui">Download list (CSV)</span>: who enrolled and agreed, and when, for the college’s records. It has no passwords or card numbers.</li>
+  <li>A yellow note lists students whose roll number matches none of the five programmes. They see no credit hours and no programme notices: tell the developer how those roll numbers are written.</li>
+  <li><span class="ui">Show board taps here</span>: for testing. Each card tapped at the board also shows on your computer, and the board tells the student. Press <span class="ui">Stop showing board taps</span> when you are done.</li>
+</ul>
+
+<h3>A card is handed back</h3>
+<ol class="steps">
+  <li><span class="ui">Student cards → Card handed back</span>, and tap the card on the reader.</li>
+  <li>The panel shows whose card it is. Press <span class="ui">Deregister card</span>: that student is removed and the card is free for the next student.</li>
+</ol>
+
+<h3>A batch graduates</h3>
+<ol class="steps">
+  <li>At the bottom of <span class="ui">Students</span>, under <b>A batch graduates</b>, choose the programme and type the year the batch joined (2 digits, e.g. <b>21</b>). Press <span class="ui">Find</span>.</li>
+  <li>Check the list. Press <span class="ui">Remove</span> to remove them all, and collect their cards.</li>
+</ol>
+<p>For roll numbers that match no programme, choose <b>Other</b> and type the start of the roll numbers. Students whose card is unused for 180 days are removed anyway (<b>Leavers</b> in Card settings).</p>
+
+<h3>Card settings</h3>
+<div class="side wide-fig">
+  <ul class="dots">
+    <li><b>At the board:</b> switch taps on or off, and the seconds a summary stays on screen (15).</li>
+    <li><b>Probation warning below CGPA:</b> 2.00. A student below it sees a probation warning.</li>
+    <li><b>Total credit hours of each degree:</b> one box each for BSCS, BSSE, BSAI, MS CS and PhD. Leave a box empty and that programme’s students see no credit hours line.</li>
+    <li><b>Cards and reader:</b> the number of cards bought (for the free cards count). Leave the reader speed at 80.</li>
+    <li><b>Leavers:</b> days a card may stay unused before its student is removed (180; 0 = never).</li>
+  </ul>
+  <figure><img src="img/cards-settings.png" alt="Card settings"><figcaption>Student cards → Card settings.</figcaption></figure>
+</div>
+
+<h3>A notice for one programme</h3>
+<p>In a notice’s form, open <span class="ui">More options</span> and tick the programmes under <b>Only for students of</b>. The notice then leaves the screens and shows only in the tap summary of those students.</p>
+</section>
+
+<!-- ================= 12 TROUBLESHOOTING ================= -->
+<section class="chapter">
+<h2><span class="n">12</span> Messages and troubleshooting</h2>
 <h3>Messages at the top of the panel</h3>
 <p>The panel shows a yellow message at the top when something needs attention:</p>
 <figure><img src="img/alerts.png" alt="Messages at the top of the panel"></figure>
@@ -569,9 +627,9 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 </table>
 </section>
 
-<!-- ================= 12 GOOD PRACTICE ================= -->
+<!-- ================= 13 GOOD PRACTICE ================= -->
 <section class="chapter">
-<h2><span class="n">12</span> Good practice</h2>
+<h2><span class="n">13</span> Good practice</h2>
 <div class="two">
   <div>
     <h3 style="margin-top:0">Write for a screen</h3>

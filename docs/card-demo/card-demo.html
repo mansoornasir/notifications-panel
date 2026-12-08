@@ -78,7 +78,7 @@ ul.dots li::before { content: ""; position: absolute; left: 0.5mm; top: 2mm; wid
 <div class="points">
   <div class="pt g"><b>Attendance per course</b>Each current course with its percentage. Below 75%: how many classes in a row the student must attend to get back to it. After 2 or more absences in a row: "absent the last N classes".</div>
   <div class="pt g"><b>CGPA and last SGPA</b>With an arrow showing whether the last semester went up or down.</div>
-  <div class="pt"><b>Degree progress</b>Credit hours earned out of the programme total, and how many are left.</div>
+  <div class="pt"><b>Degree progress</b>Credit hours earned out of the programme total (set for each of BSCS, BSSE, BSAI, MS CS and PhD), how many are left, and the credit hours this term.</div>
   <div class="pt g"><b>Fee and scholarship</b>“No dues”, or the challan due date. Never an amount.</div>
 </div>
 </section>
@@ -90,6 +90,7 @@ ul.dots li::before { content: ""; position: absolute; left: 0.5mm; top: 2mm; wid
   <div class="pt r"><b>Short attendance</b>Below 75%: “attend the next 3” classes to get back above the line.</div>
   <div class="pt a"><b>Low or falling results</b>A low CGPA and a falling SGPA are marked, and a warning shows below the college minimum.</div>
   <div class="pt r"><b>Courses to repeat</b>Failed or incomplete courses the student still has to clear.</div>
+  <div class="pt a"><b>Attendance fine</b>Which courses have a fine on record, never the amount.</div>
   <div class="pt a"><b>Fee due soon</b>The challan due date and the days left, or “overdue”.</div>
   <div class="pt"><b>Registration and requests</b>The CMS registration message, and the status of the student’s own requests, e.g. a transcript.</div>
   <div class="pt"><b>For you</b>CMS notifications waiting, and board notices meant only for the student’s programme.</div>
@@ -104,9 +105,9 @@ ul.dots li::before { content: ""; position: absolute; left: 0.5mm; top: 2mm; wid
       <thead><tr><th>Shown</th><th>Never shown</th></tr></thead>
       <tbody>
         <tr><td>Name and roll number</td><td>Marks of individual papers</td></tr>
-        <tr><td>Attendance per course</td><td>Fee amounts</td></tr>
-        <tr><td>CGPA, last SGPA, credits</td><td>Profile, address, family details</td></tr>
-        <tr><td>Fee due date or “No dues”</td><td>Today’s timetable and exams (already on the board)</td></tr>
+        <tr><td>Attendance per course</td><td>Fee and fine amounts</td></tr>
+        <tr><td>CGPA, last SGPA, credits (degree and this term)</td><td>Profile, address, family details</td></tr>
+        <tr><td>Fee due date or “No dues”; attendance fine (yes or no)</td><td>Today’s timetable and exams (already on the board)</td></tr>
         <tr><td>Registration, requests, notifications</td><td>Anyone else’s information</td></tr>
       </tbody>
     </table>

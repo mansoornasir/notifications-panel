@@ -1884,6 +1884,68 @@ class SelfCheck(unittest.TestCase):
         weather.FILE.unlink()
         self.req("PUT", "/api/settings", {"weather": "1"})
 
+    def test_33_programmes(self):
+        """The five programmes: roll number matching, credit hours, batch removal, the Students list; attendance
+        fines and this term's credit hours on the tap screen; probation strictly below the CGPA set."""
+        # 1. Programme from the roll number: dashes ignored, longest match; the panel has the same list.
+        for reg, prog, year in (("BSSE-210123", "BSSE", "21"), ("bsai-24-001", "BSAI", "24"), ("MS-CS-230001", "MSCS", "23"),
+                                ("MSCS-230001", "MSCS", "23"), ("PhD-CS-210001", "PHD", "21"), ("MPHIL-210001", "MPHIL", "21")):
+            self.assertEqual((cms.programme(reg), cms.batch(reg)), (prog, year), reg)
+        js = (config.STATIC_DIR / "admin" / "admin.js").read_text(encoding="utf-8")
+        self.assertTrue("const PROGRAMMES = " + json.dumps([[k, v] for k, v in cms.PROGRAMMES.items()]) + ";" in js)
+        self.assertIsNone(cms.credits_total("BSCS=133, MSCS=30", "MPHIL-210001"))
+        self.assertEqual(cms.credits_total("BSCS=133, MSCS=30", "MS-CS-230001"), 30)
+
+        # 2. Tap screen: a fine is yes/no, only for a number above 0; the running term's credit hours are summed.
+        tr = lambda *cells: "<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+        course = lambda name, fines: (f'<h3 class="uk-accordion-title"><span>{name}</span><span>Attendance: 50.0%</span></h3><table>'
+                                      + tr("Sr. no", "Date", "Status", "Fine")
+                                      + "".join(tr(str(n), f"2026-02-0{n}", "Absent", f) for n, f in enumerate(fines, 1)) + "</table>")
+        att = cms.attendance(course("Networks", ["0", "200.00"]) + course("Graphics", ["-", "Rs. 200", "0.00"]))
+        self.assertEqual([a.get("fine") for a in att], [True, None])  # "Rs. 200" is not read as a fine: never guessed
+        self.assertNotIn("200", json.dumps(att))
+        results = ("<table>" + tr("Term", "Grade Points", "Cumulative GP", "Attempted CH", "Earned CH", "Cumulative CH", "SGPA", "CGPA")
+                   + tr("Fall 2025", "50", "50", "18", "18", "18", "2.00", "2.00")
+                   + tr("Course", "Credit Hours", "Grade Pts", "Final Grade", "Obtained Marks", "GPA") + tr("Calculus", "3.0", "6", "C", "60", "2")
+                   + tr("Spring 2026", "", "", "", "", "", "", "")
+                   + tr("Course", "Final Grade", "Credit Hours", "Grade Pts", "Obtained Marks", "GPA")
+                   + tr("Databases", "", "3.0", "", "", "") + tr("Networks", "", "4.0", "", "", "") + "</table>")
+        dash = {"dashboard": "<h3>Sara BSAI-240001 Faculty</h3><p>CGPA: 2.00 Earned Cr : 18.0</p>"}
+        s = cms.summarise({**dash, "results": results}, "BSAI-240001", True, {"cms_probation": "2.00", "cms_credits": "BSAI=134"})
+        self.assertEqual(s["term_credits"], 7.0)
+        self.assertEqual(s["credits"], {"earned": 18.0, "total": 134})
+        self.assertFalse(s["grades"]["probation"])  # exactly 2.00 is not below 2.00
+        self.assertTrue(cms.summarise(dash, "BSAI-240001", True, {"cms_probation": "2.01"})["grades"]["probation"])
+        done = results.replace(tr("Spring 2026", "", "", "", "", "", "", ""), tr("Spring 2026", "", "", "", "", "", "3.00", "2.50"))
+        self.assertIsNone(cms.summarise({**dash, "results": done}, "BSAI-240001", True, {})["term_credits"])
+
+        # 3. Students list and batch removal by programme and joining year; the typed start still works.
+        if not cms.available():
+            return
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        con = db.connect()
+        try:
+            con.execute("DELETE FROM cms_students")
+            for i, reg in enumerate(("BSSE-210001", "BSSE-220002", "MS-CS-210003", "MSCS-210004", "MPHIL-210005")):
+                con.execute("INSERT INTO cms_students(reg_no, card_hash, secret) VALUES (?, ?, x'00')", (reg, f"p{i}"))
+            rows = json.loads(self.req("GET", "/api/cms/students")[1])["students"]
+            self.assertEqual({r["reg_no"]: r["programme"] for r in rows}["MS-CS-210003"], "MSCS")
+            self.assertEqual({r["reg_no"]: r["programme"] for r in rows}["MPHIL-210005"], "MPHIL")  # the panel warns
+            batch = lambda **kw: self.req("POST", "/api/cms/remove-batch", kw)
+            for bad in ({"programme": "MPHIL", "batch": "21"}, {"programme": "BSSE", "batch": "2"}, {"programme": "BSSE"}):
+                self.assertEqual(batch(**bad)[0], 400, bad)
+            self.assertEqual(json.loads(batch(programme="MSCS", batch="21")[1])["reg_nos"], ["MS-CS-210003", "MSCS-210004"])
+            self.assertEqual(batch(programme="MSCS", batch="21", count=1)[0], 409)
+            self.assertEqual(json.loads(batch(programme="MSCS", batch="21", count=2)[1])["removed"], 2)
+            self.assertEqual(json.loads(batch(prefix="MPHIL-21")[1])["reg_nos"], ["MPHIL-210005"])
+            self.assertEqual(sorted(r[0] for r in con.execute("SELECT reg_no FROM cms_students")),
+                             ["BSSE-210001", "BSSE-220002", "MPHIL-210005"])
+            self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'removed students' ORDER BY id DESC").fetchone()[0],
+                             "MS CS batch 21: 2")
+        finally:
+            con.execute("DELETE FROM cms_students")
+            con.close()
+
 
 if __name__ == "__main__":
     unittest.main()

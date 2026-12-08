@@ -1431,6 +1431,10 @@ function tapSummary(d) {
   if (tiles.childNodes.length) rows.push(tiles);
   if (g && g.probation) add("Probation", "bad", "Your CGPA is below the minimum. Please see your advisor.", "bad");
   if (d.repeat.length) add("To repeat", "repeat", d.repeat.join(", "), "bad");
+  if (d.term_credits) add("This term", "book", `${d.term_credits} credit hours`);
+  // Yes or no only: the amount is never shown, and the column does not say whether it is paid.
+  const fined = (d.attendance || []).filter((a) => a.fine).map((a) => a.course);
+  if (fined.length) add("Fine", "watch", `Attendance fine on record: ${fined.join(", ")}. Check it on the CMS.`, "watch");
   if (d.fee) {
     if (d.fee.clear) add("Fee", "good", "No dues", "good");
     else {

@@ -68,7 +68,7 @@ One level up, in `/data/notice-board/` on the Pi (`config.CONF_DIR`): `app/` (th
 - **`settings`**: key/value strings. `DEFAULT_SETTINGS` go to the screens; `PRIVATE_SETTINGS` and others (laptop key hash, push VAPID key, recovery note) stay on the server.
 - **`users`** (`admin`|`editor`), **`sessions`** (hashed tokens, 7 days), **`activity`** (last 2000 actions).
 - **`date_sheets`** + **`exam_papers`**: exam date sheets (`draft`|`pending`|`published`).
-- **`cms_students`**, **`cms_lost_cards`**, **`cms_tap_counts`**: student cards. Cards are matched by a keyed hash (`card_hash`); the number itself is kept only sealed with `cms.key` (`card_no`, for the *Students* list; filled in at the next tap for cards linked before 2026-12-08). No CMS page content is ever stored.
+- **`cms_students`**, **`cms_lost_cards`**, **`cms_tap_counts`**: student cards. Cards are matched by a keyed hash (`card_hash`); the number itself is kept only sealed with `cms.key` (`card_no`, for the *Students* list; filled in at the next tap for cards linked before 2026-12-08). No CMS page content is ever stored. A student's programme comes from their roll number (`cms.programme()`, matched to `cms.PROGRAMMES`: BSCS, BSSE, BSAI, MSCS, PHD; dashes ignored); credit hours per programme, programme notices and batch removal all use it.
 - **`push_subs`**: phone push endpoints and keys, no names.
 
 To add a column: put it in `ADDED_COLUMNS` (never only in `SCHEMA`), so old databases and old backup zips get it in `prepare()`. If it is an item field the panel sends, add it to `FIELDS` (and `JSON_FIELDS` if JSON) and validate it in `server.validate_item`.
@@ -95,7 +95,7 @@ All under `/api/`, JSON in and out. The router is a list of `if route == (method
 | `datesheets`, `datesheets/parse`, `datesheets/<id>` | staff | Exam date sheets. |
 | `GET/PUT settings` | staff / admin | Settings; GET also returns warnings, backup status, screens seen. |
 | `GET backup`, `POST restore`, `POST/DELETE laptop-backup`, `DELETE recovery-note`, `POST clock` | admin | Backups and the clock button. |
-| `cms/...` | admin | Student cards: students, CSV, batch removal, lost cards, handover, `cms/capture` (wait up to 60 s for the next card read on the board's reader; in memory, one at a time), and `cms/watch` (POST start, GET `?after=<seq>` every second from `/display?preview=1&watch=1`, DELETE stop: the board's newest tap, in memory, passed on only while a panel asked in the last 10 s; each one seen is logged as `saw a board tap`). |
+| `cms/...` | admin | Student cards: students (each with its programme), CSV, batch removal (by programme and joining year, or by roll number start), lost cards, handover, `cms/capture` (wait up to 60 s for the next card read on the board's reader; in memory, one at a time), and `cms/watch` (POST start, GET `?after=<seq>` every second from `/display?preview=1&watch=1`, DELETE stop: the board's newest tap, in memory, passed on only while a panel asked in the last 10 s; each one seen is logged as `saw a board tap`). |
 | `daily`, `daily/next` | admin | Quran and Hadees page. |
 | `users`, `users/<id>`, `activity`, `POST password` | admin / self | Accounts and the activity log. |
 

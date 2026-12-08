@@ -309,6 +309,8 @@ def attendance(html):
     "Attendance Not Marked" row and the CMS still says 100%, so it shows as not marked (percent None).
     need: classes in a row to get back to ATTEND_MIN (how many a student "can miss" is not shown, on purpose).
     absent: the latest classes missed in a row, when 2 or more (only if every date reads as YYYY-MM-DD).
+    fine: True when a class row's Fine cell is a number above 0; never the amount. shortcut: no account checked
+    had a fine, so a non-zero cell has never been seen; anything that does not read as a number shows nothing.
     shortcut: only Present and Absent seen so far; the counts use the CMS's own % so other statuses (leave)
     follow its rules, check once a student has one."""
     out = []
@@ -318,9 +320,11 @@ def attendance(html):
         course = " ".join(html_.unescape(re.sub(r"<[^>]+>", " ", name[:m.start()] if m else "")).split())
         if not m or not course:
             continue
-        classes = [(iso(r[1]), r[2].strip().lower()) for rows in parse(rest).tables
-                   if len(rows) > 1 and rows[0][:3] == ["Sr. no", "Date", "Status"] and len(rows[1]) == len(rows[0])
-                   for r in rows[1:] if len(r) == len(rows[0])]
+        tables = [rows for rows in parse(rest).tables
+                  if len(rows) > 1 and rows[0][:3] == ["Sr. no", "Date", "Status"] and len(rows[1]) == len(rows[0])]
+        classes = [(iso(r[1]), r[2].strip().lower()) for rows in tables for r in rows[1:] if len(r) == len(rows[0])]
+        fined = any((num(r[rows[0].index("Fine")]) or 0) > 0 for rows in tables if "Fine" in rows[0]
+                    for r in rows[1:] if len(r) == len(rows[0]))
         held = len(classes)
         pct = num(m[1])
         item = {"course": course, "percent": round(pct) if held and pct is not None else None}
@@ -336,6 +340,8 @@ def attendance(html):
                     run += 1
                 if run >= 2:
                     item["absent"] = run
+        if fined:
+            item["fine"] = True
         out.append(item)
     return out
 
@@ -344,7 +350,7 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
     """The tap screen's content, from the portal pages. Only layouts seen on the real CMS are parsed; a section
     whose page is missing or looks different is left out rather than guessed."""
     today = today or date.today()
-    out = {"reg_no": reg_no.upper(), "name": "", "grades": None, "credits": None, "repeat": [],
+    out = {"reg_no": reg_no.upper(), "name": "", "grades": None, "credits": None, "term_credits": None, "repeat": [],
            "fee": None, "scholarship": None, "registration": None, "requests": [], "attendance": None, "notifications": 0}
 
     dash = parse(pages["dashboard"])
@@ -367,6 +373,7 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
     if "results" in pages:
         res = parse(pages["results"])
         terms, latest = [], {}  # terms: (name, SGPA, CGPA) in page order; latest: course -> its last grade
+        running = {}  # term without an SGPA yet -> its courses' credit hours
         for t in res.tables:
             if not t or t[0][:1] != ["Term"]:
                 continue
@@ -375,12 +382,18 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
                 if len(r) == 8 and TERM.fullmatch(r[0]):
                     terms.append((r[0], num(r[6]), num(r[7])))
                     has_result = num(r[6]) is not None
+                    term = r[0]
                 elif r[:1] == ["Course"]:
                     cols = r
                 elif has_result and "Final Grade" in cols and len(r) == len(cols):
                     # By the column's name, not its place; a term still running (no SGPA) has no final grades yet.
                     latest[r[0]] = r[cols.index("Final Grade")].strip().upper()
+                elif not has_result and terms and "Credit Hours" in cols and len(r) == len(cols):
+                    # shortcut: assumes the running term's courses are listed here; seen only in made-up pages so far
+                    running[term] = running.get(term, 0) + (num(r[cols.index("Credit Hours")]) or 0)
         graded = [t for t in terms if t[1] is not None]
+        if terms and terms[-1][1] is None and running.get(terms[-1][0]):
+            out["term_credits"] = running[terms[-1][0]]
         if cgpa is None and graded:
             cgpa = graded[-1][2]
         if show_grades:
@@ -435,19 +448,30 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
     return out
 
 
+# The college's programmes (developer, 2026-12-08), by the roll number letters each starts with, and their names.
+# static/admin/admin.js has the same list (PROGRAMMES); test 33 checks they match.
+PROGRAMMES = {"BSCS": "BSCS", "BSSE": "BSSE", "BSAI": "BSAI", "MSCS": "MS CS", "PHD": "PhD"}
+
+
 def credits_total(spec, reg_no):
-    """Credit hours a degree needs, from the setting "BSSE=136, BSCS=133, MSCS=30, PHD=48" (key: the start of the
-    roll number's letters, dashes and spaces ignored, so MS-CS-230001 and MSCS-230001 both match MSCS and
-    PhD-CS-21001 matches PHD; the longest key wins; * for every other programme)."""
+    """Credit hours a degree needs, from the setting "BSSE=136, BSCS=133, MSCS=30, PHD=48" (key: the student's
+    programme(); * for every other programme)."""
     table = parse_credits(spec)
-    letters = re.sub(r"[^A-Z]", "", re.match(r"\D*", reg_no.upper())[0])
-    return next((table[k] for k in sorted(table, key=len, reverse=True) if k != "*" and letters.startswith(k)),
-                table.get("*"))
+    return table.get(programme(reg_no)) or table.get("*")
 
 
 def programme(reg_no):
-    """The degree programme: the roll number's letters before the dash (BSSE-210123: BSSE)."""
-    return reg_no.split("-")[0].upper()
+    """The degree programme, from the roll number's letters before its first digit, dashes and spaces ignored:
+    BSSE-210123 is BSSE, MS-CS-230001 and MSCS-230001 are MSCS, PhD-CS-21001 is PHD (the longest of PROGRAMMES
+    the letters start with). Letters that start no programme come back as they are, e.g. MPHIL."""
+    letters = re.sub(r"[^A-Z]", "", re.match(r"\D*", reg_no.upper())[0])
+    return next((p for p in sorted(PROGRAMMES, key=len, reverse=True) if letters.startswith(p)), letters)
+
+
+def batch(reg_no):
+    """The first two digits of the roll number: the year a student joined (BSSE-210123: 21)."""
+    m = re.search(r"\d+", reg_no)
+    return m[0][:2] if m else ""
 
 
 def parse_credits(spec):

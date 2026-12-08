@@ -1668,6 +1668,7 @@ class Handler(BaseHTTPRequestHandler):
                 "FROM cms_students s ORDER BY reg_no").fetchall()]
             for r in rows:  # None: not known yet (linked before numbers were kept: filled in at the next tap)
                 r["card_no"] = cms.unseal(r["card_no"], r["reg_no"]) if r["card_no"] and cms.available() else None
+                r["programme"] = cms.programme(r["reg_no"])  # not in cms.PROGRAMMES: the panel warns
             usage = self.db.execute("SELECT day, outcome, n FROM cms_tap_counts WHERE day >= date('now', 'localtime', '-29 days') "
                                     "ORDER BY day DESC").fetchall()
             lost = self.db.execute("SELECT COUNT(*) FROM cms_lost_cards").fetchone()[0]
@@ -1695,21 +1696,31 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if route == ("POST", "cms/remove-batch"):
-            # A graduating batch: every roll number starting with the prefix. Without count: only lists them.
+            # A graduating batch: a programme and the year it joined (BSSE, 21), or every roll number starting with
+            # the prefix (for roll numbers that match no programme). Without count: only lists them.
             # With count: removes them, if the list still has that many (else someone enrolled in between).
             data = self.read_json()
-            prefix = str(data.get("prefix") or "").strip().upper()
-            if not re.fullmatch(r"[A-Z0-9][A-Z0-9/_-]{2,30}", prefix):
-                raise ApiError(400, "Type the start of the roll numbers, at least 3 characters, e.g. BSSE-21")
-            # startswith in Python: in SQL LIKE, the "_" that roll numbers may contain would match any character
-            regs = [r[0] for r in self.db.execute("SELECT reg_no FROM cms_students ORDER BY reg_no") if r[0].upper().startswith(prefix)]
+            all_regs = [r[0] for r in self.db.execute("SELECT reg_no FROM cms_students ORDER BY reg_no")]
+            if data.get("programme") is not None:
+                prog, year = str(data["programme"]).upper(), str(data.get("batch") or "").strip()
+                if prog not in cms.PROGRAMMES or not re.fullmatch(r"\d\d", year):
+                    raise ApiError(400, "Choose the programme and type the year the batch joined, 2 digits, e.g. 21")
+                prefix = f"{cms.PROGRAMMES[prog]} batch {year}"
+                regs = [r for r in all_regs if cms.programme(r) == prog and cms.batch(r) == year]
+            else:
+                prefix = str(data.get("prefix") or "").strip().upper()
+                if not re.fullmatch(r"[A-Z0-9][A-Z0-9/_-]{2,30}", prefix):
+                    raise ApiError(400, "Type the start of the roll numbers, at least 3 characters, e.g. BSSE-21")
+                # startswith in Python: in SQL LIKE, the "_" that roll numbers may contain would match any character
+                regs = [r for r in all_regs if r.upper().startswith(prefix)]
+                prefix += "*"
             if data.get("count") is None:
                 return self.send_json({"reg_nos": regs})
             if data["count"] != len(regs):
                 raise ApiError(409, "The list changed. Look it up again.")
             for reg_no in regs:
                 cms.remove(self.db, reg_no)
-            self.log("removed students", f"{prefix}*: {len(regs)}")
+            self.log("removed students", f"{prefix}: {len(regs)}")
             return self.send_json({"ok": True, "removed": len(regs)})
 
         if route == ("POST", "cms/students"):

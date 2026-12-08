@@ -308,7 +308,7 @@ async function render() {
   const list = items.filter((i) => v.kinds.includes(i.kind)).sort(v.sort);
   const rows = list.map((i, n) => {
     const st = status(i);
-    const where = (i.programmes || []).length ? `only on ${i.programmes.join(", ")} students' card taps`
+    const where = (i.programmes || []).length ? `only on ${i.programmes.map(progName).join(", ")} students' card taps`
       : i.screens && i.screens.length ? "only " + i.screens.join(", ") : "";
     const canFlag = st !== "pending" && (isAdmin() || settings.require_approval !== "1");
     return h("div", { class: "item" + (st === "pending" ? " is-pending" : st === "paused" ? " is-paused" : "") },
@@ -877,20 +877,30 @@ function cardsWatch() {
     h("div", { class: "row" }, btn), box);
 }
 
-// A graduating batch leaves: remove every student whose roll number starts with the same letters.
+// The college's programmes: the roll number letters each starts with, and its name. Same list as cms.PROGRAMMES
+// (test 33 checks); the server decides each student's programme (MS-CS-... and MSCS-... are both MSCS).
+const PROGRAMMES = [["BSCS", "BSCS"], ["BSSE", "BSSE"], ["BSAI", "BSAI"], ["MSCS", "MS CS"], ["PHD", "PhD"]];
+const progName = (key) => (PROGRAMMES.find(([k]) => k === key) || [key, key])[1];
+
+// A graduating batch leaves: remove every student of one programme who joined in the same year.
 function cardsBatch() {
-  const prefix = h("input", { type: "text", autocomplete: "off", placeholder: "e.g. BSSE-21" });
+  const prog = h("select", null, PROGRAMMES.map(([k, name]) => h("option", { value: k }, name)), h("option", { value: "" }, "Other: type the start of the roll numbers"));
+  const year = h("input", { type: "text", inputmode: "numeric", maxlength: 2, autocomplete: "off", placeholder: "e.g. 21" });
+  const prefix = h("input", { type: "text", autocomplete: "off", placeholder: "e.g. MPHIL-21" });
+  const yearBox = h("label", null, "Joined in (2 digits of the year)", year), prefixBox = h("label", { hidden: true }, "Roll numbers starting with", prefix);
+  prog.addEventListener("change", () => { yearBox.hidden = !prog.value; prefixBox.hidden = !!prog.value; out.replaceChildren(); });
+  const which = () => (prog.value ? { programme: prog.value, batch: year.value.trim() } : { prefix: prefix.value.trim() });
   const out = h("div");
   const find = async () => {
     try {
-      const { reg_nos } = await api("POST", "cms/remove-batch", { prefix: prefix.value.trim() });
-      if (!reg_nos.length) return out.replaceChildren(h("p", { class: "muted" }, "No enrolled student's roll number starts with that."));
+      const { reg_nos } = await api("POST", "cms/remove-batch", which());
+      if (!reg_nos.length) return out.replaceChildren(h("p", { class: "muted" }, "No enrolled student matches."));
       const go = async (ev) => {
         const btn = ev.currentTarget;
         if (!confirm(`Remove all ${reg_nos.length} students? Their stored CMS passwords are deleted and their cards stop working. Collect the cards so they can go to new students.`)) return;
         btn.disabled = true;
         try {
-          const r = await api("POST", "cms/remove-batch", { prefix: prefix.value.trim(), count: reg_nos.length });
+          const r = await api("POST", "cms/remove-batch", { ...which(), count: reg_nos.length });
           toast(`Removed ${r.removed} students`);
           render();
         } catch (err) { toast(err.message); btn.disabled = false; }
@@ -899,9 +909,9 @@ function cardsBatch() {
         h("div", { class: "row end" }, h("button", { class: "danger solid", onclick: go }, icon("trash"), `Remove ${reg_nos.length}`)));
     } catch (err) { toast(err.message); }
   };
-  prefix.addEventListener("keydown", (ev) => { if (ev.key === "Enter") find(); });
+  for (const i of [year, prefix]) i.addEventListener("keydown", (ev) => { if (ev.key === "Enter") find(); });
   return iconCard("users", "A batch graduates",
-    h("div", { class: "row" }, h("label", null, "Roll numbers starting with", prefix), h("button", { style: "flex:none", onclick: find }, icon("search"), "Find")),
+    h("div", { class: "row" }, h("label", null, "Programme", prog), yearBox, prefixBox, h("button", { style: "flex:none", onclick: find }, icon("search"), "Find")),
     h("p", { class: "muted" }, "You see the list before anything is removed. Without this, they are removed anyway once their cards are unused for the days set in Card settings."),
     out);
 }
@@ -944,12 +954,13 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
   // card: 0 roll number, 1 card linked, 2 card reported lost
   const CARD_IC = ["hash", "card", "lock"];
   const cardText = (s) => [`roll number (no card yet)`, s.card_no ? "card " + s.card_no : "card linked (number shown after its next tap)", `card reported lost ${s.lost_at ? fDate.format(utc(s.lost_at)) : ""}: link a new card`][s.card];
-  const rows = students.map((s) => h("div", { class: "item", "data-reg": (s.reg_no + " " + (s.card_no || "")).toLowerCase() },
+  const known = new Set(PROGRAMMES.map(([k]) => k));
+  const rows = students.map((s) => h("div", { class: "item", "data-reg": (s.reg_no + " " + (s.card_no || "")).toLowerCase(), "data-prog": s.programme },
     h("div", { class: "kind-ic", title: cardText(s) }, icon(CARD_IC[s.card] || "hash")),
     h("div", { class: "info" }, h("div", { class: "t" }, s.reg_no),
       h("div", { class: "s" }, h("span", { class: "pill " + (s.status === "ok" ? "live" : "urgent") }, CARD_STATUS[s.status] || s.status),
         s.card === 2 ? h("span", { class: "pill urgent" }, "Card lost") : null,
-        [cardText(s), "enrolled " + fDate.format(utc(s.enrolled_at)),
+        [known.has(s.programme) ? progName(s.programme) : "no programme", cardText(s), "enrolled " + fDate.format(utc(s.enrolled_at)),
           s.last_ok_at ? "last used " + fDate.format(utc(s.last_ok_at)) : "not used yet",
           s.show_grades ? "grades shown" : "grades hidden"].join(" · "))),
     h("div", { class: "actions" },
@@ -958,10 +969,16 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
       h("button", { class: "danger", onclick: () => remove(s) }, icon("trash"), "Remove"))));
   const list = h("div", { class: "list" }, rows);
   const search = h("input", { type: "search", placeholder: "Find a roll number or card number", autocomplete: "off" });
-  search.addEventListener("input", () => {
-    const q = search.value.trim().toLowerCase();
-    for (const r of rows) r.hidden = !r.dataset.reg.includes(q);
-  });
+  const unknown = students.filter((s) => !known.has(s.programme));
+  const progFilter = h("select", { "aria-label": "Programme" }, h("option", { value: "" }, `All programmes (${students.length})`),
+    PROGRAMMES.map(([k, name]) => h("option", { value: k }, `${name} (${n((s) => s.programme === k)})`)),
+    unknown.length ? h("option", { value: "?" }, `No programme (${unknown.length})`) : null);
+  const filter = () => {
+    const q = search.value.trim().toLowerCase(), p = progFilter.value;
+    for (const r of rows) r.hidden = !r.dataset.reg.includes(q) || (p === "?" ? known.has(r.dataset.prog) : p && r.dataset.prog !== p);
+  };
+  search.addEventListener("input", filter);
+  progFilter.addEventListener("change", filter);
   return [
     h("div", { class: "tiles" },
       tile("users", students.length, "enrolled"),
@@ -972,8 +989,9 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
       bought ? h("div", { title: "Bought, minus linked and lost cards. A student removed without handing their card back may still hold one." },
         tile("card", Math.max(0, free), `free of ${bought} cards`, free < 5 ? "warn" : "")) : null),
     ...(noCard ? [h("p", { class: "muted" }, "Anyone who knows a roll number can type it at the board and see that student's summary, so link a card to each student as soon as cards arrive.")] : []),
+    ...(unknown.length ? [h("p", { class: "note" }, `${unknown.length} student${unknown.length === 1 ? "'s roll number matches" : "s' roll numbers match"} no programme (${unknown.slice(0, 5).map((s) => s.reg_no).join(", ")}${unknown.length > 5 ? ", …" : ""}). They see no credit hours and no notices meant for a programme. Tell the developer how these roll numbers are written.`)] : []),
     cardsWatch(),
-    h("div", { class: "row" }, h("label", { class: "search" }, icon("search"), search),
+    h("div", { class: "row" }, h("label", { class: "search" }, icon("search"), search), h("label", { style: "flex:none" }, progFilter),
       h("a", { class: "btn", style: "flex:none", href: "/api/cms/students.csv", download: "", title: "Who enrolled and agreed when, for the college's records. No passwords or card numbers." },
         icon("book"), "Download list (CSV)")),
     list,
@@ -1045,9 +1063,6 @@ function cardsReturn() {
   ];
 }
 
-// The college's programmes and the roll number letters each starts with (MS-CS-... and MSCS-... both match MSCS).
-const CREDIT_PROGRAMMES = [["BSCS", "BSCS"], ["BSSE", "BSSE"], ["BSAI", "BSAI"], ["MSCS", "MS CS"], ["PHD", "PhD"]];
-
 function cardsSettings() {
   const creditsTable = Object.fromEntries((settings.cms_credits || "").split(",").map(p => p.split("=").map(s => s.trim().toUpperCase())).filter(p => p.length === 2));
   const f = {
@@ -1055,7 +1070,7 @@ function cardsSettings() {
     secs: h("input", { type: "number", min: 5, max: 60, value: settings.cms_seconds || "15" }),
     prob: h("input", { type: "text", inputmode: "decimal", value: settings.cms_probation, placeholder: "e.g. 2.00" }),
     // One box per programme; stored as "BSCS=133, BSSE=136, ...". A box left empty shows no credit hours line.
-    credits: CREDIT_PROGRAMMES.map(([key, name]) => h("label", null, name,
+    credits: PROGRAMMES.map(([key, name]) => h("label", null, name,
       h("input", { type: "number", min: 1, max: 400, step: 1, "data-key": key, value: creditsTable[key] ?? creditsTable["*"] ?? "" }))),
     forget: h("input", { type: "number", min: 0, max: 3650, value: settings.cms_forget_days ?? "180" }),
     bought: h("input", { type: "number", min: 0, value: settings.cms_cards_bought ?? "0" }),
@@ -1350,9 +1365,12 @@ function openEditor(kind, item, draft) {
   }
 
   if (kind === "notice" && (settings.cms_enabled === "1" || (it.programmes || []).length)) {
-    F.programmes = h("input", { type: "text", value: (it.programmes || []).join(", "), placeholder: "e.g. BSSE, BSCS", autocomplete: "off" });
-    more.push(h("label", null, "Only for students of ", h("span", { class: "hint" }, "(roll number letters; empty = everyone)"), F.programmes),
-      h("p", { class: "muted" }, "With programmes filled in, the notice leaves the screens and shows only when one of their students taps a card."));
+    // An older notice may name letters outside the list: they stay as extra ticked boxes, so editing keeps them.
+    const saved = it.programmes || [], keys = [...PROGRAMMES.map(([k]) => k), ...saved.filter((p) => !PROGRAMMES.some(([k]) => k === p))];
+    F.programmes = keys.map((k) => h("input", { type: "checkbox", value: k, checked: saved.includes(k) }));
+    more.push(h("fieldset", { class: "screens" }, h("legend", null, "Only for students of"),
+      F.programmes.map((c) => h("label", { class: "check" }, c, progName(c.value)))),
+      h("p", { class: "muted" }, "None ticked: everyone. With programmes ticked, the notice leaves the screens and shows only when one of their students taps a card."));
   }
 
   F.starts = h("input", { type: "datetime-local", value: dtValue(it.starts_at) });
@@ -1496,7 +1514,7 @@ function collect() {
     ends_at: F.ends.value || null,
     screens: F.screens && !F.allScreens.checked ? F.screens.filter((c) => c.checked).map((c) => c.value) : [],
     slots: F.slots ? [...F.slots.querySelectorAll(".slot")].map((r) => r.read()) : [],
-    programmes: F.programmes ? F.programmes.value.split(/[\s,]+/).filter(Boolean) : editing.item ? editing.item.programmes || [] : [],
+    programmes: F.programmes ? F.programmes.filter((c) => c.checked).map((c) => c.value) : editing.item ? editing.item.programmes || [] : [],
     facts: editing.card || kind === "media" ? factsOf(F) : {},
     fp: editing.media.length ? editing.fp : "",
   };
