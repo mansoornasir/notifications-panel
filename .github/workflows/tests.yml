@@ -20,3 +20,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils python3-cryptography
       - run: /usr/bin/python3 -c "import sys, cryptography; print(sys.version, cryptography.__version__)"
       - run: /usr/bin/python3 -m unittest discover -s tests -v
+      # The deploy scripts install, roll back and update the board; shellcheck is on the runner already.
+      - run: shellcheck -S warning deploy/*.sh

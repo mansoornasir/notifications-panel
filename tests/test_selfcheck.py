@@ -1991,6 +1991,7 @@ class SelfCheck(unittest.TestCase):
         self.assertFalse((nb / "app" / ".gitignore").exists())  # same files as push.sh
         self.assertEqual((nb / "app.old" / "server.py").read_text(), "v0")
         self.assertRegex(activity()[-1], r"^installed a new version\|[0-9a-f]{7} first version$")
+        self.assertLess(abs(float((nb / "update-checked").read_text()) - time.time()), 60)  # for the panel's warning
         self.assertEqual(run(), 0)  # nothing new: nothing installed
         self.assertEqual(len(activity()), 1)
         (origin / "server.py").write_text("v2")
@@ -2018,6 +2019,31 @@ class SelfCheck(unittest.TestCase):
         self.assertFalse((nb / "app.failed" / "ok").exists())
         (nb / "update.conf").unlink()  # off
         self.assertEqual(run(), 0)
+
+    def test_36_update_warnings(self):
+        # Admins see in the panel when the newest version from GitHub did not start, or GitHub was not reached for a day.
+        conf = Path(TMP) / "conf36"
+        conf.mkdir()
+        old, config.CONF_DIR = config.CONF_DIR, conf
+        con = db.connect()
+        try:
+            warn = lambda admin=True: [w for _, w in server.panel_warnings(con, admin) if "GitHub" in w]
+            db.log(con, "board", "new version failed", "abc1234 broken: it did not start, so the previous version runs")
+            (conf / "update-checked").write_text(str(time.time() - 3 * 86400))
+            self.assertEqual(warn(), [])  # updates are off
+            (conf / "update.conf").write_text("URL=x\nBRANCH=live\n")
+            w = warn()
+            self.assertIn("abc1234 from GitHub did not start", w[0])
+            self.assertIn("not reached GitHub for 3 days", w[1])
+            self.assertEqual(warn(admin=False), [])
+            db.log(con, "board", "installed a new version", "def5678 fixed")
+            (conf / "update-checked").write_text(str(time.time() - 300))
+            self.assertEqual(warn(), [])
+            (conf / "update-checked").write_text("")  # emptied by a power cut: no warning, not an error
+            self.assertEqual(warn(), [])
+        finally:
+            config.CONF_DIR = old
+            con.close()
 
     def test_35_tap_limits(self):
         # Card settings limit how often each student's taps ask the CMS, per hour and per calendar day.

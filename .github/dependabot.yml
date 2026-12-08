@@ -1,0 +1,8 @@
+# Opens a pull request when a GitHub Actions version in .github/workflows needs an update.
+# The project has no other dependencies to update (standard library only).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

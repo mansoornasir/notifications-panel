@@ -93,7 +93,7 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
 4. Check the time zone with `timedatectl` (set it with `sudo timedatectl set-timezone Asia/Karachi` or your zone). Sleep hours, the clock and expiry times all use it.
 5. After the reboot, run `bash /data/notice-board/app/deploy/check-pi.sh` (add `--hdmi-test` and watch the TV). It changes nothing and lists each check as OK, WARN or FAIL:
    - OS, packages and power supply;
-   - the `/data` partition, read-only root, `fsck.repair` and watchdog;
+   - the `/data` partition, read-only root, `fsck.repair`, watchdog and the system log;
    - time zone, network time, hardware clock and fake-hwclock;
    - service, HTTPS, `--admin-allow`, the clock button and PDF support;
    - the USB backup stick (writable, FAT32 size limit);
@@ -110,6 +110,7 @@ Assumes Raspberry Pi OS (64-bit, with desktop), a Pi 4 or Pi 5, and a 1080p TV. 
 - Logs in to the desktop automatically and starts `deploy/kiosk.sh`.
 - Turns off screen blanking.
 - Turns on the hardware watchdog, so a frozen Pi reboots.
+- Keeps the system log across restarts (at most 64 MB on the SD card), so after a power cut or a freeze `journalctl -b -1` shows what happened before it.
 - Installs `/usr/local/sbin/notice-board-set-clock` (owned by root) and a sudo rule that lets the board run only that, for the control panel's clock button.
 - Makes sure `fsck.repair=yes` is set.
 - When `/data` is its own drive (`setup-ssd.sh`), keeps `fake-hwclock`'s saved time in `/data/fake-hwclock.data` and loads it after `/data` is mounted.
@@ -174,7 +175,7 @@ git push origin master:live
 
 The Pi only connects out, to `ssh.github.com` on port 443, so it needs no address of its own. Networks that block SSH usually allow that port; on eduroam this is not tested yet. Without internet nothing changes: the board keeps running the version it has. It reads the repository with a read-only **deploy key** that only it holds (`/data/notice-board/update-key`). Anyone who can push to `live` changes the board: keep two-factor sign-in on for every GitHub account with write access.
 
-Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request approved by the owner, who is the code owner of every file (`.github/CODEOWNERS`). A new commit after an approval cancels it, and someone other than the last person to push must approve. The tests must also pass: GitHub Actions runs them on every pull request (the check `tests`, `.github/workflows/tests.yml`). Secret scanning and push protection are on, so GitHub refuses a push that contains a known kind of key or token. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`. The guide for collaborators is `docs/collaborators/Collaborator Guide.pdf` (made from `collaborator-guide.html` in the same folder).
+Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request approved by the owner, who is the code owner of every file (`.github/CODEOWNERS`). A new commit after an approval cancels it, and someone other than the last person to push must approve. The tests must also pass: GitHub Actions runs them and ShellCheck on the deploy scripts for every pull request (the check `tests`, `.github/workflows/tests.yml`). Every night it also runs the power-cut test (`tests/powercut.py`, `.github/workflows/powercut.yml`); GitHub emails the owner when it fails. Dependabot opens a pull request when a GitHub Actions version used there needs an update. Secret scanning and push protection are on, so GitHub refuses a push that contains a known kind of key or token. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`. The guide for collaborators is `docs/collaborators/Collaborator Guide.pdf` (made from `collaborator-guide.html` in the same folder).
 
 To turn it on, run this on the Pi as `rpi5`, in Pi Connect's Remote shell or over SSH:
 
@@ -182,7 +183,7 @@ To turn it on, run this on the Pi as `rpi5`, in Pi Connect's Remote shell or ove
 2. In GitHub, open the repository > **Settings** > **Deploy keys** > **Add deploy key**. Paste the key and leave **Allow write access** off.
 3. Run the same command again. It checks that the Pi can read the repository and that `live` exists, installs `live` if it is not running yet, then asks for the `sudo` password to install the timer (`notice-board-update.timer`).
 
-`check-pi.sh` shows whether updates are on and whether the last check worked. The log is in `journalctl -u notice-board-update`. A version copied with `push.sh` stays on the board until `live` moves again. `setup-updates.sh --off` turns updates off. After rebuilding a board with `recover.sh`, run `setup-updates.sh` again and add the new key in GitHub.
+The control panel warns admins when the newest version did not start, and when the board has not reached GitHub for a day (no internet, or a network that blocks port 443). `check-pi.sh` shows whether updates are on and whether the last check worked. The log is in `journalctl -u notice-board-update`. A version copied with `push.sh` stays on the board until `live` moves again. `setup-updates.sh --off` turns updates off. After rebuilding a board with `recover.sh`, run `setup-updates.sh` again and add the new key in GitHub.
 
 ## Networks and eduroam
 
@@ -395,6 +396,13 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **`admin-window` closes when the Remote shell closes.** Make sure the Pi has the current app (`push.sh`): the current `admin-window` runs as its own user service. "The control panel window may already be open" means it is: `systemctl --user stop nb-admin-window` closes it.
 - **A script on the Pi fails with `set: -: invalid option` or `$'\r': command not found`.** It has Windows line endings. `.gitattributes` keeps `*.sh` as LF in git, but a Windows editor can still write CRLF into the working copy. Check with `git ls-files --eol` before `push.sh`, and fix with `rm <file> && git checkout -- <file>` (git then writes it with LF).
 - **Changes are gone after a reboot.** The read-only root is on: only `/data` keeps changes. Run `check-pi.sh`; if it says `/data` is covered by the overlay, `recurse=0` is missing ("Power-cut hardening", step 3).
+- **The Pi restarted or lost the network, and you want to know why.** `journalctl -b -1 -n 200` shows the end of the run before the last restart. This needs the system log kept across restarts: `setup-pi.sh` does that. On a board set up before 2026-12-09, run once in Pi Connect's Remote shell (it asks for the `sudo` password):
+
+  ```
+  sudo mkdir -p /etc/systemd/journald.conf.d
+  printf '[Journal]\nStorage=persistent\nSystemMaxUse=64M\nSyncIntervalSec=60\n' | sudo tee /etc/systemd/journald.conf.d/notice-board.conf
+  sudo systemctl restart systemd-journald
+  ```
 - **The board shows nothing new and the panel is unreachable.** Over Pi Connect's Remote shell: `systemctl status notice-board`, `journalctl -u notice-board -n 50`, and `bash /data/notice-board/app/deploy/check-pi.sh`.
 - **"Google Drive backup failed" in the panel.** The message after the colon says why: no internet, access removed in the Google account (run `setup-cloud-backup.sh` again to sign in), or Drive full. The board tries again every hour.
 

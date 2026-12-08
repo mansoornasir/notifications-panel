@@ -135,6 +135,13 @@ echo "== Hardware watchdog (reboots a frozen Pi)"
 sudo mkdir -p /etc/systemd/system.conf.d
 printf "[Manager]\nRuntimeWatchdogSec=15\n" | sudo tee /etc/systemd/system.conf.d/watchdog.conf >/dev/null
 
+echo "== System log kept across restarts (shows what happened before a power cut or a freeze)"
+# On the SD card, at most 64 MB; written to disk every minute, so a power cut loses at most the last minute.
+sudo mkdir -p /etc/systemd/journald.conf.d
+printf "[Journal]\nStorage=persistent\nSystemMaxUse=64M\nSyncIntervalSec=60\n" \
+  | sudo tee /etc/systemd/journald.conf.d/notice-board.conf >/dev/null
+sudo systemctl restart systemd-journald
+
 if mountpoint -q /data && dpkg -s fake-hwclock >/dev/null 2>&1; then
   echo "== Saved clock time on /data"
   # Without a battery clock (Pi 4) the time after a power cut is fake-hwclock's last save. With the
