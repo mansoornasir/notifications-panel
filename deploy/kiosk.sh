@@ -5,6 +5,7 @@
 #   ROTATE=90                             portrait TV: 90 or 270
 #   SCREEN=library                        this screen's name (Settings > Advanced > Screens in the control panel)
 CONF=/data/notice-board/screen.conf
+# shellcheck source=/dev/null  # written on the Pi by setup-pi.sh, not in git
 [ -f "$CONF" ] && . "$CONF"
 SERVER="${NB_SERVER:-http://localhost:8080}"
 URL="$SERVER/display"
