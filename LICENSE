@@ -25,7 +25,7 @@ SOFTWARE.
 Not covered by this licence (they keep their own terms):
 
 - static/fonts/: the fonts, under the licence or notice file next to each
-  (SIL Open Font License for Inter and Gulzar; the King Fahd Complex's terms
-  for IndoPak Nastaleeq).
+  (SIL Open Font License for Inter and Gulzar; for IndoPak Nastaleeq the terms
+  are not known, see IndoPak-Nastaleeq-NOTICE.txt).
 - The Quran and hadith texts and translations in daily-texts.json, taken from
   the sources named in that file.

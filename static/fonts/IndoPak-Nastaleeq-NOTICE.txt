@@ -6,3 +6,10 @@ https://fonts.qurancomplex.gov.sa/ , given free of charge for reading the Quran.
 This is the "full" build (nastaleeq-v10-full.woff2) from https://github.com/fawazahmed0/quran-api (fonts/),
 made to cover the standard-Unicode IndoPak Quran text of that project (edition ara-quranindopak), which the
 notice board shows on its Quran verse slide. Used unchanged, for the college's own screens; not for sale.
+
+Terms: not found (checked 2026-12-09). The King Fahd Complex's fonts page (https://qurancomplex.gov.sa/fonts)
+lists other fonts and no Nastaleeq or IndoPak font, and states no licence for any of them. quran-api's licence
+(the Unlicense) does not mention fonts. Its fontfull.md says the -full fonts merge an Arabic font with Noto Sans
+Arabic, so this file also contains Noto glyphs, which are under the SIL Open Font License 1.1 (the same licence
+text as OFL-Inter.txt). Until the terms are known, treat this file as not covered by the repository's MIT licence
+and do not reuse it outside this board.

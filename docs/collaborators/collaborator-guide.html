@@ -88,7 +88,7 @@ cd notifications-panel
 python server.py                        # http://localhost:8080 (control panel: /admin, TV screen: /display)
 PORT=8090 python server.py              # if port 8080 is taken
 python -m unittest discover -s tests    # the self-check, about a minute</pre>
-<p>On Windows, <code>test_08_restore_from_backup</code> fails with <code>WinError 10053</code>. This is known. Your data stays in the <code>data/</code> folder, which is not in git.</p>
+<p>GitHub also runs all tests on Linux for every pull request (the check <b>tests</b>), and a pull request cannot be merged until they pass. Your data stays in the <code>data/</code> folder, which is not in git.</p>
 
 <h3>Read these first</h3>
 <ul class="dots">
@@ -140,6 +140,7 @@ git switch fix-ticker-speed &amp;&amp; git merge master     # fix any conflicts,
 <table>
   <tr><th style="width:42%">You see</th><th>What to do</th></tr>
   <tr><td>"Changes must be made through a pull request."</td><td>You pushed to <code>master</code>. Push a branch instead: <code>git switch -c my-change</code>, then <code>git push -u origin my-change</code>.</td></tr>
+  <tr><td>The check <b>tests</b> failed on your pull request</td><td>Open <b>Details</b> next to it to see which test failed. Fix it on your branch and push again; the check runs again by itself.</td></tr>
   <tr><td>"Cannot update this protected ref."</td><td>You pushed to <code>live</code>. Only the lead moves <code>live</code>.</td></tr>
   <tr><td>"Permission denied" or "Repository not found" on push</td><td>Accept the invitation, and sign in to GitHub in Git (GitHub CLI <code>gh auth login</code>, or an SSH key).</td></tr>
   <tr><td>Port 8080 is in use</td><td>Run <code>PORT=8090 python server.py</code> (in PowerShell: <code>$env:PORT=8090; python server.py</code>).</td></tr>
