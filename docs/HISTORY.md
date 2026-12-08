@@ -63,4 +63,4 @@ A notice board for students of **Islamia College Peshawar**: a Raspberry Pi 5 dr
 - **Urdu and Islamic dates:** new Urdu strings, sehri has no precaution minutes, Hijri correction to compare with a Pakistani calendar.
 - **Staff manual:** the chapter 11 alerts screenshot shows older warning text.
 - **Updates from GitHub:** on since 2026-12-08. On the home network the first check installed `live` and the timer's next check succeeded. The timer itself installed later `live` commits (17e65cd, 69f4807). Untested: ssh.github.com:443 from eduroam, the timer firing again after a failed check, a push to `live` or `master` refused for a collaborator (no other collaborator yet).
-- **Tests:** `test_08` fails on Windows (see ARCHITECTURE.md, "Tests").
+- **Tests:** `test_08` fails on Windows and is skipped there (see ARCHITECTURE.md, "Tests"); the cause is not investigated.

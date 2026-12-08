@@ -153,9 +153,10 @@ python tests/powercut.py 200               # kills the server mid-write 200 time
 node tests/soak_display.mjs <url> 24 out.csv   # display memory over hours (Chrome, Node 22+)
 ```
 
-- `test_selfcheck.py` sets `DATA_DIR` to a temporary folder, runs the real server in-process on a free port and calls the API over HTTP. Tests are numbered `test_01` … `test_32` by when they were added; each feature added a test. `rclone`, the CMS login and the push services are replaced by local stubs, so no test needs the internet.
+- `test_selfcheck.py` sets `DATA_DIR` to a temporary folder, runs the real server in-process on a free port and calls the API over HTTP. Tests are numbered `test_01` … `test_35` by when they were added; each feature added a test. `rclone`, the CMS login and the push services are replaced by local stubs, so no test needs the internet.
 - PDF tests need `pdftoppm`/`pdftotext`. On the original Windows PC they come from TeX Live: set `PDFTOPPM` and `PDFTOTEXT` to their full paths.
-- Known: on Windows `test_08_restore_from_backup` fails with `WinError 10053` (connection aborted). It fails the same way on older commits, so it is not caused by recent changes; the cause is not investigated yet. Run the suite on Linux (WSL or the Pi) to check restore.
+- Known: on Windows `test_08_restore_from_backup` fails with `WinError 10053` (connection aborted), so it is skipped there (`skipIf`). It failed the same way on older commits; the cause is not investigated. It runs on Linux and in CI.
+- CI: `.github/workflows/tests.yml` runs the suite with the system Python and the Debian packages `poppler-utils` and `python3-cryptography` (no pip) on every pull request and every push to `master`. The `master` ruleset requires its check `tests` to pass before a merge. Run the suite on Linux (WSL or the Pi) to check restore.
 - Linux-only parts (systemd, setup scripts) were tested in WSL Ubuntu with user systemd, and on the real Pi.
 - The UI is checked by driving headless Chrome over the DevTools protocol, and on the Pi by screenshots through Pi Connect.
 
