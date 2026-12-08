@@ -400,7 +400,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 
   ```
   sudo mkdir -p /etc/systemd/journald.conf.d
-  printf '[Journal]\nStorage=persistent\nSystemMaxUse=64M\nSyncIntervalSec=60\n' | sudo tee /etc/systemd/journald.conf.d/notice-board.conf
+  printf '[Journal]\nStorage=persistent\nSystemMaxUse=64M\nSyncIntervalSec=60\n' | sudo tee /etc/systemd/journald.conf.d/90-notice-board.conf
   sudo systemctl restart systemd-journald
   ```
 - **The board shows nothing new and the panel is unreachable.** Over Pi Connect's Remote shell: `systemctl status notice-board`, `journalctl -u notice-board -n 50`, and `bash /data/notice-board/app/deploy/check-pi.sh`.
