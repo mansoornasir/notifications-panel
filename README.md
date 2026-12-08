@@ -438,6 +438,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **Student cards:** on since 2026-12-08, with the USB reader (`ffff:0035` "IC Reader") on the Pi and *Reader speed* 80 ms. A few test students are enrolled. As a precaution, plug the reader in or out only while the Pi is off: once, moving it while the Pi ran was followed by the Pi dropping off the network (cause unknown).
 - **Updates from GitHub:** on since 2026-12-08, following `live` of `mansoornasir/notifications-panel` with a read-only deploy key ("notice board" in the repository's Deploy keys). Tested on the home network; not yet on eduroam.
 - **System log and network watchdog:** the system log is kept across restarts, and the network watchdog is installed (both since 2026-12-09).
+- **Wi-Fi power saving and port 111:** Wi-Fi power saving is off and `rpcbind` (port 111) is masked, both since 2026-12-09. Pi OS was last updated on 2026-12-09.
 - **Not switched on:** phone notifications, prayer times, night sleep hours.
 
 ## Troubleshooting
