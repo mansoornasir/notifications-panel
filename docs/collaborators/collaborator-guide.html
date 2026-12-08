@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- Guide for people invited to work on the repository.
+     To make the PDF: open this file in Chrome, Print, Save as PDF, paper A4, Margins Default, Background graphics on. -->
+<head>
+<meta charset="utf-8">
+<title>Working on the Notice Board – Guide for Collaborators</title>
+<style>
+@font-face { font-family: "Inter"; src: url("../../static/fonts/Inter.woff2") format("woff2"); font-weight: 100 900; }
+@page { size: A4; margin: 14mm 15mm 15mm; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --navy: #29166f; --red: #ac2425; --ink: #1f2330; --muted: #5b6070; --line: #e3e1ec; --tint: #f5f3fb; --green: #15803d; --amber: #b45309; }
+body { font-family: "Inter", sans-serif; color: var(--ink); font-size: 9.8pt; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* On screen, show the A4 page as a sheet: without this the text runs across the whole window. */
+@media screen { html { background: #e9e8ef; } body { width: 210mm; margin: 8mm auto; padding: 14mm 15mm 15mm; background: #fff; box-shadow: 0 1mm 4mm rgba(20, 10, 60, 0.15); } }
+.cover { background: var(--navy); color: #fff; border-radius: 3mm; padding: 10mm 11mm 8mm; border-bottom: 2.2mm solid var(--red); }
+.kicker { font-size: 8pt; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.75; font-weight: 600; }
+.cover h1 { font-size: 26pt; line-height: 1.1; font-weight: 800; margin-top: 2mm; }
+.cover p { font-size: 11pt; margin-top: 2.5mm; opacity: 0.92; max-width: 165mm; }
+h2 { font-size: 15pt; color: var(--navy); font-weight: 800; margin: 7mm 0 3mm; padding-bottom: 2mm; border-bottom: 0.6mm solid var(--red); break-after: avoid; }
+h3 { font-size: 11pt; color: var(--navy); font-weight: 750; margin: 4mm 0 1.5mm; break-after: avoid; }
+p { margin: 1.5mm 0; }
+b { font-weight: 650; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; background: var(--tint); padding: 0.2mm 1mm; border-radius: 0.8mm; }
+pre { font-family: Consolas, "Courier New", monospace; font-size: 8.6pt; background: #1f2330; color: #f1f0f7; padding: 3mm 3.5mm; border-radius: 1.8mm; margin: 2mm 0; white-space: pre-wrap; break-inside: avoid; }
+.page { break-before: page; }
+ol.steps { list-style: none; counter-reset: st; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm; margin: 4mm 0; }
+ol.steps li { counter-increment: st; background: var(--tint); border-radius: 2mm; padding: 9mm 3mm 3mm; position: relative; font-size: 8.6pt; }
+ol.steps li::before { content: counter(st); position: absolute; left: 3mm; top: 3mm; width: 5.4mm; height: 5.4mm; border-radius: 50%; background: var(--navy); color: #fff;
+  font-size: 8pt; font-weight: 700; display: grid; place-items: center; line-height: 1; }
+ol.steps b { display: block; color: var(--navy); }
+ol.num { margin: 1.5mm 0 1.5mm 5mm; }
+ol.num li { margin: 1.2mm 0; padding-left: 1mm; }
+.points { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 6mm; margin-top: 3mm; }
+.pt { border-left: 1.2mm solid var(--navy); padding: 1.5mm 3mm; background: #faf9fd; border-radius: 0 1.5mm 1.5mm 0; break-inside: avoid; }
+.pt.g { border-color: var(--green); } .pt.a { border-color: var(--amber); } .pt.r { border-color: var(--red); }
+.pt b { display: block; }
+table { width: 100%; border-collapse: collapse; margin: 2.5mm 0; font-size: 9pt; }
+th { text-align: left; background: var(--navy); color: #fff; font-weight: 650; padding: 1.8mm 2.5mm; }
+td { padding: 1.8mm 2.5mm; border-bottom: 0.25mm solid var(--line); vertical-align: top; }
+tr { break-inside: avoid; }
+ul.dots { list-style: none; }
+ul.dots li { position: relative; padding-left: 4mm; margin: 1.3mm 0; }
+ul.dots li::before { content: ""; position: absolute; left: 0.5mm; top: 2mm; width: 1.4mm; height: 1.4mm; border-radius: 50%; background: var(--red); }
+.note { background: var(--tint); border-left: 1.2mm solid var(--navy); border-radius: 1.8mm; padding: 2.6mm 3.5mm; margin-top: 4mm; font-size: 9pt; break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="kicker">Islamia College Peshawar · Digital Notice Board</div>
+  <h1>Working on the Notice Board</h1>
+  <p>A guide for collaborators: how to get the code, make a change, and get it reviewed. The board in the college runs whatever is on the <code style="background:rgba(255,255,255,.15);color:#fff">live</code> branch, so only the lead puts changes there.</p>
+</div>
+
+<h2>How a change reaches the board</h2>
+<ol class="steps">
+  <li><b>Branch</b>Make a branch from <code>master</code> on your computer.</li>
+  <li><b>Pull request</b>Push the branch to GitHub and open a pull request into <code>master</code>.</li>
+  <li><b>Review</b>The lead reviews it. You fix what they ask on the same branch.</li>
+  <li><b>Merge</b>The lead merges it into <code>master</code>.</li>
+  <li><b>Board</b>The lead moves <code>live</code>. The board installs it within 5 minutes.</li>
+</ol>
+<p>You do steps 1 to 3. The lead does steps 4 and 5. Nothing you push reaches the board until the lead moves <code>live</code>.</p>
+
+<h2>What GitHub lets you do</h2>
+<div class="points">
+  <div class="pt g"><b>You can</b>Push your own branches, open pull requests, review and comment on other people's pull requests.</div>
+  <div class="pt r"><b>You cannot push to <code>master</code></b>GitHub refuses it: "Changes must be made through a pull request."</div>
+  <div class="pt r"><b>You cannot push to <code>live</code></b>GitHub refuses it: "Cannot update this protected ref."</div>
+  <div class="pt a"><b>Every pull request needs the lead's approval</b>The lead is the code owner of every file (<code>.github/CODEOWNERS</code>). Another collaborator's approval is welcome but not enough.</div>
+  <div class="pt a"><b>A new commit cancels the approval</b>If you push again after the lead approved, the lead must approve again.</div>
+  <div class="pt r"><b>Nobody can force-push or delete</b><code>master</code> or <code>live</code>. Do not rewrite history that others have pulled.</div>
+</div>
+<p style="margin-top:3mm">You have no access to the Raspberry Pi and do not need any. Do not merge pull requests yourself, also not your own, and also not after the lead approved: the lead merges.</p>
+
+<h2>1. Before you start</h2>
+<ol class="num">
+  <li>Accept the invitation from GitHub (an email, or <b>github.com/notifications</b>).</li>
+  <li>Turn on <b>two-factor sign-in</b> on your GitHub account (Settings &gt; Password and authentication). Anyone with write access can affect the college's board, so this is required.</li>
+  <li>Install <b>Git</b> and <b>Python 3.11 or newer</b>. Nothing else is needed: the project uses only Python's standard library and plain HTML, CSS and JavaScript. There is no <code>pip install</code>, no <code>npm</code> and no build step.</li>
+  <li>Optional: <b>poppler-utils</b> (<code>pdftoppm</code>, <code>pdftotext</code>) for the PDF features and their tests.</li>
+</ol>
+
+<h3>Get the code and run it</h3>
+<pre>git clone https://github.com/mansoornasir/notifications-panel.git
+cd notifications-panel
+python server.py                        # http://localhost:8080 (control panel: /admin, TV screen: /display)
+PORT=8090 python server.py              # if port 8080 is taken
+python -m unittest discover -s tests    # the self-check, about a minute</pre>
+<p>On Windows, <code>test_08_restore_from_backup</code> fails with <code>WinError 10053</code>. This is known. Your data stays in the <code>data/</code> folder, which is not in git.</p>
+
+<h3>Read these first</h3>
+<ul class="dots">
+  <li><b>README.md</b>: what the board does, how it is set up, and how the installed board is set up now.</li>
+  <li><b>docs/ARCHITECTURE.md</b>: modules, database tables, API routes, tests and code conventions.</li>
+  <li><b>docs/HISTORY.md</b>: decisions already made and options already rejected. Do not propose a rejected option again without a new reason.</li>
+  <li><b>CLAUDE.md</b>: the hard rules, written for Claude Code but true for everyone (summary in part 2).</li>
+</ul>
+
+<h2>2. Make a change</h2>
+<pre>git switch master
+git pull                                  # start from the newest master
+git switch -c fix-ticker-speed            # one branch per change; a short name that says what it does
+# ... edit, run the server, run the tests ...
+git add -A
+git commit -m "Ticker: slower on long messages"
+git push -u origin fix-ticker-speed</pre>
+<p>GitHub then shows a link to <b>open a pull request</b>. Open it into <code>master</code>. In the description, say what changed, why, and how you tested it. Add a screenshot for anything staff or students see.</p>
+<p>When the lead asks for changes, commit them to the same branch and push again. The pull request updates by itself. If <code>master</code> moved on meanwhile, update your branch:</p>
+<pre>git switch master &amp;&amp; git pull
+git switch fix-ticker-speed &amp;&amp; git merge master     # fix any conflicts, run the tests, then git push</pre>
+
+<h3>Every change must</h3>
+<div class="points">
+  <div class="pt"><b>Survive a pulled plug</b>Power cuts are frequent. Never write a file in place: write a temporary file, fsync, then rename. The database stays in WAL mode with <code>synchronous=FULL</code>.</div>
+  <div class="pt"><b>Use the standard library only</b>Python 3.11+ standard library, plain HTML/CSS/JS. No packages, frameworks or CDN links. The board works offline.</div>
+  <div class="pt"><b>Come with a test</b>Every feature gets a numbered test in <code>tests/test_selfcheck.py</code>, a README update, and a staff manual update if staff see it.</div>
+  <div class="pt"><b>Keep the public screen safe</b><code>/api/display</code> sends only published items and no staff names. Show user text with <code>textContent</code>, never <code>innerHTML</code>. Use <code>dir="auto"</code> for text that may be Urdu.</div>
+  <div class="pt"><b>Never hide content on a wrong clock</b>A wrong clock must never hide content or delete data.</div>
+  <div class="pt"><b>Upgrade old databases</b>New database columns go in <code>db.ADDED_COLUMNS</code>, so old databases and old backups still load.</div>
+</div>
+
+<h3>Never commit</h3>
+<ul class="dots">
+  <li><b>Real personal data:</b> no CMS pages, student records, names or roll numbers, also not in screenshots or test files. Demo content uses made-up data.</li>
+  <li><b>Secrets:</b> no passwords, keys or tokens, and nothing from a <code>data/</code> folder.</li>
+  <li>A real exam date sheet PDF, the college crest, or <code>docs/proposal/board.png</code>. Do not copy the college's official images from the internet.</li>
+  <li>Text copied, scanned or AI-drafted from letters on the board. Staff write notices themselves.</li>
+</ul>
+<p>Shell scripts (<code>*.sh</code>) must keep Unix line endings; <code>.gitattributes</code> does this for you. Do not change it. Write text that staff and students read in plain, short English.</p>
+
+<h2>3. After the lead merges</h2>
+<p>The lead moves <code>live</code> to the new <code>master</code>. Within 5 minutes the board installs it and restarts. If the new version does not answer within 30 seconds, the board puts the previous version back by itself. The control panel's Activity log shows "installed a new version" or "new version failed". A version that failed is not tried again; the fix comes as a new pull request.</p>
+
+<h3>If you use Claude Code</h3>
+<p>Claude Code reads <code>CLAUDE.md</code> and follows its rules. It commits and pushes only when you ask. It cannot reach the Pi, and GitHub refuses its pushes to <code>master</code> and <code>live</code> just as it refuses yours. Review what it changed before you open the pull request.</p>
+
+<h3>Common problems</h3>
+<table>
+  <tr><th style="width:42%">You see</th><th>What to do</th></tr>
+  <tr><td>"Changes must be made through a pull request."</td><td>You pushed to <code>master</code>. Push a branch instead: <code>git switch -c my-change</code>, then <code>git push -u origin my-change</code>.</td></tr>
+  <tr><td>"Cannot update this protected ref."</td><td>You pushed to <code>live</code>. Only the lead moves <code>live</code>.</td></tr>
+  <tr><td>"Permission denied" or "Repository not found" on push</td><td>Accept the invitation, and sign in to GitHub in Git (GitHub CLI <code>gh auth login</code>, or an SSH key).</td></tr>
+  <tr><td>Port 8080 is in use</td><td>Run <code>PORT=8090 python server.py</code> (in PowerShell: <code>$env:PORT=8090; python server.py</code>).</td></tr>
+  <tr><td>PDF tests fail or are skipped</td><td>Install poppler-utils, or set <code>PDFTOPPM</code> and <code>PDFTOTEXT</code> to the programs' paths.</td></tr>
+  <tr><td>A shell script fails with "set: -: invalid option"</td><td>It has Windows line endings. Check with <code>git ls-files --eol</code>. Fix one file with <code>rm &lt;file&gt; &amp;&amp; git checkout -- &lt;file&gt;</code> (this drops your uncommitted changes to that file).</td></tr>
+</table>
+
+<div class="note"><b>Not a collaborator?</b> The repository is public. Fork it on GitHub, make your change on a branch in your fork, and open a pull request into <code>master</code> here. The same review applies.</div>
+
+</body>
+</html>

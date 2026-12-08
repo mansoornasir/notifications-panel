@@ -174,7 +174,7 @@ git push origin master:live
 
 The Pi only connects out, to `ssh.github.com` on port 443, so it needs no address of its own. Networks that block SSH usually allow that port; on eduroam this is not tested yet. Without internet nothing changes: the board keeps running the version it has. It reads the repository with a read-only **deploy key** that only it holds (`/data/notice-board/update-key`). Anyone who can push to `live` changes the board: keep two-factor sign-in on for every GitHub account with write access.
 
-Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request with one approval. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`.
+Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request approved by the owner, who is the code owner of every file (`.github/CODEOWNERS`). A new commit after an approval cancels it, and someone other than the last person to push must approve. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`. The guide for collaborators is `docs/collaborators/Collaborator Guide.pdf` (made from `collaborator-guide.html` in the same folder).
 
 To turn it on, run this on the Pi as `rpi5`, in Pi Connect's Remote shell or over SSH:
 
@@ -429,6 +429,8 @@ daily-texts.json   the hand-picked Quran verses and hadees for the slides of the
 docs/staff-manual/ the full staff manual (HTML with screenshots; print it to PDF from a browser)
 docs/proposal/     one-page proposal for the college (its screenshot board.png shows the crest and is not in git)
 docs/card-demo/    student card tap demo (HTML + PDF), made with made-up data
+docs/collaborators/ guide for collaborators: branches, pull requests, review, the rules (HTML + PDF)
+.github/CODEOWNERS the owner must approve every pull request to master
 docs/nuc-notes.md  notes on an Intel NUC as a spare or as the server (not built)
 docs/ARCHITECTURE.md  how the code works: modules, data, API, background jobs, tests
 docs/HISTORY.md       decisions, rejected options and open questions, with dates
