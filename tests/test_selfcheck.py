@@ -983,7 +983,9 @@ class SelfCheck(unittest.TestCase):
                        + tr("Spring 2025", "50", "100", "18", "18", "36", "1.80", "1.95")
                        + tr("Course", "Credit Hours", "Grade Pts", "Final Grade", "Obtained Marks", "GPA")
                        + tr("Statistics", "3.0", "0", "F", "45", "0")
-                       + tr("Fall 2025", "", "", "15", "", "", "", "") + "</table>",
+                       + tr("Fall 2025", "", "", "15", "", "", "", "")
+                       + tr("Course", "Credit Hours", "Grade Pts", "Final Grade", "Obtained Marks", "GPA")
+                       + tr("Databases", "3.0", "0", "F", "", "0") + "</table>",  # term still running: not a fail
             "invoices": "<table>" + tr("Invoice Date", "Due Date", "Term", "Semester", "Challan Type", "Challan ID", "Scholarship %",
                                        "Payable Amount", "Status", "Print/Save", "Action", "Paid Date")
                         + tr("2026-01-01", "2026-01-30", "Fall 2025", "-", "Main", "1", "0.0", "40,000", "Cancel", "", "", "")
@@ -997,7 +999,7 @@ class SelfCheck(unittest.TestCase):
                 + tr("Sr. no", "Date", "Status", "Fine") + "".join(rows) + "</table></div>"
                 for i, (name, pct, rows) in enumerate((
                     ("Algebra &amp; Logic", "75.0", [tr(n, "2026-02-0" + str(n), "Present", "-") for n in "123"] + [tr("4", "2026-02-05", "Absent", "-")]),
-                    ("Networks", "25.0", [tr("1", "2026-02-02", "Present", "-")] + [tr(n, "2026-02-0" + str(n), "Absent", "-") for n in "234"]),
+                    ("Networks", "25.0", [tr("1", "2026-02-01", "Present", "-")] + [tr(n, "2026-02-0" + str(n), "Absent", "-") for n in "234"]),
                     ("Networks (Lab)", "100.0", [tr("1", "2026-02-02", "Present", "-") + "</table><table>"
                                                  + tr("Sr. no", "Date", "Status", "Fine")]),  # a second tab, header only
                     ("Graphics", "100.0", ["<tr><td colspan=4>Attendance Not Marked</td></tr>"])))),
@@ -1013,10 +1015,18 @@ class SelfCheck(unittest.TestCase):
         self.assertIn("access denied", s["registration"])
         self.assertEqual(s["requests"], [{"what": "Transcript", "status": "Approved"}])
         self.assertEqual(s["notifications"], 2)
-        self.assertEqual(s["attendance"], [{"course": "Algebra & Logic", "percent": 75, "miss": 0},  # 3 of 4
-                                           {"course": "Networks", "percent": 25, "need": 8},  # 9 of 12 after 8 more
-                                           {"course": "Networks (Lab)", "percent": 100, "miss": 0},  # 1 of 2 is 50%
+        self.assertEqual(s["attendance"], [{"course": "Algebra & Logic", "percent": 75},  # 3 of 4, one absence: no line
+                                           {"course": "Networks", "percent": 25, "need": 8, "absent": 3},  # 9 of 12 after 8 more
+                                           {"course": "Networks (Lab)", "percent": 100},
                                            {"course": "Graphics", "percent": None}])  # the CMS says 100% before any class
+        # The grade is read by its column name, wherever the column is.
+        moved = pages["results"].replace(tr("Calculus", "3.0", "0", "F", "40", "0"), tr("Calculus", "F", "3.0", "0", "40", "0")).replace(
+            tr("Course", "Credit Hours", "Grade Pts", "Final Grade", "Obtained Marks", "GPA"),
+            tr("Course", "Final Grade", "Credit Hours", "Grade Pts", "Obtained Marks", "GPA"), 1)
+        self.assertEqual(cms.summarise({**pages, "results": moved}, "BSSE-990001", True, {})["repeat"], ["Calculus", "Statistics"])
+        # Dates the board can't read: no absence line rather than a guess at their order.
+        odd = pages["attendance"].replace("2026-02-0", "0", 99)
+        self.assertNotIn("absent", cms.summarise({**pages, "attendance": odd}, "BSSE-990001", True, {})["attendance"][1])
         hidden = cms.summarise(pages, "BSSE-990001", False, {"cms_probation": "2.00", "cms_credits": "*=130"})
         self.assertIsNone(hidden["grades"])
         self.assertEqual(hidden["repeat"], [])

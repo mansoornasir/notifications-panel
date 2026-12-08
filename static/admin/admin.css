@@ -59,7 +59,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb
 /* Layout */
 #panel { display: flex; min-height: 100vh; }
 nav { width: 230px; flex: none; background: #14181f; color: #c9d1d9; padding: 20px 12px; display: flex; flex-direction: column; gap: 2px;
-  position: sticky; top: 0; height: 100vh; }
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; }
+nav > * { flex-shrink: 0; } /* a short screen with menu groups open: scroll, don't squeeze or hide items */
 .nav-title { color: #fff; font-weight: 700; font-size: 17px; padding: 0 10px 16px; }
 nav a { color: #c9d1d9; text-decoration: none; padding: 8px 10px; border-radius: 8px; }
 nav a:hover { background: #222833; }

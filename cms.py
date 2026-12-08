@@ -303,11 +303,12 @@ ATTEND_MIN = 75  # per cent of classes a student must attend
 
 
 def attendance(html):
-    """[{course, percent, miss | need}] per current course, in page order. The page has one
+    """[{course, percent, need?, absent?}] per current course, in page order. The page has one
     <h3 class="uk-accordion-title"> per course ("<name>" "Attendance: N%") followed by tables of dated rows
     (Sr. no, Date, Status, Fine), one per tab (Lecture, Lab); a course without classes yet has a single
     "Attendance Not Marked" row and the CMS still says 100%, so it shows as not marked (percent None).
-    miss: classes the student can still miss now and stay at ATTEND_MIN; need: classes in a row to get back to it.
+    need: classes in a row to get back to ATTEND_MIN (how many a student "can miss" is not shown, on purpose).
+    absent: the latest classes missed in a row, when 2 or more (only if every date reads as YYYY-MM-DD).
     shortcut: only Present and Absent seen so far; the counts use the CMS's own % so other statuses (leave)
     follow its rules, check once a student has one."""
     out = []
@@ -317,16 +318,24 @@ def attendance(html):
         course = " ".join(html_.unescape(re.sub(r"<[^>]+>", " ", name[:m.start()] if m else "")).split())
         if not m or not course:
             continue
-        held = sum(len(rows) - 1 for rows in parse(rest).tables if len(rows) > 1 and rows[0][:3] == ["Sr. no", "Date", "Status"]
-                   and len(rows[1]) == len(rows[0]))
+        classes = [(iso(r[1]), r[2].strip().lower()) for rows in parse(rest).tables
+                   if len(rows) > 1 and rows[0][:3] == ["Sr. no", "Date", "Status"] and len(rows[1]) == len(rows[0])
+                   for r in rows[1:] if len(r) == len(rows[0])]
+        held = len(classes)
         pct = num(m[1])
         item = {"course": course, "percent": round(pct) if held and pct is not None else None}
         if item["percent"] is not None:
             present = round(pct * held / 100)
-            if pct >= ATTEND_MIN:
-                item["miss"] = max(0, present * 100 // ATTEND_MIN - held)
-            else:
+            if pct < ATTEND_MIN:
                 item["need"] = -(-(ATTEND_MIN * held - 100 * present) // (100 - ATTEND_MIN))
+            if all(d for d, _ in classes):  # newest last, Lecture and Lab together
+                run = 0
+                for _, status in sorted(classes, key=lambda c: c[0], reverse=True):
+                    if status != "absent":
+                        break
+                    run += 1
+                if run >= 2:
+                    item["absent"] = run
         out.append(item)
     return out
 
@@ -361,11 +370,16 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
         for t in res.tables:
             if not t or t[0][:1] != ["Term"]:
                 continue
+            cols, has_result = [], False  # the course heading above these rows; whether their term has an SGPA
             for r in t[1:]:
                 if len(r) == 8 and TERM.fullmatch(r[0]):
                     terms.append((r[0], num(r[6]), num(r[7])))
-                elif len(r) == 6 and r[0] != "Course":
-                    latest[r[0]] = r[3].strip().upper()
+                    has_result = num(r[6]) is not None
+                elif r[:1] == ["Course"]:
+                    cols = r
+                elif has_result and "Final Grade" in cols and len(r) == len(cols):
+                    # By the column's name, not its place; a term still running (no SGPA) has no final grades yet.
+                    latest[r[0]] = r[cols.index("Final Grade")].strip().upper()
         graded = [t for t in terms if t[1] is not None]
         if cgpa is None and graded:
             cgpa = graded[-1][2]

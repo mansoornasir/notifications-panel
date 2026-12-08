@@ -1372,12 +1372,13 @@ function tapAttendance(list) {
   col.append(h);
   if (!list) col.append(tapRow("", "watch", "The CMS didn't send it this time.", "bad"));
   for (const a of list || []) {
-    const level = a.percent == null ? "none" : a.need ? "bad" : a.percent < 85 ? "watch" : "good";
+    const level = a.percent == null ? "none" : a.need ? "bad" : a.percent < 85 || a.absent ? "watch" : "good";
     const c = el("div", "tap-course " + level), txt = el("div");
     const line = el("b");
     if (a.percent == null) line.textContent = "not marked yet";
-    else line.append(el("em", null, a.percent + "%"),
-      a.need ? `below 75%: attend the next ${a.need}` : a.miss ? `can miss ${a.miss} more` : "can't miss any");
+    // No "can miss N more": the board must not read as permission to skip classes (developer's call, 2026-12-08).
+    else line.append(el("em", null, a.percent + "%"), [a.need ? `below 75%: attend the next ${a.need}` : "",
+      a.absent ? `absent the last ${a.absent} classes` : ""].filter(Boolean).join(" · "));
     txt.append(el("span", null, a.course), line);
     if (a.percent != null) { // bar with the 75% line on it
       const bar = el("div", "tap-abar"), fill = el("i");
