@@ -159,7 +159,7 @@ PRIVATE_SETTINGS = {
     "require_approval": "0",  # "1": editors' changes wait for an admin before they show
     "screen_names": "",       # comma-separated names, for /display?screen=<name>
     "cms_probation": "2.00",  # placeholder until the college confirms: CGPA below this shows a probation warning
-    "cms_credits": "*=136",   # placeholder: credit hours per degree, by roll-number prefix, e.g. BSSE=136, BSCS=133, *=136
+    "cms_credits": "*=136",   # placeholder: credit hours per degree, by roll-number prefix; the panel saves BSCS=..., BSSE=..., BSAI=..., MSCS=..., PHD=...
     "cms_forget_days": "180",  # students whose card has not worked for this many days are removed (leavers); 0 = never
     "cms_cards_bought": "0",  # cards the college has bought, for the "free cards" count; 0 = not counted
 }

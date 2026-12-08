@@ -1031,6 +1031,10 @@ class SelfCheck(unittest.TestCase):
         self.assertIsNone(hidden["grades"])
         self.assertEqual(hidden["repeat"], [])
         self.assertEqual(hidden["credits"]["total"], 130)
+        spec = "BSCS=133, BSSE=136, BSAI=134, MSCS=30, PHD=48"  # the five programmes, as the panel saves them
+        for reg, total in (("BSCS-990001", 133), ("BSAI-990001", 134), ("MS-CS-230001", 30), ("MSCS-230001", 30),
+                           ("PhD-CS-210001", 48), ("MPHIL-210001", None)):
+            self.assertEqual(cms.credits_total(spec, reg), total, reg)
         only_dash = cms.summarise({"dashboard": pages["dashboard"]}, "BSSE-990001", True, {"cms_credits": ""})
         self.assertIsNone(only_dash["credits"])
         self.assertEqual(only_dash["grades"]["cgpa"], 1.95)

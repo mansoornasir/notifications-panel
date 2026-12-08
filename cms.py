@@ -436,10 +436,13 @@ def summarise(pages, reg_no, show_grades, settings, today=None):
 
 
 def credits_total(spec, reg_no):
-    """Credit hours a degree needs, from the setting "BSSE=136, BSCS=133, *=136" (key: the roll number's
-    letters before the dash; * for every other programme)."""
+    """Credit hours a degree needs, from the setting "BSSE=136, BSCS=133, MSCS=30, PHD=48" (key: the start of the
+    roll number's letters, dashes and spaces ignored, so MS-CS-230001 and MSCS-230001 both match MSCS and
+    PhD-CS-21001 matches PHD; the longest key wins; * for every other programme)."""
     table = parse_credits(spec)
-    return table.get(programme(reg_no)) or table.get("*")
+    letters = re.sub(r"[^A-Z]", "", re.match(r"\D*", reg_no.upper())[0])
+    return next((table[k] for k in sorted(table, key=len, reverse=True) if k != "*" and letters.startswith(k)),
+                table.get("*"))
 
 
 def programme(reg_no):

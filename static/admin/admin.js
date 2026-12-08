@@ -1045,26 +1045,33 @@ function cardsReturn() {
   ];
 }
 
+// The college's programmes and the roll number letters each starts with (MS-CS-... and MSCS-... both match MSCS).
+const CREDIT_PROGRAMMES = [["BSCS", "BSCS"], ["BSSE", "BSSE"], ["BSAI", "BSAI"], ["MSCS", "MS CS"], ["PHD", "PhD"]];
+
 function cardsSettings() {
+  const creditsTable = Object.fromEntries((settings.cms_credits || "").split(",").map(p => p.split("=").map(s => s.trim().toUpperCase())).filter(p => p.length === 2));
   const f = {
     on: h("input", { type: "checkbox", checked: settings.cms_enabled === "1" }),
     secs: h("input", { type: "number", min: 5, max: 60, value: settings.cms_seconds || "15" }),
     prob: h("input", { type: "text", inputmode: "decimal", value: settings.cms_probation, placeholder: "e.g. 2.00" }),
-    credits: h("input", { type: "text", value: settings.cms_credits, placeholder: "e.g. BSSE=136, BSCS=133, *=136" }),
+    // One box per programme; stored as "BSCS=133, BSSE=136, ...". A box left empty shows no credit hours line.
+    credits: CREDIT_PROGRAMMES.map(([key, name]) => h("label", null, name,
+      h("input", { type: "number", min: 1, max: 400, step: 1, "data-key": key, value: creditsTable[key] ?? creditsTable["*"] ?? "" }))),
     forget: h("input", { type: "number", min: 0, max: 3650, value: settings.cms_forget_days ?? "180" }),
     bought: h("input", { type: "number", min: 0, value: settings.cms_cards_bought ?? "0" }),
     reader: h("input", { type: "number", min: 0, max: 1000, value: settings.cms_reader_ms ?? "80" }),
   };
   const save = () => saveSettings({ cms_enabled: f.on.checked ? "1" : "0", cms_seconds: f.secs.value, cms_probation: f.prob.value.trim(),
-    cms_credits: f.credits.value.trim(), cms_forget_days: f.forget.value, cms_cards_bought: f.bought.value, cms_reader_ms: f.reader.value });
+    cms_credits: f.credits.map(l => l.querySelector("input")).filter(i => i.value.trim()).map(i => `${i.dataset.key}=${i.value.trim()}`).join(", "), cms_forget_days: f.forget.value, cms_cards_bought: f.bought.value, cms_reader_ms: f.reader.value });
   return [
     h("p", { class: "muted" }, "A student taps their card at the board and sees their CMS summary (CGPA, credit hours, fee and registration status, requests) for a few seconds."),
     iconCard("monitor", "At the board",
       h("label", { class: "check" }, f.on, "Students can tap their card at the board"),
       h("div", { class: "row" }, h("label", null, "Seconds the summary stays on screen", f.secs))),
     iconCard("notice", "What the summary shows",
-      h("div", { class: "row" }, h("label", null, "Probation warning below CGPA", f.prob),
-        h("label", null, "Credit hours per degree ", h("span", { class: "hint" }, "(roll number prefix = hours; * for the rest)"), f.credits))),
+      h("div", { class: "row" }, h("label", null, "Probation warning below CGPA", f.prob)),
+      h("p", { style: "margin:12px 0 4px" }, "Total credit hours of each degree ", h("span", { class: "hint" }, "(empty = no credit hours line for that programme)")),
+      h("div", { class: "row" }, ...f.credits)),
     iconCard("card", "Cards and reader",
       h("div", { class: "row" }, h("label", null, "Cards the college has bought ", h("span", { class: "hint" }, "(for the free cards count)"), f.bought),
         h("label", null, "Reader speed, ms between keys ", h("span", { class: "hint" }, "(0 = also accept typed card numbers)"), f.reader)),

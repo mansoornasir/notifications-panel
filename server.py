@@ -479,7 +479,7 @@ def clean_settings(data):
         try:
             cms.parse_credits(new["cms_credits"])
         except ValueError as e:
-            raise ApiError(400, f"Credit hours not understood near \"{e}\". Write e.g. BSSE=136, BSCS=133, *=136")
+            raise ApiError(400, f"Credit hours not understood near \"{e}\": use whole numbers from 1 to 400")
     if "cms_reader_ms" in new and not (new["cms_reader_ms"].isdigit() and int(new["cms_reader_ms"]) <= 1000):
         raise ApiError(400, "Reader speed: a number of milliseconds up to 1000 (0 = off)")
     if "cms_cards_bought" in new and not (new["cms_cards_bought"].isdigit() and int(new["cms_cards_bought"]) <= 100000):
