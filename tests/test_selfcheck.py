@@ -328,9 +328,6 @@ class SelfCheck(unittest.TestCase):
         self.assertIn("Wallet", [i["title"] for i in json.loads(self.req("GET", "/api/display")[1])["items"]])
         self.req("DELETE", f"/api/items/{json.loads(body)['id']}")
 
-    # The board runs on Linux, where this passes (CI runs it on every pull request). On Windows the restore
-    # request ends with WinError 10053 (connection aborted); the cause is not investigated.
-    @unittest.skipIf(sys.platform == "win32", "fails on Windows with WinError 10053; runs on Linux and in CI")
     def test_08_restore_from_backup(self):
         self.req("POST", "/api/login", {"password": "s3cret-pass"})
         png = json.loads(self.req("POST", "/api/upload?name=p.png", raw=PNG)[1])["files"][0]
@@ -1254,10 +1251,10 @@ class SelfCheck(unittest.TestCase):
 
     def test_20_cms_session_reuse(self):
         real = (cms.Session.login, cms.Session.page, cms.Session.logout)
-        log, expired = [], set()
+        log, expired = [], []  # the sessions themselves: an id() can be reused once a session is gone
 
         def page(sess, path):
-            if id(sess) in expired:
+            if any(sess is e for e in expired):
                 raise cms.Expired("back to the login page")
             return "<h1>x</h1>"
         try:
@@ -1267,7 +1264,7 @@ class SelfCheck(unittest.TestCase):
             cms.fetch("BSSE-1", "pw")
             cms.fetch("bsse-1", "pw")
             self.assertEqual(log, ["login"])  # the second tap reuses the session
-            expired.add(id(cms.SESSIONS["BSSE-1"][1]))
+            expired.append(cms.SESSIONS["BSSE-1"][1])
             cms.fetch("BSSE-1", "pw")
             self.assertEqual(log, ["login", "logout", "login"])  # the CMS ended it: one new login
             t, s = cms.SESSIONS["BSSE-1"]

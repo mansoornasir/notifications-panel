@@ -995,6 +995,20 @@ def cloud_backup(keep=None):
 
 # ---------- HTTP ----------
 
+class CountingReader:
+    """The request body stream, counting what the handler read of it, so an error answer can skip the rest."""
+    def __init__(self, f):
+        self.f, self.n = f, 0
+
+    def read(self, size=-1):
+        data = self.f.read(size)
+        self.n += len(data)
+        return data
+
+    def __getattr__(self, name):  # readline etc. for the next request on this connection
+        return getattr(self.f, name)
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "NoticeBoard/1.0"
     timeout = 60  # an idle or stalled client must not hold a thread forever
@@ -1029,6 +1043,7 @@ class Handler(BaseHTTPRequestHandler):
         self.query = parse_qs(url.query)
         self.con = None
         self.status = 0
+        self.rfile = CountingReader(getattr(self.rfile, "f", self.rfile))
         try:
             if method not in ("GET", "HEAD"):
                 origin = self.headers.get("Origin")
@@ -1036,6 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(403, "Cross-site request refused")
             self.route(method, url.path)
         except ApiError as e:
+            self.skip_body()
             self.send_json({"error": e.message}, e.code)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
             pass
@@ -1050,6 +1066,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.con.close()
             if self.BUMPS and method not in ("GET", "HEAD") and 200 <= self.status < 400:
                 bump_changes()
+
+    def skip_body(self):
+        """Reads the unread rest of a refused request's body. Closing with it unread resets the connection, so
+        the browser shows a network error instead of the message (e.g. "Please log in" on an upload)."""
+        left = int(self.headers.get("Content-Length") or 0) - self.rfile.n
+        if left > 256 * 1024 * 1024:
+            self.close_connection = True  # too much to read for an error: the client may see a reset
+            return
+        try:
+            while left > 0:
+                chunk = self.rfile.read(min(1 << 20, left))
+                if not chunk:
+                    break
+                left -= len(chunk)
+        except OSError:
+            self.close_connection = True
 
     @property
     def db(self):

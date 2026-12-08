@@ -34,7 +34,7 @@ bash deploy/push.sh <user>@<pi-address> # deploy to the Pi with automatic rollba
 
 `push.sh` copies the **working copy**, uncommitted changes included. Before running it, check `git ls-files --eol`: any `*.sh` with `w/crlf` breaks on the Pi (`set: -: invalid option`); fix it with `rm <file> && git checkout -- <file>`.
 
-On Windows, `test_08_restore_from_backup` is skipped (it fails there with `WinError 10053`); it runs on Linux. GitHub Actions (`.github/workflows/tests.yml`) runs the tests on every pull request and every push to `master`; the `master` ruleset requires the check `tests` to pass.
+GitHub Actions (`.github/workflows/tests.yml`) runs the tests on every pull request and every push to `master`; the `master` ruleset requires the check `tests` to pass.
 
 ## The installed Pi
 
