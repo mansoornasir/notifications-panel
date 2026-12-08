@@ -95,6 +95,12 @@ def seal(password, reg_no):
     return nonce + AESGCM(key()).encrypt(nonce, password.encode(), reg_no.upper().encode())
 
 
+def seal_card(card, reg_no):
+    """The card number, sealed like the password: shown in the panel, but a copy of the database or a backup
+    (without cms.key) does not give card numbers to copy onto another card."""
+    return seal(card.strip().upper(), reg_no) if card else None
+
+
 def unseal(blob, reg_no):
     """The password, or None when it cannot be decrypted (other key: a restored backup or a new SD card)."""
     from cryptography.exceptions import InvalidTag
@@ -503,6 +509,40 @@ def capture_result(cid):
         return code
 
 
+# Staff watching the board's taps on their own computer (panel: Students → Show board taps here). In memory only:
+# the last tap's answer, kept only while a panel asked within WATCH_S, so nothing is passed on once panels stop.
+WATCH = {"seq": 0, "until": 0.0, "at": 0.0, "status": 0, "result": None}
+WATCH_LOCK = threading.Lock()
+WATCH_S = 10
+
+
+def watching():
+    return time.time() < WATCH["until"]
+
+
+def watch_put(status, result):
+    with WATCH_LOCK:
+        if time.time() < WATCH["until"]:
+            WATCH.update(seq=WATCH["seq"] + 1, at=time.time(), status=status, result=result)
+
+
+def watch_get(after):
+    """(seq, status, result): the newest board tap if it came after `after` and within 30 s, else status 0 and
+    no result. after < 0 only reads seq (a panel that just started watching sees no earlier tap). Each call
+    keeps the watch on for WATCH_S."""
+    with WATCH_LOCK:
+        now = time.time()
+        WATCH["until"] = now + WATCH_S
+        if 0 <= after < WATCH["seq"] and now - WATCH["at"] < 30:
+            return WATCH["seq"], WATCH["status"], WATCH["result"]
+        return WATCH["seq"], 0, None
+
+
+def watch_stop():
+    with WATCH_LOCK:
+        WATCH.update(until=0.0, status=0, result=None)
+
+
 def count(con, outcome):
     """Taps per day and outcome, for the panel. No roll number or card: only how often."""
     con.execute("INSERT INTO cms_tap_counts(day, outcome, n) VALUES (date('now', 'localtime'), ?, 1) "
@@ -519,6 +559,10 @@ def tap(con, code, gap_ms=None):
         res = 403, {"error": "Please tap your card on the reader."}
     else:
         res = _cached_tap(con, h)
+        # The reader typed it: keep the number for the panel, for cards linked before numbers were kept.
+        row = con.execute("SELECT reg_no FROM cms_students WHERE card_hash = ? AND card = 1 AND card_no IS NULL", (h,)).fetchone()
+        if row:
+            con.execute("UPDATE cms_students SET card_no = ? WHERE reg_no = ?", (seal_card(code, row[0]), row[0]))
     count(con, OUTCOMES.get(res[0], str(res[0])))
     return res
 
@@ -586,21 +630,24 @@ def enrol(con, reg_no, password, show_grades, card=""):
     s.login(reg_no, password)
     s.logout()
     forget(reg_no)
-    con.execute("INSERT INTO cms_students(reg_no, card_hash, card, secret, show_grades) VALUES (?, ?, ?, ?, ?) "
+    con.execute("INSERT INTO cms_students(reg_no, card_hash, card, card_no, secret, show_grades) VALUES (?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(reg_no) DO UPDATE SET "
                 "card_hash = CASE WHEN excluded.card OR NOT cms_students.card THEN excluded.card_hash "
-                "ELSE cms_students.card_hash END, card = CASE WHEN excluded.card THEN 1 ELSE cms_students.card END, "
+                "ELSE cms_students.card_hash END, "
+                "card_no = CASE WHEN excluded.card OR NOT cms_students.card THEN excluded.card_no "
+                "ELSE cms_students.card_no END, card = CASE WHEN excluded.card THEN 1 ELSE cms_students.card END, "
                 "secret = excluded.secret, show_grades = excluded.show_grades, status = 'ok', "
                 "enrolled_at = datetime('now')",
-                (reg_no, card_hash(card or reg_no), int(bool(card)), seal(password, reg_no), int(show_grades)))
+                (reg_no, card_hash(card or reg_no), int(bool(card)), seal_card(card, reg_no), seal(password, reg_no),
+                 int(show_grades)))
     RECENT.clear()  # an old "please enrol again" must not linger
 
 
 def link(con, reg_no, card):
     """Link a card: from now on only the card opens this student's summary, no longer their roll number.
     Raises sqlite3.IntegrityError when another student has this card. False when the student is not enrolled."""
-    ok = con.execute("UPDATE cms_students SET card_hash = ?, card = 1 WHERE reg_no = ?",
-                     (card_hash(card), reg_no)).rowcount
+    ok = con.execute("UPDATE cms_students SET card_hash = ?, card = 1, card_no = ? WHERE reg_no = ?",
+                     (card_hash(card), seal_card(card, reg_no), reg_no)).rowcount
     if ok:  # their own lost card turned up again
         con.execute("DELETE FROM cms_lost_cards WHERE card_hash = ? AND reg_no = ?", (card_hash(card), reg_no))
     RECENT.clear()  # the roll number's cached answer must stop working at once
@@ -615,7 +662,8 @@ def report_lost(con, reg_no):
     if not row:
         return False
     con.execute("INSERT OR REPLACE INTO cms_lost_cards(card_hash, reg_no) VALUES (?, ?)", (row[0], reg_no))
-    con.execute("UPDATE cms_students SET card_hash = ?, card = 2 WHERE reg_no = ?", ("none:" + secrets.token_hex(16), reg_no))
+    con.execute("UPDATE cms_students SET card_hash = ?, card = 2, card_no = NULL WHERE reg_no = ?",
+                ("none:" + secrets.token_hex(16), reg_no))
     RECENT.clear()
     forget(reg_no)
     return True

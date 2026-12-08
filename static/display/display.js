@@ -1,7 +1,8 @@
 "use strict";
 // TV display. Keeps showing the last good content if the server cannot be reached.
 // URL options: ?screen=<name> shows content for that screen; ?preview=1 is the control panel's live preview;
-// ?preview=1&edit=1 is the visual editor's board (/admin/visual.html drives it, nothing runs by itself).
+// ?preview=1&edit=1 is the visual editor's board (/admin/visual.html drives it, nothing runs by itself);
+// ?preview=1&watch=1 is the panel's "Show board taps here": it shows the cards tapped at the board.
 
 const POLL_MS = 30000;
 const MAX_VIDEO_MS = 10 * 60 * 1000;
@@ -10,6 +11,7 @@ const params = new URLSearchParams(location.search);
 const SCREEN = /^[a-z0-9][a-z0-9-]{0,29}$/.test(params.get("screen") || "") ? params.get("screen") : "";
 const PREVIEW = params.has("preview");
 const EDIT = PREVIEW && params.get("edit") === "1";
+const WATCH = PREVIEW && params.get("watch") === "1";
 const CACHE_KEY = "nb-display-cache" + (SCREEN ? ":" + SCREEN : "");
 const ROTATION = ["notice", "media", "gallery", "countdown"];
 const GALLERY_SECONDS = 6; // per photo, unless the gallery sets its own
@@ -1454,7 +1456,7 @@ function tapSummary(d) {
   right.append(...rows);
   if (att) cols.append(tapAttendance(d.attendance));
   cols.append(right);
-  const foot = el("p", "tap-foot", "Tap your card again to close.");
+  const foot = el("p", "tap-foot", "Tap your card again to close." + (d.watched ? " Staff are viewing this on a computer for testing." : ""));
   return [head, cols, foot];
 }
 async function tap(code, gap) {
@@ -1517,6 +1519,23 @@ if (!PREVIEW) {
       tapHide();
     } else if (e.key.length === 1 && tapKeys.length < 40) tapKeys.push([e.key, now]);
   });
+}
+
+// Show board taps here (control panel): ask every second for the newest tap at the board and show it the same way.
+if (WATCH) {
+  let seq = -1; // -1: start from now, not with a tap from before
+  (async function watchTaps() {
+    try {
+      const r = await fetch("/api/cms/watch?after=" + seq, { cache: "no-store" });
+      const j = await r.json();
+      if (r.ok) {
+        if (j.result && j.status === 200) tapShow(tapSummary(j.result), Math.min(60, Math.max(5, Number(data.settings.cms_seconds) || 15)), "summary");
+        else if (j.result) tapShow([el("p", "tap-msg err", j.result.error || "Something went wrong.")], 7);
+        seq = j.seq;
+      }
+    } catch (e) { /* the board is restarting: try again */ }
+    setTimeout(watchTaps, 1000);
+  })();
 }
 
 // Preview: the control panel posts the draft item; show it straight away.

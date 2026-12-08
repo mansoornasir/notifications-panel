@@ -113,7 +113,8 @@ ADDED_COLUMNS = {
     "sessions": {"user_id": "INTEGER NOT NULL DEFAULT 0"},
     "exam_papers": {"flag": "TEXT NOT NULL DEFAULT ''"},  # why the reader was unsure ('' = checked), kept with drafts
     "cms_students": {"card": "INTEGER NOT NULL DEFAULT 0",
-                     "enrolled_by": "TEXT NOT NULL DEFAULT ''"},  # staff user who watched the student enrol
+                     "enrolled_by": "TEXT NOT NULL DEFAULT ''",  # staff user who watched the student enrol
+                     "card_no": "BLOB"},  # the linked card's number, sealed like the password (cms.py), for the panel
 }
 
 FIELDS = ["kind", "title", "body", "media", "event_date", "end_date", "location",

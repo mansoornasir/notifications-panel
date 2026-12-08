@@ -856,6 +856,27 @@ function cardsUsage(usage) {
       : "No failed taps in the last 30 days."));
 }
 
+// Show board taps here: the board's own page in a frame, which shows each card tapped at the board as the board does.
+// The board only passes taps on while this frame asks (every second), so closing the page stops it too.
+let watchingTaps = false;
+function cardsWatch() {
+  const box = h("div"), btn = h("button", { type: "button" });
+  const draw = () => {
+    btn.className = watchingTaps ? "" : "primary";
+    btn.replaceChildren(icon("monitor"), watchingTaps ? "Stop showing board taps" : "Show board taps here");
+    box.replaceChildren(...(watchingTaps ? [h("iframe", { class: "watch-frame", src: "/display?preview=1&watch=1", title: "The board, with the cards tapped on it" })] : []));
+  };
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try { await api(watchingTaps ? "DELETE" : "POST", "cms/watch"); watchingTaps = !watchingTaps; draw(); } catch (err) { toast(err.message); }
+    btn.disabled = false;
+  });
+  draw();
+  return iconCard("monitor", "Board taps on this computer",
+    h("p", { class: "muted" }, "For testing: while this is on, each card tapped at the board also shows here, and the board tells the student that staff can see it. Each one is in the activity log."),
+    h("div", { class: "row" }, btn), box);
+}
+
 // A graduating batch leaves: remove every student whose roll number starts with the same letters.
 function cardsBatch() {
   const prefix = h("input", { type: "text", autocomplete: "off", placeholder: "e.g. BSSE-21" });
@@ -907,7 +928,7 @@ function cardsStudents(students, res) {
     if (!confirm(`Remove ${s.reg_no}? Their stored CMS password is deleted, and their card stops working.`)) return;
     try { await api("DELETE", "cms/students/" + encodeURIComponent(s.reg_no)); toast("Removed " + s.reg_no); render(); } catch (err) { toast(err.message); }
   };
-  if (!students.length) return [h("div", { class: "empty" }, h("p", null, "Nobody enrolled yet."), goCards("cards-enrol")), cardsUsage(res.usage)];
+  if (!students.length) return [h("div", { class: "empty" }, h("p", null, "Nobody enrolled yet."), goCards("cards-enrol")), cardsWatch(), cardsUsage(res.usage)];
   const n = (f) => students.filter(f).length;
   const tile = (ic, count, label, cls) => h("div", { class: "tile " + (cls || "") }, h("span", { class: "kind-ic" }, icon(ic)), h("b", null, count), h("span", null, label));
   const lost = async (s) => {
@@ -922,8 +943,8 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
   const lostCount = n((s) => s.card === 2);
   // card: 0 roll number, 1 card linked, 2 card reported lost
   const CARD_IC = ["hash", "card", "lock"];
-  const cardText = (s) => [`roll number (no card yet)`, "card linked", `card reported lost ${s.lost_at ? fDate.format(utc(s.lost_at)) : ""}: link a new card`][s.card];
-  const rows = students.map((s) => h("div", { class: "item", "data-reg": s.reg_no.toLowerCase() },
+  const cardText = (s) => [`roll number (no card yet)`, s.card_no ? "card " + s.card_no : "card linked (number shown after its next tap)", `card reported lost ${s.lost_at ? fDate.format(utc(s.lost_at)) : ""}: link a new card`][s.card];
+  const rows = students.map((s) => h("div", { class: "item", "data-reg": (s.reg_no + " " + (s.card_no || "")).toLowerCase() },
     h("div", { class: "kind-ic", title: cardText(s) }, icon(CARD_IC[s.card] || "hash")),
     h("div", { class: "info" }, h("div", { class: "t" }, s.reg_no),
       h("div", { class: "s" }, h("span", { class: "pill " + (s.status === "ok" ? "live" : "urgent") }, CARD_STATUS[s.status] || s.status),
@@ -936,7 +957,7 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
       s.card === 1 ? h("button", { onclick: () => lost(s) }, icon("lock"), "Lost / stolen") : null,
       h("button", { class: "danger", onclick: () => remove(s) }, icon("trash"), "Remove"))));
   const list = h("div", { class: "list" }, rows);
-  const search = h("input", { type: "search", placeholder: "Find a roll number", autocomplete: "off" });
+  const search = h("input", { type: "search", placeholder: "Find a roll number or card number", autocomplete: "off" });
   search.addEventListener("input", () => {
     const q = search.value.trim().toLowerCase();
     for (const r of rows) r.hidden = !r.dataset.reg.includes(q);
@@ -951,6 +972,7 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
       bought ? h("div", { title: "Bought, minus linked and lost cards. A student removed without handing their card back may still hold one." },
         tile("card", Math.max(0, free), `free of ${bought} cards`, free < 5 ? "warn" : "")) : null),
     ...(noCard ? [h("p", { class: "muted" }, "Anyone who knows a roll number can type it at the board and see that student's summary, so link a card to each student as soon as cards arrive.")] : []),
+    cardsWatch(),
     h("div", { class: "row" }, h("label", { class: "search" }, icon("search"), search),
       h("a", { class: "btn", style: "flex:none", href: "/api/cms/students.csv", download: "", title: "Who enrolled and agreed when, for the college's records. No passwords or card numbers." },
         icon("book"), "Download list (CSV)")),

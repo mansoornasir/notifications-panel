@@ -1341,6 +1341,10 @@ class Handler(BaseHTTPRequestHandler):
                        result.get("reg_no") or f"no summary ({result.get('error', st)})")
             if st == 200 and "reg_no" in result:
                 result = {**result, "notices": self.programme_notices(result["reg_no"])}  # a copy: RECENT keeps the original
+            if not tester and cms.watching():  # a staff computer shows board taps: the board says so to the student
+                cms.watch_put(st, result)
+                if st == 200:
+                    result = {**result, "watched": True}
             return self.send_json(result, st)
 
         # Everything below is the control panel.
@@ -1658,13 +1662,16 @@ class Handler(BaseHTTPRequestHandler):
                 for r in self.db.execute("SELECT reg_no, secret FROM cms_students WHERE status = 'ok'").fetchall():
                     if cms.unseal(r["secret"], r["reg_no"]) is None:
                         self.db.execute("UPDATE cms_students SET status = 're-enrol' WHERE reg_no = ?", (r["reg_no"],))
-            rows = self.db.execute("SELECT reg_no, card, show_grades, status, enrolled_at, last_ok_at, "
-                                   "(SELECT MAX(reported_at) FROM cms_lost_cards l WHERE l.reg_no = s.reg_no) AS lost_at "
-                                   "FROM cms_students s ORDER BY reg_no").fetchall()
+            rows = [dict(r) for r in self.db.execute(
+                "SELECT reg_no, card, card_no, show_grades, status, enrolled_at, last_ok_at, "
+                "(SELECT MAX(reported_at) FROM cms_lost_cards l WHERE l.reg_no = s.reg_no) AS lost_at "
+                "FROM cms_students s ORDER BY reg_no").fetchall()]
+            for r in rows:  # None: not known yet (linked before numbers were kept: filled in at the next tap)
+                r["card_no"] = cms.unseal(r["card_no"], r["reg_no"]) if r["card_no"] and cms.available() else None
             usage = self.db.execute("SELECT day, outcome, n FROM cms_tap_counts WHERE day >= date('now', 'localtime', '-29 days') "
                                     "ORDER BY day DESC").fetchall()
             lost = self.db.execute("SELECT COUNT(*) FROM cms_lost_cards").fetchone()[0]
-            return self.send_json({"available": cms.available(), "students": [dict(r) for r in rows],
+            return self.send_json({"available": cms.available(), "students": rows,
                                    "usage": [dict(r) for r in usage], "lost_cards": lost})
 
         if route == ("GET", "cms/students.csv"):
@@ -1730,6 +1737,25 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("POST", "cms/capture"):
             return self.send_json({"id": cms.capture_start()})
+        # Students → Show board taps here: the panel's board view asks every second for the board's newest tap.
+        if route == ("POST", "cms/watch"):
+            cms.watch_get(-1)
+            self.log("started showing board taps here")
+            return self.send_json({"ok": True})
+        if route == ("DELETE", "cms/watch"):
+            cms.watch_stop()
+            self.log("stopped showing board taps here")
+            return self.send_json({"ok": True})
+        if route == ("GET", "cms/watch"):
+            try:
+                after = int((self.query.get("after") or ["-1"])[0])
+            except ValueError:
+                after = -1
+            seq, st, result = cms.watch_get(after)
+            if result is not None:
+                self.log("saw a board tap", result.get("reg_no") or f"no summary ({result.get('error', st)})")
+            return self.send_json({"seq": seq, "status": st, "result": result})
+
         m = re.fullmatch(r"cms/capture/([0-9a-f]{16})", api)
         if m and method == "GET":
             return self.send_json({"code": cms.capture_result(m[1])})

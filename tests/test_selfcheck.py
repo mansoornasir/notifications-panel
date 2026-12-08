@@ -1095,6 +1095,22 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'tested a card tap' "
                                          "ORDER BY id DESC").fetchone()[0], "BSSE-990001")
 
+            # Show board taps here: while a panel asks, the board's next tap goes to it once, and the board says so.
+            self.assertEqual(self.req("GET", "/api/cms/watch?after=-1", opener=editor)[0], 403)
+            self.assertFalse(json.loads(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[1]).get("watched"))
+            self.assertEqual(self.req("POST", "/api/cms/watch", {})[0], 200)
+            seq = json.loads(self.req("GET", "/api/cms/watch?after=-1")[1])["seq"]
+            self.assertTrue(json.loads(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[1])["watched"])
+            w = json.loads(self.req("GET", f"/api/cms/watch?after={seq}")[1])
+            self.assertEqual((w["status"], w["result"]["reg_no"]), (200, "BSSE-990001"))
+            self.assertNotIn("watched", w["result"])
+            self.assertIsNone(json.loads(self.req("GET", f"/api/cms/watch?after={w['seq']}")[1])["result"])  # once only
+            self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'saw a board tap' "
+                                         "ORDER BY id DESC").fetchone()[0], "BSSE-990001")
+            self.assertEqual(self.req("DELETE", "/api/cms/watch")[0], 200)
+            self.assertFalse(json.loads(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[1]).get("watched"))
+            self.assertEqual(len(calls), 1)  # all of these came from the 30 s memory, not new CMS logins
+
             # CMS down: a message, nothing changes. Wrong password: marked, and never tried again.
             cms.RECENT.clear()
             cms.fetch = lambda reg_no, pw: (_ for _ in ()).throw(cms.Unreachable("down"))
@@ -1137,6 +1153,15 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(self.req("POST", "/api/cms/students", {**enrol, "reg_no": "BSSE-990002", "card": "0004571234"})[0], 409)
             self.assertEqual(json.loads(self.req("GET", "/api/cms/students")[1])["students"][0]["card"], 1)
             self.assertNotIn("0004571234", json.dumps([dict(r) for r in con.execute("SELECT * FROM activity")]))
+            # The panel lists the card number; the database keeps it only sealed. A card linked before numbers were
+            # kept gets it at its next tap.
+            self.assertEqual(json.loads(self.req("GET", "/api/cms/students")[1])["students"][0]["card_no"], "0004571234")
+            self.assertNotIn(b"0004571234", bytes(con.execute("SELECT card_no FROM cms_students").fetchone()[0]))
+            con.execute("UPDATE cms_students SET card_no = NULL")
+            con.commit()
+            self.assertIsNone(json.loads(self.req("GET", "/api/cms/students")[1])["students"][0]["card_no"])
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "0004571234", "gap_ms": 10})[0], 200)
+            self.assertEqual(json.loads(self.req("GET", "/api/cms/students")[1])["students"][0]["card_no"], "0004571234")
 
             # A leaver hands the card back: look-up first (nothing deleted), then deregister, then reuse.
             handover = lambda body: self.req("POST", "/api/cms/handover", body)
