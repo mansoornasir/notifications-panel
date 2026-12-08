@@ -1741,7 +1741,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("GET", "import-template"):
             kind = (self.query.get("kind") or ["calendar"])[0]
-            body = importer.TEMPLATES.get(kind, importer.TEMPLATES["calendar"]).encode("utf-8-sig")
+            if kind not in importer.TEMPLATES:  # it goes into a header: a CR/LF in it would add headers
+                kind = "calendar"
+            body = importer.TEMPLATES[kind].encode("utf-8-sig")
             self.send_response(200)
             self.send_header("Content-Type", "text/csv; charset=utf-8")
             self.send_header("Content-Disposition", f'attachment; filename="{kind}-template.csv"')

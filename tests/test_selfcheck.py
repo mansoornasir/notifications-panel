@@ -2220,6 +2220,15 @@ class SelfCheck(unittest.TestCase):
             db.set_settings(con, {"cloud_check": ""})
             con.close()
 
+    def test_40_import_template_name(self):
+        # Found by CodeQL: the template's kind went into the Content-Disposition header unchecked, so a CR/LF in
+        # it could add a header (e.g. Set-Cookie) to the answer. Only the known kinds are used now.
+        st, _, h = self.req("GET", "/api/import-template?kind=event")
+        self.assertEqual((st, h["Content-Disposition"]), (200, 'attachment; filename="event-template.csv"'))
+        st, _, h = self.req("GET", "/api/import-template?kind=x%0d%0aSet-Cookie:%20a=1")
+        self.assertEqual((st, h["Content-Disposition"], h.get("Set-Cookie")),
+                         (200, 'attachment; filename="calendar-template.csv"', None))
+
     def test_35_tap_limits(self):
         # Card settings limit how often each student's taps ask the CMS, per hour and per calendar day.
         s = {"cms_per_hour": "2", "cms_per_day": "3"}
