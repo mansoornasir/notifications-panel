@@ -17,6 +17,8 @@ main() {
     git -C "$REPO" fsck --connectivity-only >/dev/null 2>&1 || { echo "Local copy damaged: removed it" >&2; rm -rf "$REPO"; }
     return 1
   fi
+  # When the board last reached GitHub: the control panel warns when this is more than a day ago.
+  date +%s > "$NB/update-checked.new" && mv "$NB/update-checked.new" "$NB/update-checked"
   local new seen about result
   new="$(git -C "$REPO" rev-parse -q --verify "refs/heads/$BRANCH^{commit}")" || { rm -rf "$REPO"; return 1; }
   seen="$(cat "$NB/update-seen" 2>/dev/null)"

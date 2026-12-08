@@ -1,0 +1,20 @@
+# Every night: kill the server 200 times in the middle of work and check nothing is lost (tests/powercut.py).
+# Too slow (about 10 minutes) for every pull request. GitHub emails the owner when it fails.
+name: power-cut test
+
+on:
+  schedule:
+    - cron: "30 21 * * *"   # 02:30 in Pakistan
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powercut:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-cryptography
+      - run: /usr/bin/python3 tests/powercut.py 200

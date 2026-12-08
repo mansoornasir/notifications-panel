@@ -92,6 +92,8 @@ case "$WD" in
   ""|0|infinity) warn "Hardware watchdog is off (setup-pi.sh turns it on after a reboot)" ;;
   *) ok "Hardware watchdog: a frozen Pi reboots after $WD" ;;
 esac
+if [ -d /var/log/journal ]; then ok "System log is kept across restarts (journalctl -b -1: the run before the last restart)"
+else warn "System log is kept in memory only: a power cut erases what happened before it (run setup-pi.sh, or README, Troubleshooting)"; fi
 
 echo "== Clock"
 TZ_NAME="$(timedatectl show -p Timezone --value 2>/dev/null)"

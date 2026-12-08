@@ -637,6 +637,29 @@ def is_live(item, now):
             and (not item["ends_at"] or minute(item["ends_at"], True) >= now))
 
 
+def update_warnings(con, t):
+    """Updates from GitHub (deploy/pull-update.sh), for admins: the newest version did not start, or the board
+    has not reached GitHub for a day (no internet, or a network that blocks ssh.github.com on port 443)."""
+    if not (config.CONF_DIR / "update.conf").exists():
+        return []
+    out = []
+    row = con.execute("SELECT action, detail FROM activity WHERE username = 'board' AND action IN "
+                      "('installed a new version', 'new version failed') ORDER BY id DESC LIMIT 1").fetchone()
+    if row and row["action"] == "new version failed":
+        out.append(["warn", f"The new version {row['detail'][:7]} from GitHub did not start, so the board went back to"
+                            " the previous version. It keeps that until a newer version is put on GitHub."])
+    try:
+        last = float((config.CONF_DIR / "update-checked").read_text())
+    except (OSError, ValueError):
+        return out  # not checked yet by this version of pull-update.sh
+    hours = (t - last) / 3600
+    if hours > 24 and clock_ok(con):
+        ago = f"{int(hours // 24)} days" if hours >= 48 else f"{int(hours)} hours"
+        out.append(["warn", f"The board has not reached GitHub for {ago}, so it gets no new versions. It needs internet,"
+                            " and the network must allow ssh.github.com on port 443."])
+    return out
+
+
 def panel_warnings(con, admin):
     """Things staff should know without walking to the screen: [level, text] pairs for the panel's top.
     Level "warn" needs action; "info" is a reminder. The clock check is in admin.js (needs the browser's time)."""
@@ -685,6 +708,7 @@ def panel_warnings(con, admin):
             out.append(["warn", "Google Drive backup failed: " + CLOUD_STATUS["error"]])
         if not USB_STATUS["folder"] and not laptop_on and not CLOUD_STATUS["on"]:
             out.append(["warn", "All data is only on this Pi. Set up a USB, laptop or Google Drive backup (Settings > Backup)."])
+        out += update_warnings(con, t)
         last = s.get("laptop_last", "")[:10] or s.get("laptop_since", "")  # never ran: count from the set-up day
         if laptop_on and last and last < time.strftime("%Y-%m-%d", time.localtime(t - 3 * 86400)):
             out.append(["warn", f"The laptop backup has not taken a copy since {last}. Is the laptop switched on and on"
