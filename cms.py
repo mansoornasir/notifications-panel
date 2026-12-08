@@ -490,6 +490,8 @@ def parse_credits(spec):
 TAP_LOCK = threading.Lock()  # one CMS visit at a time: the Pi is small and repeated logins could lock an account
 RECENT = {}  # card hash -> (time, result): a second tap within RECENT_S shows the same answer, no new login
 RECENT_S = 30
+# shortcut: memory only, so a restart starts every student's count afresh; keep it in the database if students abuse that.
+CHECKS = {}  # reg_no -> times (today) this student's taps asked the CMS, for the limits in Card settings
 TYPED = {}  # card hash -> time a typed copy of it was last logged (once per RECENT_S)
 OUTCOMES = {200: "ok", 403: "typed", 404: "not enrolled", 409: "enrol again", 410: "lost card", 429: "busy",
             503: "CMS down"}
@@ -604,7 +606,7 @@ def tap(con, code, gap_ms=None):
         row = con.execute("SELECT reg_no FROM cms_students WHERE card_hash = ? AND card = 1 AND card_no IS NULL", (h,)).fetchone()
         if row:
             con.execute("UPDATE cms_students SET card_no = ? WHERE reg_no = ?", (seal_card(code, row[0]), row[0]))
-    count(con, OUTCOMES.get(res[0], str(res[0])))
+    count(con, "limit" if res[1].get("limit") else OUTCOMES.get(res[0], str(res[0])))
     return res
 
 
@@ -644,6 +646,10 @@ def _tap(con, h):
     if password is None:
         con.execute("UPDATE cms_students SET status = 're-enrol' WHERE reg_no = ?", (row["reg_no"],))
         return 409, {"error": "Your CMS password changed or the board was reset. Please enrol again at the office."}
+    settings = db.get_settings(con)
+    over = _over_limit(row["reg_no"], settings)
+    if over:
+        return 429, {"error": over, "limit": True}
     try:
         pages = fetch(row["reg_no"], password)
     except WrongPassword:
@@ -653,8 +659,26 @@ def _tap(con, h):
     except Unreachable:
         return 503, {"error": "The CMS is not answering right now. Please try again later."}
     con.execute("UPDATE cms_students SET last_ok_at = datetime('now') WHERE reg_no = ?", (row["reg_no"],))
-    out = summarise(pages, row["reg_no"], bool(row["show_grades"]), db.get_settings(con))
+    out = summarise(pages, row["reg_no"], bool(row["show_grades"]), settings)
     return 200, out
+
+
+def _over_limit(reg_no, settings, now=None):
+    """The message for a student whose taps already asked the CMS too often (Card settings), else None.
+    Counts this tap when it may go ahead. Only taps that reach the CMS count: not a repeat within RECENT_S."""
+    now = time.time() if now is None else now
+    today = date.fromtimestamp(now)
+    times = CHECKS[reg_no] = [t for t in CHECKS.get(reg_no, ()) if date.fromtimestamp(t) == today]
+    per_hour, per_day = int(settings.get("cms_per_hour") or 0), int(settings.get("cms_per_day") or 0)
+    n = lambda k, word: f"{k} {word}" + ("" if k == 1 else "s")
+    if per_day and len(times) >= per_day:
+        return f"You have checked {n(per_day, 'time')} today, the most allowed. Please try again tomorrow."
+    hour = [t for t in times if now - t < 3600]
+    if per_hour and len(hour) >= per_hour:
+        minutes = int((hour[-per_hour] + 3600 - now) // 60) + 1
+        return f"You have checked {n(per_hour, 'time')} in the last hour. Please try again in {n(minutes, 'minute')}."
+    times.append(now)
+    return None
 
 
 def card_owner(con, code):

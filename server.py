@@ -484,6 +484,9 @@ def clean_settings(data):
         raise ApiError(400, "Reader speed: a number of milliseconds up to 1000 (0 = off)")
     if "cms_cards_bought" in new and not (new["cms_cards_bought"].isdigit() and int(new["cms_cards_bought"]) <= 100000):
         raise ApiError(400, "Cards bought must be a number")
+    for k in ("cms_per_hour", "cms_per_day"):
+        if k in new and not (new[k].isdigit() and int(new[k]) <= 1000):
+            raise ApiError(400, "Tap limits must be whole numbers from 0 to 1000 (0 = no limit)")
     if "cms_forget_days" in new and not (new["cms_forget_days"].isdigit() and int(new["cms_forget_days"]) <= 3650):
         raise ApiError(400, "Days before an unused card is removed: 0 (never) to 3650")
     return new

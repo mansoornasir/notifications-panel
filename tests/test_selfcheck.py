@@ -2019,6 +2019,59 @@ class SelfCheck(unittest.TestCase):
         (nb / "update.conf").unlink()  # off
         self.assertEqual(run(), 0)
 
+    def test_35_tap_limits(self):
+        # Card settings limit how often each student's taps ask the CMS, per hour and per calendar day.
+        s = {"cms_per_hour": "2", "cms_per_day": "3"}
+        cms.CHECKS.clear()
+        t = time.mktime((2026, 12, 8, 10, 0, 0, 0, 0, -1))
+        over = lambda dt, reg="BSSE-990001": cms._over_limit(reg, s, t + dt)
+        self.assertIsNone(over(0))
+        self.assertIsNone(over(600))
+        self.assertIn("try again in 40 minutes", over(1230))  # the 10:00 check leaves the hour at 11:00
+        self.assertIsNone(over(1230, "BSCS-990001"))  # another student has their own count
+        self.assertIsNone(over(3601))
+        self.assertIn("try again tomorrow", over(7300))  # 3 today
+        self.assertIsNone(over(86400))  # a new day
+        cms.CHECKS.clear()
+        self.assertFalse([dt for dt in range(50) if cms._over_limit("BSSE-990001", {"cms_per_hour": "0", "cms_per_day": "0"}, t + dt)])
+        cms.CHECKS.clear()
+
+        # Saved from the panel; validated; never in the public display feed.
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        for bad in ("-1", "1001", "x", ""):
+            self.assertEqual(self.req("PUT", "/api/settings", {"cms_per_hour": bad})[0], 400, bad)
+        self.assertEqual(self.req("PUT", "/api/settings", {"cms_per_hour": "1", "cms_per_day": "0"})[0], 200)
+        self.assertNotIn("cms_per_hour", json.loads(self.req("GET", "/api/display")[1])["settings"])
+
+        # A tap over the limit asks nothing of the CMS, says when to try again, and counts as "limit".
+        if not cms.available():
+            return
+        real = (cms.Session.login, cms.Session.logout, cms.fetch)
+        calls = []
+        con = db.connect()
+        try:
+            cms.Session.login, cms.Session.logout = (lambda sess, reg_no, pw: None), (lambda sess: None)
+            cms.fetch = lambda reg_no, pw: calls.append(reg_no) or {"dashboard": "<html><body></body></html>"}
+            con.execute("DELETE FROM cms_students")
+            cms.enrol(con, "BSSE-990007", "pw", True)
+            cms.RECENT.clear()
+            self.assertEqual(cms.tap(con, "BSSE-990007")[0], 200)
+            self.assertEqual(cms.tap(con, "BSSE-990007")[0], 200)  # within 30 s: the same answer, not counted
+            cms.RECENT.clear()
+            st, res = cms.tap(con, "BSSE-990007")
+            self.assertEqual(st, 429)
+            self.assertIn("in the last hour", res["error"])
+            self.assertEqual(calls, ["BSSE-990007"])
+            self.assertEqual(con.execute("SELECT n FROM cms_tap_counts WHERE outcome = 'limit' AND day = date('now', 'localtime')").fetchone()[0], 1)
+        finally:
+            cms.Session.login, cms.Session.logout, cms.fetch = real
+            cms.RECENT.clear()
+            cms.CHECKS.clear()
+            con.execute("DELETE FROM cms_students")
+            con.close()
+            self.req("PUT", "/api/settings", {"cms_per_hour": "6", "cms_per_day": "20"})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -846,7 +846,7 @@ function cardsUsage(usage) {
   const why = {};
   for (const u of usage) if (u.outcome !== "ok") why[u.outcome] = (why[u.outcome] || 0) + u.n;
   const WHY = { "CMS down": "CMS not answering", "not enrolled": "card or roll number not enrolled", "enrol again": "must enrol again",
-    "lost card": "lost card tapped", typed: "card number typed instead of tapped", busy: "board busy", removed: "removed at the board (no longer possible)" };
+    "lost card": "lost card tapped", typed: "card number typed instead of tapped", busy: "board busy", limit: "student over the tap limit", removed: "removed at the board (no longer possible)" };
   const tile = (count, label, cls) => h("div", { class: "tile " + (cls || "") }, h("b", null, count), h("span", null, label));
   return iconCard("activity", "Taps",
     h("div", { class: "tiles" }, tile(sum(0, true), "summaries today"), tile(sum(6, true), "last 7 days"), tile(sum(29, true), "last 30 days"),
@@ -1075,14 +1075,20 @@ function cardsSettings() {
     forget: h("input", { type: "number", min: 0, max: 3650, value: settings.cms_forget_days ?? "180" }),
     bought: h("input", { type: "number", min: 0, value: settings.cms_cards_bought ?? "0" }),
     reader: h("input", { type: "number", min: 0, max: 1000, value: settings.cms_reader_ms ?? "80" }),
+    perHour: h("input", { type: "number", min: 0, max: 1000, value: settings.cms_per_hour ?? "6" }),
+    perDay: h("input", { type: "number", min: 0, max: 1000, value: settings.cms_per_day ?? "20" }),
   };
   const save = () => saveSettings({ cms_enabled: f.on.checked ? "1" : "0", cms_seconds: f.secs.value, cms_probation: f.prob.value.trim(),
-    cms_credits: f.credits.map(l => l.querySelector("input")).filter(i => i.value.trim()).map(i => `${i.dataset.key}=${i.value.trim()}`).join(", "), cms_forget_days: f.forget.value, cms_cards_bought: f.bought.value, cms_reader_ms: f.reader.value });
+    cms_credits: f.credits.map(l => l.querySelector("input")).filter(i => i.value.trim()).map(i => `${i.dataset.key}=${i.value.trim()}`).join(", "), cms_forget_days: f.forget.value, cms_cards_bought: f.bought.value, cms_reader_ms: f.reader.value,
+    cms_per_hour: f.perHour.value, cms_per_day: f.perDay.value });
   return [
     h("p", { class: "muted" }, "A student taps their card at the board and sees their CMS summary (CGPA, credit hours, fee and registration status, requests) for a few seconds."),
     iconCard("monitor", "At the board",
       h("label", { class: "check" }, f.on, "Students can tap their card at the board"),
-      h("div", { class: "row" }, h("label", null, "Seconds the summary stays on screen", f.secs))),
+      h("div", { class: "row" }, h("label", null, "Seconds the summary stays on screen", f.secs)),
+      h("div", { class: "row" }, h("label", null, "Most taps per student in an hour ", h("span", { class: "hint" }, "(0 = no limit)"), f.perHour),
+        h("label", null, "Most taps per student in a day ", h("span", { class: "hint" }, "(0 = no limit)"), f.perDay)),
+      h("p", { class: "muted" }, "Each tap asks the college CMS for the student's pages. A student over a limit is told when to try again. A second tap within 30 seconds shows the same summary again and does not count.")),
     iconCard("notice", "What the summary shows",
       h("div", { class: "row" }, h("label", null, "Probation warning below CGPA", f.prob)),
       h("p", { style: "margin:12px 0 4px" }, "Total credit hours of each degree ", h("span", { class: "hint" }, "(empty = no credit hours line for that programme)")),
