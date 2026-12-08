@@ -60,5 +60,5 @@ A notice board for students of **Islamia College Peshawar**: a Raspberry Pi 5 dr
 - **Drive backup after a power cut:** on 2026-12-08 the first backup after boot failed with `Invalid Credentials` because the clock was about an hour behind until network time synced (`clock_ok()` accepts an hour-old clock). It worked once the clock synced; the next hourly run clears the warning. Not changed in code.
 - **Urdu and Islamic dates:** new Urdu strings, sehri has no precaution minutes, Hijri correction to compare with a Pakistani calendar.
 - **Staff manual:** the chapter 11 alerts screenshot shows older warning text.
-- **Updates from GitHub:** built and tested on the PC with stubs only. Not yet on the Pi (needs `live`, the deploy key and the sudo password). Untested: ssh.github.com:443 from eduroam, the systemd unit (`sudo -n` from it, the timer firing again after a failed check), real `flock`.
+- **Updates from GitHub:** on since 2026-12-08. On the home network the first check installed `live` and the timer's next check succeeded. Untested: ssh.github.com:443 from eduroam, a new `live` commit installed by the timer itself, the timer firing again after a failed check.
 - **Tests:** `test_08` fails on Windows (see ARCHITECTURE.md, "Tests").

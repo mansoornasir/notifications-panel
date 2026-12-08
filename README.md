@@ -384,6 +384,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **sudo:** the user `rpi5` needs a password for `sudo`, except for the two rules `setup-pi.sh` adds (the clock helper and `systemctl restart notice-board`). For other root work, type the password in Pi Connect's Remote shell.
 - **Content:** one admin account. Built-in sample items (made by `sample`) and demo content (made by `demo`, removable with `demo-data.py --remove`) are on the board until staff replace them.
 - **Student cards:** on since 2026-12-08, with the USB reader (`ffff:0035` "IC Reader") on the Pi and *Reader speed* 80 ms. A few test students are enrolled. As a precaution, plug the reader in or out only while the Pi is off: once, moving it while the Pi ran was followed by the Pi dropping off the network (cause unknown).
+- **Updates from GitHub:** on since 2026-12-08, following `live` of `mansoornasir/notifications-panel` with a read-only deploy key ("notice board" in the repository's Deploy keys). Tested on the home network; not yet on eduroam.
 - **Not switched on:** phone notifications, prayer times, night sleep hours.
 
 ## Troubleshooting
