@@ -6,6 +6,7 @@
 # Everything is marked created_by "demo"; staff content is never touched. Dates and times count from now, so the
 # demo looks current whenever it runs. The pictures in deploy/demo/ were drawn for this demo (no real people or brands).
 import datetime as dt
+import os
 import pathlib
 import secrets
 import shutil
@@ -38,8 +39,12 @@ def media(*files):
     names = []
     for f in files:
         name = secrets.token_hex(16) + ".jpg"
-        shutil.copyfile(DEMO / f, config.MEDIA_DIR / name)
+        tmp = config.TMP_DIR / ("demo-" + name)  # never in place; db.sweep() removes it after a power cut
+        shutil.copyfile(DEMO / f, tmp)
+        db.fsync_file(tmp)
+        os.replace(tmp, config.MEDIA_DIR / name)
         names.append(name)
+    db.fsync_dir(config.MEDIA_DIR)
     return names
 
 

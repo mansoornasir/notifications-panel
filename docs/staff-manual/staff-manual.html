@@ -538,7 +538,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
   <li>Every night it also puts a full copy in <b>Google Drive</b>, in the college’s backup account (<span class="ui">My Drive → notice-board-backups</span>). The newest 7 are kept. <span class="ui">Settings → Backup</span> shows the newest one.</li>
   <li>The copies in Drive are locked with an <b>encryption password</b>, so Google cannot read them. The password is written down and kept away from the board: find out where, because without it the copies cannot be opened.</li>
   <li><b>Never unplug the USB stick</b> from the board. It holds all the board’s content: without it the board stops.</li>
-  <li><b>Office PC backup</b> (if your department set it up): a PC in a locked office keeps a full copy every day, including the board’s keys, locked with a password. With that copy and the password, one command rebuilds the whole board. <span class="ui">Settings → Backup</span> shows the newest copy. The password was shown once at setup: it is kept in a safe place, not on the board.</li>
+  <li><b>Office PC backup</b> (if your department set it up): a PC in a locked office keeps a full copy every day, including the board’s keys, locked with a password. With that copy and the password, one command rebuilds the whole board. <span class="ui">Settings → Backup</span> shows the newest copy. The password is shown at setup, and again only until the PC has taken its first copy: keep it in a safe place, not on the board.</li>
   <li>After big changes, press <span class="ui">Settings → Backup → Download backup</span> and keep the file on another computer.</li>
   <li><span class="ui">Restore from backup…</span> replaces <b>all</b> content and user accounts with the backup. It cannot be undone, so download a backup of the current content first.</li>
 </ul>
@@ -593,7 +593,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
   <li>At the bottom of <span class="ui">Students</span>, under <b>A batch graduates</b>, choose the programme and type the year the batch joined (2 digits, e.g. <b>21</b>). Press <span class="ui">Find</span>.</li>
   <li>Check the list. Press <span class="ui">Remove</span> to remove them all, and collect their cards.</li>
 </ol>
-<p>For roll numbers that match no programme, choose <b>Other</b> and type the start of the roll numbers. Students whose card is unused for 180 days are removed anyway (<b>Leavers</b> in Card settings).</p>
+<p>For roll numbers that match no programme, choose <b>Other</b> and type the start of the roll numbers. Students whose card is unused for 180 days are removed anyway (<b>Leavers</b> in Card settings). The board never removes more than half of the students at once that way: if that happens to be due, it waits, in case its clock is wrong, and the panel shows a warning with the number it kept. If they really left, remove them with <span class="ui">A batch graduates</span>.</p>
 
 <h3>Remove students from a list</h3>
 <p>For students who were struck off or transferred. At the bottom of <span class="ui">Students</span>, under <b>Remove students from a list</b>, choose the Excel or CSV file with their roll numbers (in any column), or paste the roll numbers. Press <span class="ui">Find</span>. The panel lists the enrolled students it found, and the roll numbers that are not enrolled. Check the list, then press <span class="ui">Remove</span>, and collect their cards. Up to 500 rows at a time.</p>
@@ -613,7 +613,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 </div>
 
 <h3>A notice for one programme</h3>
-<p>In a notice’s form, open <span class="ui">More options</span> and tick the programmes under <b>Only for students of</b>. The notice then leaves the screens and shows only in the tap summary of those students.</p>
+<p>In a notice’s form, open <span class="ui">More options</span> and tick the programmes under <b>Only for students of</b>. The notice then leaves the screens and shows only in the tap summary of those students. It can’t be sent to phones.</p>
 </section>
 
 <!-- ================= 12 TROUBLESHOOTING ================= -->
@@ -640,7 +640,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
   <tbody>
     <tr><td>The screen is black</td><td>Check that the TV is on and on the right input. The screen is dark on purpose outside college hours, on Saturday and Sunday, and on holidays in the Academic calendar.</td></tr>
     <tr><td>After a power cut</td><td>Nothing to do. The board starts again by itself and shows the same content. Give it 2 minutes.</td></tr>
-    <tr><td>An item does not show</td><td>Check its label in the list: <b>Scheduled</b> (starts later), <b>Expired</b>, <b>Paused</b> or <b>Waiting for approval</b>. With several screens, check <b>Show on</b> in its form.</td></tr>
+    <tr><td>An item does not show</td><td>Check its label in the list: <b>Scheduled</b> (starts later), <b>Expired</b>, <b>Paused</b> or <b>Waiting for approval</b>. A notice meant only for some programmes never goes on the TV: those students see it when they tap their card. With several screens, check <b>Show on</b> in its form.</td></tr>
     <tr><td>The weather is missing</td><td>The board has no internet. Everything else keeps working.</td></tr>
     <tr><td>The Islamic date is a day off</td><td>An admin sets the correction under <span class="ui">Settings → Islamic date and Ramadan</span>.</td></tr>
     <tr><td>A video is refused</td><td>Follow the panel’s message, or convert it with HandBrake, preset <i>Fast 1080p30</i>.</td></tr>

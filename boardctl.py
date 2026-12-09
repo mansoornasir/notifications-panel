@@ -15,7 +15,8 @@ import config
 # Exactly as in the sudo rule setup-pi.sh writes: sudo compares the whole command line.
 REBOOT = ["/usr/bin/systemctl", "reboot"]
 # Through systemd, not as a child of the server: install-app.sh restarts the server, and that would kill it.
-UPDATE = ["/usr/bin/systemctl", "--no-block", "start", "notice-board-update.service"]
+UPDATE_UNIT = "notice-board-update.service"
+UPDATE = ["/usr/bin/systemctl", "--no-block", "start", UPDATE_UNIT]
 # Every Pi OS package, as a root service (deploy/os-update.sh): it outlives a server restart, unlike a child.
 OS_UNIT = "notice-board-os-update.service"
 OS_UPDATE = ["/usr/bin/systemctl", "--no-block", "start", OS_UNIT]
@@ -108,9 +109,9 @@ def polled(on):
         t["on"] = time.time()
 
 
-def os_state():
-    """The Pi OS update service as systemd sees it: LoadState, ActiveState, Result, InvocationID, times."""
-    rc, out = run(["systemctl", "show", OS_UNIT, "-p",
+def os_state(unit=OS_UNIT):
+    """The Pi OS update service (or another unit) as systemd sees it: LoadState, ActiveState, Result, InvocationID, times."""
+    rc, out = run(["systemctl", "show", unit, "-p",
                    "LoadState,ActiveState,Result,InvocationID,ExecMainStartTimestamp,ExecMainExitTimestamp"], 10)
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
@@ -176,7 +177,9 @@ def status(con, awake_without_test, emergency, clock_wrong):
         if run(["findmnt", "-n", "-o", "FSTYPE", "/"], 10)[1].strip() == "overlay" else \
         "Less than 1 GB free on the SD card" if shutil.disk_usage("/").free < OS_MIN_FREE else ""
     # A reboot kills the update halfway: dpkg then needs repairing, and the Pi may not start.
+    # Nor while a check for updates from GitHub runs: it may be putting a new version in place (install-app.sh).
     out["reboot"] = NO_RULE if not allowed(REBOOT) else "Not while Pi OS is updating" if updating else \
+        "Not while the board checks for a new version: try again in a minute" if os_updating(os_state(UPDATE_UNIT)) else \
         f"Already rebooted {REBOOTS_PER_HOUR} times in the last hour" if reboots_last_hour(con) >= REBOOTS_PER_HOUR else ""
     out["update"] = "Updates from GitHub are off on this board" if not (config.CONF_DIR / "update.conf").exists() \
         else NO_RULE if not allowed(UPDATE) else ""

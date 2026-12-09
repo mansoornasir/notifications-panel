@@ -8,19 +8,7 @@ let disk = {};
 let me = null; // { id, username, role }
 const isAdmin = () => me && me.role === "admin";
 
-// h("div", {class: "x", onclick: fn}, child, "text", ...) -> element. Text is always set as text, never HTML.
-function h(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (k === "class") e.className = v;
-    else if (k in e && typeof v !== "string") e[k] = v;
-    else e.setAttribute(k, v === true ? "" : v);
-  }
-  for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
-  return e;
-}
+// h() and parseDate() are in upload.js, shared with the visual editor.
 
 function toast(msg) {
   const t = $("toast");
@@ -44,22 +32,7 @@ async function api(method, path, body) {
   return data;
 }
 
-// ---------- dates & status ----------
-function parseDate(s, endOfDay) {
-  if (!s) return null;
-  if (s.length === 10) s += endOfDay ? "T23:59:59" : "T00:00:00";
-  return new Date(s);
-}
-function status(i) {
-  if (i.status === "pending") return "pending";
-  if (i.status === "paused") return "paused";
-  const now = new Date();
-  const from = parseDate(i.starts_at), until = parseDate(i.ends_at, true);
-  if (until && until < now) return "expired";
-  if ((i.kind === "event" || i.kind === "calendar" || i.kind === "countdown") && parseDate(i.end_date || i.event_date, true) < now) return "expired";
-  if (from && from > now) return "scheduled";
-  return "live";
-}
+// ---------- dates & status (status() and parseDate() are in upload.js) ----------
 const STATUS_TEXT = { live: "Live", scheduled: "Scheduled", expired: "Expired", pending: "Waiting for approval", paused: "Paused" };
 const fDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const fDT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -295,6 +268,7 @@ async function setClock() {
 }
 
 async function render() {
+  if (!me) return; // logged out: the panel is hidden, and Settings would read me.username
   const view = currentView();
   document.querySelectorAll("nav a[data-view]").forEach((a) => a.classList.toggle("on", a.dataset.view === view));
   document.querySelectorAll("nav details.nav-group").forEach((g) => { if (g.querySelector("a.on")) g.open = true; }); // the open page's group
@@ -302,12 +276,14 @@ async function render() {
   main.closest("main").classList.toggle("wide", view === "datesheets" && !!sheetDraft); // the PDF beside the grid needs the room
   if (view === "emergency") return main.replaceChildren(renderEmergency());
   if (view === "settings") return main.replaceChildren(...renderSettings());
-  if (view.startsWith("cards-")) return main.replaceChildren(...(await renderCards(view)));
-  if (view === "users") return main.replaceChildren(...(await renderUsers()));
-  if (view === "datesheets") return main.replaceChildren(...(await renderDateSheets()));
-  if (view === "daily") return main.replaceChildren(...(await renderDailyPage()));
-  if (view === "activity") return main.replaceChildren(...(await renderActivity()));
-  if (view === "board") return main.replaceChildren(...(await renderBoard()));
+  // The user may have moved to another page during a slow await: then that page stays
+  const put = (kids) => { if (currentView() === view) main.replaceChildren(...kids); };
+  if (view.startsWith("cards-")) return put(await renderCards(view));
+  if (view === "users") return put(await renderUsers());
+  if (view === "datesheets") return put(await renderDateSheets());
+  if (view === "daily") return put(await renderDailyPage());
+  if (view === "activity") return put(await renderActivity());
+  if (view === "board") return put(await renderBoard());
   const v = VIEWS[view];
   const list = items.filter((i) => v.kinds.includes(i.kind)).sort(v.sort);
   const rows = list.map((i, n) => {
@@ -381,7 +357,7 @@ async function move(i, dir) {
 }
 
 // Phone notifications (push.py): only items showing now, and not by editors while their changes need approval.
-const canPush = (i, st) => disk.push && disk.push.on && st === "live" && shareText(i) && (isAdmin() || settings.require_approval !== "1");
+const canPush = (i, st) => disk.push && disk.push.on && st === "live" && shareText(i) && !(i.programmes || []).length && (isAdmin() || settings.require_approval !== "1"); // programme notices are only for those students' card taps: the server refuses them
 async function sendToPhones(i) {
   const n = disk.push.subscribers;
   if (!n) return toast("No phone has signed up yet. The sign-up address is under Settings, Phone notifications.");
@@ -747,14 +723,15 @@ async function laptopSetup() {
     document.body.append(a);
     a.click();
     a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000); // the script holds a key: release it once the download has started
     toast("Saved notice-board-laptop-backup.ps1: right-click it, Run with PowerShell");
-    render();
+    await load();
   } catch (e) { toast(e.message); }
 }
 
 async function laptopOff() {
   if (!confirm("Turn off laptop backup? The laptop's key stops working; copies already on it are kept.")) return;
-  try { await api("DELETE", "laptop-backup"); toast("Laptop backup turned off"); render(); } catch (e) { toast(e.message); }
+  try { await api("DELETE", "laptop-backup"); toast("Laptop backup turned off"); await load(); } catch (e) { toast(e.message); }
 }
 
 function pcText(l) {
@@ -769,7 +746,7 @@ function pcAddress(l) {
   if (!l || !l.on) return null;
   const ip = h("input", { value: l.allow || "", placeholder: "any address", style: "max-width:12em" });
   const save = async () => {
-    try { await api("PUT", "pc-backup", { allow: ip.value.trim() }); toast(ip.value.trim() ? "Saved: the key works only from that address" : "Saved: the key works from any address"); render(); }
+    try { await api("PUT", "pc-backup", { allow: ip.value.trim() }); toast(ip.value.trim() ? "Saved: the key works only from that address" : "Saved: the key works from any address"); await load(); }
     catch (e) { toast(e.message); }
   };
   return h("div", { class: "row" },
@@ -785,17 +762,18 @@ async function pcSetup() {
     document.body.append(a);
     a.click();
     a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000); // the script holds a key: release it once the download has started
     if (password) {
-      prompt("The office PC copies are encrypted with this password. Write it down now and keep it off the board, for example in the college safe. It is shown only this once. To rebuild the board, recover.sh asks for it.", password);
+      prompt("The office PC copies are encrypted with this password. Write it down now and keep it off the board, for example in the college safe. It is shown again only until the PC has taken its first copy. To rebuild the board, recover.sh asks for it.", password);
     }
     toast(password ? "Saved notice-board-pc-setup.sh" : "Saved notice-board-pc-setup.sh. The password is the one shown at the first setup.");
-    render();
+    await load();
   } catch (e) { toast(e.message); }
 }
 
 async function pcOff() {
   if (!confirm("Turn off office PC backup? The PC's key stops working; copies already on it are kept, and the password stays the same.")) return;
-  try { await api("DELETE", "pc-backup"); toast("Office PC backup turned off"); render(); } catch (e) { toast(e.message); }
+  try { await api("DELETE", "pc-backup"); toast("Office PC backup turned off"); await load(); } catch (e) { toast(e.message); }
 }
 
 function usbText(u) {
@@ -1285,7 +1263,7 @@ function logView(text, counts) {
 // Refresh the page to follow a screen test or a Pi OS update: one timer, or every render would add one more.
 function followBoard(ms) {
   clearTimeout(followBoard.t);
-  followBoard.t = setTimeout(() => currentView() === "board" && render(), ms);
+  followBoard.t = setTimeout(() => currentView() === "board" && render().catch(() => followBoard(ms)), ms); // the app may be restarting: try again
 }
 
 // The Pi OS update: it runs as its own service, so its state and output come from the board each time.
@@ -1368,6 +1346,7 @@ function openEditor(kind, item, draft) {
   editing = { kind, card, item, media: [...(it.media || [])], fp: it.fp || "" };
   $("editor-title").textContent = (item ? "Edit " : "New ") + KIND_TITLE[card ? "card" : kind].toLowerCase();
   $("editor-err").textContent = "";
+  $("editor-save").disabled = false; // an upload left running in the last editor no longer holds Save
   const F = {};
   const fields = [];
   const text = (name, label, value, extra) => (F[name] = h("input", { type: "text", value: value || "", dir: "auto", ...extra }), h("label", null, label, F[name]));
@@ -1626,25 +1605,28 @@ function uploader(label, accept, optional) {
     $("editor-save").disabled = true;
     prog.hidden = false;
     prog.value = 0;
+    const ed = editing;
     try {
-      const r = await uploadChecked(file, (p) => (prog.value = p), { id: editing.item ? editing.item.id : "" });
+      const r = await uploadChecked(file, (p) => (prog.value = p), { id: ed.item ? ed.item.id : "" });
+      if (editing !== ed) return; // another item's editor is open now: the upload is not for it
       const names = r.files;
-      editing.fp = r.fp;
-      const state = (d) => d.ends_at && d.ends_at < new Date().toISOString().slice(0, 16) ? "ended"
+      ed.fp = r.fp;
+      const state = (d) => d.ends_at && parseDate(d.ends_at, true) < new Date() ? "ended" // ends_at is local time, like status()
         : { published: "on the screens", pending: "waiting for approval", paused: "paused" }[d.status] || d.status;
       twice.replaceChildren(`This looks like the same ${kindOf(file) === "pdf" ? "file" : "picture"} as `,
         ...r.duplicates.flatMap((d, n) => [n ? ", " : "", h("b", { dir: "auto" }, d.title), ` (${state(d)})`]),
         ". Check it is not going up twice; if it is new, carry on.");
       twice.hidden = !r.duplicates.length;
-      editing.media = optional ? names.slice(0, 1) : names;
+      ed.media = optional ? names.slice(0, 1) : names;
       draw();
       schedulePreview();
     } catch (e) {
-      $("editor-err").textContent = e.message;
+      if (editing === ed) $("editor-err").textContent = e.message;
+    } finally {
+      input.value = "";
+      prog.hidden = true;
+      if (editing === ed) $("editor-save").disabled = false; // an old upload must not free Save in another item's editor
     }
-    input.value = "";
-    prog.hidden = true;
-    $("editor-save").disabled = false;
   });
   setTimeout(draw);
   return h("div", { class: "upload" }, h("label", null, label, input), prog, previews, twice);
@@ -1681,14 +1663,18 @@ function galleryUploader() {
     $("editor-err").textContent = "";
     $("editor-save").disabled = true;
     prog.hidden = false;
-    for (let n = 0; n < todo.length; n++) {
+    const ed = editing;
+    for (let n = 0; n < todo.length && editing === ed; n++) { // stop if another item's editor is opened meanwhile
       note.textContent = `Uploading photo ${n + 1} of ${todo.length}…`;
       try {
-        editing.media.push(...(await upload(todo[n], (p) => (prog.value = (n + p) / todo.length))));
+        const names = await upload(todo[n], (p) => (prog.value = (n + p) / todo.length));
+        if (editing !== ed) break;
+        ed.media.push(...names);
         draw();
       } catch (e) { errors.push(`${todo[n].name}: ${e.message}`); }
     }
     prog.hidden = true;
+    if (editing !== ed) return; // an old upload must not free Save in another item's editor
     $("editor-save").disabled = false;
     draw();
     schedulePreview();
@@ -1896,7 +1882,7 @@ $("editor-form").addEventListener("submit", saveEditor);
 $("editor-cancel").addEventListener("click", () => $("editor").close());
 $("editor-preview-btn").addEventListener("click", () => showPreview($("editor-preview").hidden));
 $("editor").addEventListener("close", () => showPreview(false));
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => render().catch((e) => toast(e.message)));
 
 async function start() {
   try {
@@ -1998,7 +1984,7 @@ function renderSheetReview() {
   return [
     h("div", { class: "head" }, h("h1", null, d.id ? "Check the date sheet" : "Check the new date sheet"),
       h("div", { class: "row" },
-        h("button", { onclick: () => { if (confirm("Leave without saving?")) { sheetDraft = null; render(); } } }, "Cancel"),
+        h("button", { onclick: () => { if (confirm("Leave without saving?")) { if (d.pdf) URL.revokeObjectURL(d.pdf); sheetDraft = null; render(); } } }, "Cancel"),
         h("button", { onclick: () => saveSheet(d, false) }, "Save draft"),
         h("button", { class: "primary", onclick: () => saveSheet(d, true) }, icon("check"), editorNeedsOk ? "Send for approval" : "Publish"))),
     summary,
@@ -2024,8 +2010,10 @@ function renderSheetReview() {
 }
 
 async function saveSheet(d, publish) {
+  if (saveSheet.busy) return; // a double click would add the same sheet twice
   if (publish && d.papers.some((p) => p.flag) && !confirm("Some rows in yellow are not ticked as checked. Publish anyway?")) return;
   const body = { title: d.title, papers: d.papers, publish };
+  saveSheet.busy = true;
   try {
     // A corrected sheet for the same exams: the old one must leave the screens, or each class shows two rooms.
     let older = [];
@@ -2035,12 +2023,14 @@ async function saveSheet(d, publish) {
       if (older.length && !confirm(`Also published for these dates: ${older.map((s) => s.title).join(", ")}.\n\nOK takes it off the screens (back to draft). Cancel keeps both on the screens.`)) older = [];
     }
     const r = d.id ? await api("PUT", "datesheets/" + d.id, body) : await api("POST", "datesheets", body);
+    if (!d.id && r.id) d.id = r.id; // if a step below fails, pressing again updates this sheet instead of adding another
     for (const s of older) await api("PUT", "datesheets/" + s.id, { title: s.title, papers: s.papers, publish: false });
     if (d.pdf) URL.revokeObjectURL(d.pdf);
     sheetDraft = null;
     toast(r.status === "published" ? "Published. On exam days the screens show the day's papers." : r.status === "pending" ? "Sent: an admin approves it" : "Saved as a draft");
     render();
   } catch (e) { toast(e.message); }
+  finally { saveSheet.busy = false; }
 }
 
 start();

@@ -2,6 +2,7 @@
 so a power cut loses at most the request that was in flight, never existing data."""
 import json
 import os
+import secrets
 import shutil
 import sqlite3
 import time
@@ -166,7 +167,7 @@ PRIVATE_SETTINGS = {
     "cms_per_day": "20",   # and per calendar day; taps answered from cms.RECENT are free
     "cms_keep_hours": "3",  # a student's summary is kept in memory this long, so a later tap shows it at once; 0 = not kept
 }
-ROTATION = ("notice", "media", "gallery", "countdown")
+ROTATION = ("notice", "media", "gallery", "countdown")  # shown in the main area, one after another
 
 
 def group(kind):
@@ -196,8 +197,27 @@ def fsync_dir(path):
             os.close(fd)
 
 
+def write_atomic(path, data, tmp_dir=None, mode=None):
+    """Write bytes to path the power-cut-safe way: temporary file, fsync, rename, fsync the folder.
+    tmp_dir must be on the same drive as path; mode (e.g. 0o600) is set before anything is written."""
+    tmp = Path(tmp_dir or Path(path).parent) / f".nb-tmp-{secrets.token_hex(4)}"
+    try:
+        with open(tmp, "wb") as f:
+            if mode is not None and os.name == "posix":
+                os.fchmod(f.fileno(), mode)
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    fsync_dir(Path(path).parent)
+
+
 def check_file(path):
     """'ok', or the reason the database file at path is damaged. Other errors (locked, unreadable) raise."""
+    if Path(path).stat().st_size == 0:  # SQLite calls an empty file "ok"; after a power cut it means all is lost
+        return "the file is empty"
     try:
         con = sqlite3.connect(path, timeout=10)
         try:
@@ -219,7 +239,7 @@ def snapshot():
     """Copy the live database into BACKUP_DIR and keep the newest BACKUP_KEEP copies."""
     old = snapshots()
     n = int(old[-1].stem[5:]) + 1 if old else 1
-    tmp = config.TMP_DIR / f"snap-{n}.db"
+    tmp = config.TMP_DIR / f"snap-{n}-{secrets.token_hex(4)}.db"  # the hourly snapshot and a restore may run at once
     copy_db(tmp)
     dest = config.BACKUP_DIR / f"snap-{n:06d}.db"
     os.replace(tmp, dest)
@@ -281,7 +301,8 @@ def init():
         d.mkdir(parents=True, exist_ok=True)
     state, message = "ok", None
     if not config.DB_PATH.exists() or check_file(config.DB_PATH) != "ok":
-        if config.DB_PATH.exists() or snapshots():
+        # An empty file with no snapshots is a first start cut short, not a loss (media then decides below)
+        if (config.DB_PATH.exists() and config.DB_PATH.stat().st_size) or snapshots():
             state, message = "recovered", recover()
         else:
             state = "new"
@@ -328,15 +349,18 @@ def prepare(con):
         raise
 
 
-def restore_from(path):
+def restore_from(path, keep=None):
     """Replace the live database with the one at path. SQLite's backup API writes it as one transaction,
-    so open connections and a power cut mid-way are both safe."""
-    src, dst = sqlite3.connect(path), connect()
+    so open connections and a power cut mid-way are both safe. keep: settings that stay as they are now.
+    path is a temporary copy: it is changed first."""
+    src, dst = sqlite3.connect(path, isolation_level=None), connect()
     try:
+        # All changes go into the copy first, so no moment (or power cut) has the backup's old logins,
+        # its recovery note or its old backup keys live.
+        prepare(src)
+        set_settings(src, {**(keep or {}), "recovery_note": ""})
+        src.execute("DELETE FROM sessions")
         src.backup(dst)
-        prepare(dst)
-        dst.execute("UPDATE settings SET value = '' WHERE key = 'recovery_note'")
-        dst.execute("DELETE FROM sessions")
     finally:
         src.close()
         dst.close()

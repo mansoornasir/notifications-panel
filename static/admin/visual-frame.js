@@ -30,6 +30,7 @@
 
   let shownId = null;
   let isAdmin = false;
+  let all = []; // every item, paused and programme ones too: the side panel may pick any of them
   let drawing = false; // a redraw removes the focused box: that is not an edit
   let stale = false;    // new data arrived while a box was being typed in: redraw once it loses focus
   const typing = () => document.hasFocus() && !!document.activeElement && !!document.activeElement.closest(".ed");
@@ -37,6 +38,7 @@
 
   function setData(settings, items, admin, showId) {
     isAdmin = admin;
+    all = items;
     if (typing()) { // never redraw under someone's cursor (e.g. the previous field's save just finished)
       stale = true;
       if (showId !== undefined) shownId = showId;
@@ -44,7 +46,9 @@
     }
     stale = false;
     // Frozen board: no animation, no alert overlay, no night sleep, whatever the real settings say.
-    serverData = data = { settings: { ...settings, motion: "off", emergency: "", sleep_from: "", sleep_until: "" }, items };
+    // Like /api/display: no paused items, and no notices meant only for some programmes' card taps.
+    const shown = items.filter((i) => i.status !== "paused" && !(i.programmes || []).length);
+    serverData = data = { settings: { ...settings, motion: "off", emergency: "", sleep_from: "", sleep_until: "" }, items: shown };
     tickerText = null;
     drawing = true;
     try {
@@ -62,7 +66,7 @@
     const slides = buildSlides();
     let s = slides.find((x) => x.item.id === id);
     if (!s) {
-      const it = data.items.find((i) => i.id === id && ROTATION.includes(i.kind));
+      const it = all.find((i) => i.id === id && ROTATION.includes(i.kind)); // a paused one is drawn anyway, so it can be edited
       if (it) s = { item: it, file: it.media[0] || null, key: "x" };
     }
     s = s || slides[0];
@@ -131,7 +135,7 @@
   function valueOf(node) {
     const field = node.dataset.field;
     if (field === "name" || field === "subtitle") return data.settings[field] || "";
-    const it = data.items.find((i) => i.id === +node.closest("[data-id]").dataset.id);
+    const it = all.find((i) => i.id === +node.closest("[data-id]").dataset.id);
     return it ? it[field] || "" : "";
   }
 

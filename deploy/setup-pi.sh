@@ -52,6 +52,7 @@ fi
 
 APP=/data/notice-board/app
 ME="$(id -un)"
+put() { cat > "$1.new" && sync && mv "$1.new" "$1" && sync; }   # never write a file in place
 
 echo "== Packages"
 PKGS=(chromium fake-hwclock curl unzip wlr-randr openssl v4l-utils iputils-arping)   # recent Pi OS images ship without Chromium; v4l-utils: cec-ctl (TV standby); arping: network watchdog
@@ -73,9 +74,9 @@ sudo chown -R "$ME": /data/notice-board
   if [ -n "$SERVER" ]; then echo "NB_SERVER=$SERVER"; fi
   if [ -n "$ROTATE" ]; then echo "ROTATE=$ROTATE"; fi
   if [ -n "$SCREEN" ]; then echo "SCREEN=$SCREEN"; fi
-} > /data/notice-board/screen.conf
+} | put /data/notice-board/screen.conf
 # The options of this run, one per line: deploy/recover.sh replays them on a new SD card.
-printf '%s\n' "${OPTIONS[@]}" | sed '/^$/d' > /data/notice-board/setup-args
+printf '%s\n' "${OPTIONS[@]}" | sed '/^$/d' | put /data/notice-board/setup-args
 
 if [ -z "$SERVER" ]; then
   echo "== Control panel access"
@@ -97,7 +98,7 @@ if [ -z "$SERVER" ]; then
     if [ -n "$ALLOW" ]; then echo "ADMIN_ALLOW=\"$ALLOW\""; fi
     if [ -n "$HTTPS" ]; then echo "TLS_CERT=$TLS/cert.pem"; echo "TLS_KEY=$TLS/key.pem"; fi
     if [ -n "$PUSH_URL" ]; then echo "PUSH_PORT=8081"; echo "PUSH_URL=$PUSH_URL"; fi
-  } > /data/notice-board/server.conf
+  } | put /data/notice-board/server.conf
 
   echo "== Clock button in the control panel"
   # A root-owned copy (the app folder belongs to the desktop user, who must not be able to change it),
@@ -186,7 +187,8 @@ fi
 
 echo "== Auto-repair filesystem on boot"
 CMDLINE=/boot/firmware/cmdline.txt
-grep -q "fsck.repair=yes" "$CMDLINE" || sudo sed -i 's/$/ fsck.repair=yes/' "$CMDLINE"
+# sync: /boot is FAT, with no journal; a power cut before the write reaches the card could leave no boot line
+grep -q "fsck.repair=yes" "$CMDLINE" || { sudo sed -i 's/$/ fsck.repair=yes/' "$CMDLINE" && sync; }
 
 echo
 echo "Time zone: $(timedatectl show -p Timezone --value 2>/dev/null) (sleep hours and expiry use it; change with sudo timedatectl set-timezone ...)"

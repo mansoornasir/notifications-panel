@@ -180,9 +180,12 @@ def run():
         r = get(c, "/api/backup")
         if c["board"] != board:
             log(folder, f"The board moved: found it at {c['board']}")
-        name = re.search(r'filename="(notice-board-backup-\d{4}-\d\d-\d\d\.zip\.gpg)"', r.getheader("Content-Disposition", ""))
+        sent = re.search(r'filename="notice-board-backup-\d{4}-\d\d-\d\d\.zip\.gpg"', r.getheader("Content-Disposition", ""))
+        # Named by this PC's date, not the board's: recover.sh takes the newest name, and a board clock that
+        # was ahead once would make an old copy win.
+        name = f"notice-board-backup-{time.strftime('%Y-%m-%d')}.zip.gpg"
         size, want = int(r.getheader("Content-Length", "-1")), r.getheader("X-Backup-SHA256", "")
-        if not name or size < 0 or not want:
+        if not sent or size < 0 or not want:
             raise RuntimeError("the board sent no copy (an older version of the board?)")
         if shutil.disk_usage(folder).free < size + (1 << 30):
             raise RuntimeError(f"not enough space here for the copy ({size >> 20} MB, and 1 GB to spare)")
@@ -197,7 +200,7 @@ def run():
         # The copy is encrypted, so it can't be opened here: its length and checksum show it arrived whole.
         if got != size or h.hexdigest() != want:
             raise RuntimeError(f"the download was cut off or damaged ({got} of {size} bytes)")
-        os.replace(tmp, folder / name[1])
+        os.replace(tmp, folder / name)
         fd = os.open(folder, os.O_RDONLY)
         os.fsync(fd)
         os.close(fd)
@@ -206,7 +209,7 @@ def run():
         # Old copies go only now that the new one is known to be whole.
         for old in copies(folder)[:-int(c["keep"])]:
             old.unlink()
-        log(folder, f"OK  {name[1]} ({size >> 20} MB)")
+        log(folder, f"OK  {name} ({size >> 20} MB)")
         return 0
     except (OSError, RuntimeError, http.client.HTTPException) as e:
         log(folder, f"FAILED  {e}")

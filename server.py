@@ -50,7 +50,9 @@ TYPES = {
 UPLOAD_KIND = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image", ".gif": "image",
                ".pdf": "pdf", ".mp4": "video", ".webm": "video"}
 MEDIA_NAME = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png|webp|gif|mp4|webm)$")
-ROTATION_KINDS = ("notice", "media", "gallery", "countdown")  # shown in the main area, one after another
+# Settings of the laptop and office PC backups: a restore keeps the board's own (a key turned off stays off)
+BACKUP_KEY_SETTINGS = ("laptop_key_hash", "laptop_last", "laptop_since", "pc_key_hash", "pc_last", "pc_since", "pc_allow",
+                       "pc_pass_used")
 KINDS = {"notice", "media", "gallery", "countdown", "event", "calendar", "ticker", "lostfound", "counsel",
          "classchange", "helpline", "blood", "achievement"}
 GALLERY_MAX = 60  # photos in one gallery (admin.js has the same number)
@@ -210,6 +212,9 @@ def check_password(pw, stored):
     return hmac.compare_digest(hash_password(pw, bytes.fromhex(salt)), stored)
 
 
+DUMMY_HASH = hash_password(secrets.token_hex(8))
+
+
 def token_hash(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -217,10 +222,14 @@ def token_hash(token):
 fsync_dir = db.fsync_dir
 
 
+DATE_FORM = re.compile(r"\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d)?)?")
+
+
 def clean_date(v, field):
     if v in (None, ""):
         return None
-    if not isinstance(v, str) or len(v) > 25:
+    # Only the forms the code compares as text: fromisoformat also takes 20261210 or 2026-W50-4, which sort wrong
+    if not isinstance(v, str) or not DATE_FORM.fullmatch(v):
         raise ApiError(400, f"Bad date in {field}")
     try:
         datetime.fromisoformat(v)
@@ -300,7 +309,7 @@ def clean_slots(slots, kind):
         if not isinstance(s, dict) or s.get("d") not in range(7) or isinstance(s.get("d"), bool):
             raise ApiError(400, "Choose a day for each time")
         a, b = s.get("from"), s.get("to")
-        if not all(isinstance(t, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t) for t in (a, b)):
+        if not all(isinstance(t, str) and HHMM.fullmatch(t) for t in (a, b)):
             raise ApiError(400, "Give a start and an end time for each day")
         if b <= a:
             raise ApiError(400, "The end time must be after the start time")
@@ -337,7 +346,7 @@ def validate_item(data):
         "priority": data.get("priority") or "normal",
         "link": clean_text(data.get("link"), "Link", 300),
     }
-    out["pinned"] = 1 if kind in ROTATION_KINDS and data.get("pinned") else 0
+    out["pinned"] = 1 if kind in db.ROTATION and data.get("pinned") else 0
     if out["pinned"]:
         out["priority"] = "urgent"  # an emergency event is always red
     out["attention"] = 1 if out["priority"] == "urgent" and data.get("attention") else 0
@@ -433,7 +442,7 @@ def clean_settings(data):
     if "exam_papers" in new and not (new["exam_papers"].isdigit() and 4 <= int(new["exam_papers"]) <= 15):
         raise ApiError(400, "Papers on one slide must be between 4 and 15")
     for k in ("sleep_from", "sleep_until", "jamaat_fajr", "jamaat_zuhr", "jamaat_asr", "jamaat_maghrib", "jamaat_isha"):
-        if new.get(k) and not HHMM.match(new[k]):
+        if new.get(k) and not HHMM.fullmatch(new[k]):
             raise ApiError(400, "Times must look like 22:00")
     if new.get("accent") and not re.fullmatch(r"#[0-9a-fA-F]{6}", new["accent"]):
         raise ApiError(400, "Accent must be a colour like #1f6feb")
@@ -541,7 +550,13 @@ def restore_backup(rfile, length):
         with z:
             restore_files(z, tok, dbtmp)
         fsync_dir(config.MEDIA_DIR)
-        db.restore_from(dbtmp)
+        con = db.connect()
+        try:  # a key turned off (lost laptop) must not come back with an older zip
+            now = db.get_settings(con)
+            keep = {k: now.get(k, "") for k in BACKUP_KEY_SETTINGS}
+        finally:
+            con.close()
+        db.restore_from(dbtmp, keep)
         db.snapshot()
     except zipfile.BadZipFile:
         raise ApiError(400, "The backup zip is damaged.")
@@ -750,6 +765,13 @@ def panel_warnings(con, admin):
         if laptop_on and last and last < time.strftime("%Y-%m-%d", time.localtime(t - 3 * 86400)):
             out.append(["warn", f"The laptop backup has not taken a copy since {last}. Is the laptop switched on and on"
                                 " the campus network? Its backup-log.txt says why."])
+        if cms.FORGET_HELD:
+            out.append(["warn", f"{cms.FORGET_HELD} students' cards look unused, more than half of all students, so the"
+                                " board removed nobody. Is the clock right? If they really left, remove them in"
+                                " Student cards (A batch graduates)."])
+        if pc_on and not config.PC_PASS.is_file():  # e.g. a board rebuilt from a plain zip: gpg can't encrypt
+            out.append(["warn", "The office PC backup has no password on this board, so it can't make copies."
+                                " Set up office PC backup again (Settings > Backup)."])
         last = s.get("pc_last", "")[:10] or s.get("pc_since", "")
         if pc_on and last and last < time.strftime("%Y-%m-%d", time.localtime(t - 3 * 86400)):
             out.append(["warn", f"The office PC backup has not taken a copy since {last}. Is the PC switched on and on"
@@ -876,6 +898,39 @@ def login_reserve(ip, username, known=False):
     return list(limits), 0
 
 
+SIGNUP_MAX = 300
+SIGNUPS = {}  # address -> times of new phone sign-ups in the last hour (FAILS_LOCK)
+
+
+def pc_pass_used(con):
+    """"1" once the office PC has taken a copy with the current password: then it is never shown again.
+    pc_last counts too, for boards from before pc_pass_used; both places that clear pc_last keep this."""
+    s = db.get_settings(con)
+    return "1" if s.get("pc_pass_used") == "1" or s.get("pc_last") else ""
+
+
+def signup_allowed(addr):
+    """At most SIGNUP_MAX new phones an hour from one address, so a script needs days, not minutes, to fill
+    MAX_SUBS with made-up sign-ups and lock real students out. An IPv6 address counts by its /64: one phone
+    owns a whole /64 and could change address for every sign-up. shortcut: a whole campus behind one address
+    shares the limit; it is set high for a class signing up together. Lower it if made-up sign-ups show up."""
+    try:
+        if ipaddress.ip_address(addr).version == 6:
+            addr = str(ipaddress.ip_network(addr + "/64", strict=False))
+    except ValueError:
+        pass  # a junk CF-Connecting-IP header: counted as it is
+    now = time.time()
+    with FAILS_LOCK:
+        for k in list(SIGNUPS):
+            SIGNUPS[k] = [t for t in SIGNUPS[k] if now - t < 3600]
+            if not SIGNUPS[k]:
+                del SIGNUPS[k]
+        if len(SIGNUPS.get(addr, ())) >= SIGNUP_MAX:
+            return False
+        SIGNUPS.setdefault(addr, []).append(now)
+    return True
+
+
 def login_succeeded(keys):
     with FAILS_LOCK:
         for k in keys:
@@ -915,10 +970,7 @@ def setup_code(con):
     code = path.read_text().strip() if path.exists() else ""
     if not re.fullmatch(r"[0-9a-f]{10}", code):  # a power cut can leave the file empty: "" would mean no code
         code = secrets.token_hex(5)
-        tmp = config.TMP_DIR / ("setup-code-" + secrets.token_hex(4))
-        tmp.write_text(code)
-        db.fsync_file(tmp)
-        os.replace(tmp, path)
+        db.write_atomic(path, code.encode(), config.TMP_DIR)
     return code
 TLS_ON = False  # set by main() once the HTTPS listener is running
 
@@ -927,12 +979,15 @@ TLS_ON = False  # set by main() once the HTTPS listener is running
 
 def app_files():
     """The app's own files: what deploy/push.sh copies (no data, hidden files or __pycache__)."""
+    # Without DATA_DIR set (a dev PC or a test box) the board's keys sit in the app folder: never in a plain zip
+    private = {p.resolve() for p, _ in secret_files()} | {(config.CONF_DIR / d).resolve() for d in ("gnupg", "tls")}
     for top, dirs, files in os.walk(config.APP_DIR):
         rel = Path(top).relative_to(config.APP_DIR)
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__pycache__"
-                         and not (rel == Path(".") and d == "data") and Path(top, d).resolve() != config.DATA_DIR)
+                         and not (rel == Path(".") and d == "data") and Path(top, d).resolve() != config.DATA_DIR
+                         and Path(top, d).resolve() not in private)
         for f in sorted(files):
-            if not f.startswith("."):
+            if not f.startswith(".") and Path(top, f).resolve() not in private:
                 yield Path(top, f), (rel / f).as_posix()
 
 
@@ -940,7 +995,8 @@ def secret_files():
     """(file, name in the zip) of the board's keys that exist: the student-card key, the Drive sign-in, the
     HTTPS certificate and the GitHub update key. Only the office PC copy carries them, and only encrypted
     (pc_backup_file), so recover.sh can put them back (decided 2026-12-10)."""
-    files = [(cms.KEY_PATH, "cms.key"), (config.CLOUD_CONF, "rclone.conf")]
+    # pc-backup.pass too: whoever opens the copy knows it already, and a rebuilt board then keeps making copies
+    files = [(cms.KEY_PATH, "cms.key"), (config.CLOUD_CONF, "rclone.conf"), (config.PC_PASS, "pc-backup.pass")]
     files += [(config.CONF_DIR / n, n) for n in ("update-key", "update-key.pub", "update-known-hosts", "update.conf")]
     files += [(config.CONF_DIR / "tls" / n, "tls/" + n) for n in ("key.pem", "cert.pem", "openssl.cnf")]
     return [(p, "secrets/" + n) for p, n in files if p.is_file()]
@@ -989,10 +1045,26 @@ def write_backup_zip(fileobj, keys=False):
         snap.unlink(missing_ok=True)
 
 
+def backup_size():
+    """Bytes a full backup zip can take: the database and all media, plus room to spare."""
+    return config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
+
+
+def check_db():
+    """A damaged database must not go into a backup: pruning would replace the good copies with it, day by day."""
+    why = db.check_file(config.DB_PATH)
+    if why != "ok":
+        raise ApiError(500, f"No backup made: the database is damaged ({why}). Restore the newest good backup"
+                            " (README, Recovery).")
+
+
 def pc_backup_file():
     """Today's full backup with the board's keys, encrypted with the office PC password (gpg, AES-256), as a
     file in TMP_DIR for the caller to send and delete. The clear zip only ever streams into gpg."""
-    need = config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
+    check_db()
+    if not config.PC_PASS.is_file():
+        raise ApiError(409, "The board has no office PC backup password. Set up office PC backup again (Settings > Backup).")
+    need = backup_size()
     if shutil.disk_usage(config.TMP_DIR).free < need + config.MIN_FREE_BYTES:
         raise ApiError(507, f"Not enough space on the board for the backup (needs {need >> 20} MB free)")
     home = config.CONF_DIR / "gnupg"  # gpg's own folder; it holds no key
@@ -1023,7 +1095,7 @@ def pc_backup_file():
     return out
 
 
-USB_STATUS = {"folder": "", "last": "", "error": ""}
+USB_STATUS = {"folder": "", "last": "", "error": "", "retry_at": 0}  # retry_at: time.monotonic(), as CLOUD_STATUS
 TLS_ERROR = ""  # why HTTPS did not start, shown in Settings
 
 
@@ -1049,15 +1121,7 @@ def usb_backup(folder, keep=None):
     # The rebuild script sits next to the zips, so a dead SD card needs only this stick (README, "SD card died").
     script = (config.APP_DIR / "deploy" / "recover.sh").read_bytes()
     if not (folder / "recover.sh").is_file() or (folder / "recover.sh").read_bytes() != script:
-        tmp = folder / f".nb-tmp-{secrets.token_hex(4)}"
-        try:
-            with open(tmp, "wb") as f:
-                f.write(script)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp, folder / "recover.sh")
-        finally:
-            tmp.unlink(missing_ok=True)
+        db.write_atomic(folder / "recover.sh", script)  # its .nb-tmp-* name is swept above after a power cut
     name = f"notice-board-backup-{time.strftime('%Y-%m-%d')}.zip"
     zips = sorted(folder.glob("notice-board-backup-*.zip"))
     # Dated after today: made while the clock was set ahead by mistake (since fixed). recover.sh takes the
@@ -1065,9 +1129,10 @@ def usb_backup(folder, keep=None):
     ahead = [p for p in zips if p.name > name]
     if (folder / name).exists() and not ahead:
         return None
+    check_db()  # before the pruning below
     for p in [p for p in zips if p.name < name][:-(keep - 1) or None]:
         p.unlink()  # make room first: keep-1 old copies plus the new one
-    need = config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
+    need = backup_size()
     if shutil.disk_usage(folder).free < need:
         raise OSError(f"Not enough space on the USB drive (needs {need >> 20} MB free)")
     tmp = folder / f".nb-tmp-{secrets.token_hex(4)}"
@@ -1088,7 +1153,7 @@ def usb_backup(folder, keep=None):
     return name
 
 
-CLOUD_STATUS = {"on": False, "last": "", "error": ""}
+CLOUD_STATUS = {"on": False, "last": "", "error": "", "retry_at": 0}
 
 
 def rclone(*args, timeout=300):
@@ -1099,9 +1164,23 @@ def rclone(*args, timeout=300):
     return r.stdout
 
 
+# The Drive zip and the office PC copy each need room for a whole backup on /data: one at a time, or the two
+# could fill the stick together (database writes would fail until they are gone).
+BIG_ZIP = threading.Lock()
+
+
 def cloud_backup(keep=None):
     """Upload today's backup zip to Google Drive (rclone encrypts it) unless it is already there, and keep
     the newest `keep` copies. Returns today's file name."""
+    if not BIG_ZIP.acquire(blocking=False):
+        raise OSError("the office PC copy is being made; trying again later")
+    try:
+        return _cloud_backup(keep)
+    finally:
+        BIG_ZIP.release()
+
+
+def _cloud_backup(keep):
     keep = keep or config.CLOUD_KEEP
     name = f"notice-board-backup-{time.strftime('%Y-%m-%d')}.zip"
     files = rclone("lsf", "--files-only", config.CLOUD_REMOTE).split()
@@ -1115,20 +1194,34 @@ def cloud_backup(keep=None):
     have = sorted(n for n in files if n.startswith("notice-board-backup-") and n.endswith(".zip"))
     if name in have and not [n for n in have if n > name]:
         return name
-    need = config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
+    check_db()
+    if time.monotonic() < CLOUD_STATUS["retry_at"]:  # the last upload failed (Drive full?): see below
+        raise OSError(CLOUD_STATUS["error"] or "the last upload failed; trying again later")
+    need = backup_size()
     if shutil.disk_usage(config.TMP_DIR).free < need + config.MIN_FREE_BYTES:
         raise OSError(f"Not enough space on the board for the backup zip (needs {need >> 20} MB free)")
+    # The oldest go before the upload, down to keep - 1, so a Drive that holds 7 copies but not 8 doesn't stay
+    # full for good. Deleted for good, not to Drive's Trash: trashed files count against the 15 GB for 30 days.
+    gone = lambda n: rclone("--drive-use-trash=false", "deletefile", config.CLOUD_REMOTE + n)
+    for n in [n for n in have if n < name][:-(keep - 1) or None]:
+        gone(n)
     tmp = config.TMP_DIR / f"cloud-{secrets.token_hex(8)}.zip"  # db.sweep() removes it after a power cut
     try:
         with open(tmp, "wb") as f:
             write_backup_zip(f)
-        rclone("copyto", str(tmp), config.CLOUD_REMOTE + name, timeout=3 * 3600)
+        try:
+            rclone("copyto", str(tmp), config.CLOUD_REMOTE + name, timeout=3 * 3600)
+        except Exception:
+            # With Drive full, every hour would write the whole zip to the data stick again (gigabytes a day).
+            # Wait 6 hours instead.
+            CLOUD_STATUS["retry_at"] = time.monotonic() + 6 * 3600
+            raise
+        CLOUD_STATUS["retry_at"] = 0
     finally:
         tmp.unlink(missing_ok=True)
-    # Dated after today (clock was set ahead by mistake) go too, as on the USB stick; then the oldest.
-    old = [n for n in have if n < name]
-    for n in [n for n in have if n > name] + old[:-(keep - 1) or None]:
-        rclone("deletefile", config.CLOUD_REMOTE + n)
+    # Dated after today (clock was set ahead by mistake) go only once today's copy is up, as on the USB stick.
+    for n in [n for n in have if n > name]:
+        gone(n)
     return name
 
 
@@ -1464,7 +1557,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect("/display")
             if parts[0] in ("display", "admin") and len(parts) == 1:
                 return self.serve_file(config.STATIC_DIR / parts[0] / "index.html")
-            if parts[0] in STATIC_ROOTS and len(parts) == 2 and not parts[1].startswith("."):
+            # no backslash: on Windows (dev PC) x\..\..\data\app.db would climb out of the folder;
+            # no colon: there C:server.py is a file in the working folder, wherever the path points
+            if parts[0] in STATIC_ROOTS and len(parts) == 2 and not parts[1].startswith(".") and not set("\\:") & set(parts[1]):
                 return self.serve_file(config.STATIC_DIR / parts[0] / parts[1])
             if parts[0] == "media" and len(parts) == 2 and MEDIA_NAME.match(parts[1]):
                 return self.serve_file(config.MEDIA_DIR / parts[1], immutable=True)
@@ -1589,20 +1684,17 @@ class Handler(BaseHTTPRequestHandler):
         self.require_staff()
 
         # The office PC (deploy/pc-backup.py) gets only encrypted copies with its own key, and recover.sh beside them.
-        if route in (("GET", "backup"), ("GET", "backup/recover.sh")) and self.headers.get("Authorization", "").startswith("Bearer "):
-            s = db.get_settings(self.db)
-            want = s.get("pc_key_hash", "")
-            if want and hmac.compare_digest(token_hash(self.headers["Authorization"][7:].strip()), want):
+        # The laptop backup task (deploy/laptop-backup.ps1) downloads with its key instead of a login.
+        auth = self.headers.get("Authorization", "")
+        if route in (("GET", "backup"), ("GET", "backup/recover.sh")) and auth.startswith("Bearer "):
+            s, key = db.get_settings(self.db), token_hash(auth[7:].strip())
+            if s.get("pc_key_hash") and hmac.compare_digest(key, s["pc_key_hash"]):
                 if s.get("pc_allow") and self.client_address[0] != s["pc_allow"]:
                     raise ApiError(403, "This backup key works only from the office PC's address (Settings > Backup)")
                 if route[1] == "backup/recover.sh":
                     return self.serve_file(config.APP_DIR / "deploy" / "recover.sh")
                 return self.send_pc_backup()
-
-        # The laptop backup task (deploy/laptop-backup.ps1) downloads with its key instead of a login.
-        if route == ("GET", "backup") and self.headers.get("Authorization", "").startswith("Bearer "):
-            want = db.get_settings(self.db).get("laptop_key_hash", "")
-            if not want or not hmac.compare_digest(token_hash(self.headers["Authorization"][7:].strip()), want):
+            if route[1] != "backup" or not s.get("laptop_key_hash") or not hmac.compare_digest(key, s["laptop_key_hash"]):
                 raise ApiError(401, "Wrong or old backup key")
             self.send_backup()
             if self.command != "HEAD":  # only reached when the whole zip was sent
@@ -1641,6 +1733,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie(uid)])
 
         if route == ("POST", "login"):
+            self.BUMPS = False  # logging in or out changes nothing on the screens (and anyone can call logout)
             data = self.read_json()
             username = (data.get("username") or "admin").strip()
             known = self.db.execute(
@@ -1650,7 +1743,8 @@ class Handler(BaseHTTPRequestHandler):
             if not keys:
                 raise ApiError(429, f"Too many failed logins. Try again in {int(wait // 60) + 1} minutes.")
             user = db.get_user(self.db, username=username)
-            if not user or not check_password(data.get("password") or "", user["password_hash"]):
+            # a made-up hash for unknown names: the same scrypt time, so timing does not show which names exist
+            if not check_password(data.get("password") or "", user["password_hash"] if user else DUMMY_HASH) or not user:
                 time.sleep(1)  # slow down guessing
                 raise ApiError(401, "Wrong user name or password")
             login_succeeded(keys)
@@ -1658,6 +1752,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True}, extra_headers=[self.new_session_cookie(user["id"])])
 
         if route == ("POST", "logout"):
+            self.BUMPS = False
             tok = self.session_token()
             if tok:
                 self.db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(tok),))
@@ -1765,7 +1860,7 @@ class Handler(BaseHTTPRequestHandler):
                         old[same(i["title"])] = i
             updates = [(old[same(i["title"])], i) for i in items if same(i["title"]) in old]
             for o, i in updates:
-                if o["status"] == "published" and self.needs_approval():
+                if o["status"] in ("published", "paused") and self.needs_approval():
                     errors.append(f"{i['title']} is already in the list. While approval is on, only an admin can change it.")
             if self.query.get("commit"):
                 if errors:
@@ -1790,7 +1885,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == "POST" and m[2] == "/move":
                 db.move_item(self.db, item_id, -1 if self.read_json().get("dir") == "up" else 1)
                 return self.send_json({"ok": True})
-            if method in ("PUT", "DELETE") and not m[2] and old["status"] == "published" and self.needs_approval():
+            if method in ("PUT", "DELETE") and not m[2] and old["status"] in ("published", "paused") and self.needs_approval():
                 # Otherwise an editor could take down (or, with its files, destroy) approved content unreviewed.
                 raise ApiError(403, "While approval is on, only an admin can change or delete a published item."
                                     " Add a new one instead; an admin approves it and removes the old one.")
@@ -1809,7 +1904,7 @@ class Handler(BaseHTTPRequestHandler):
                     db.set_status(self.db, item_id, "paused" if on else "published")
                     self.log("paused" if on else "resumed", describe(old))
                     return self.send_json({"ok": True})
-                if old["kind"] not in ROTATION_KINDS:
+                if old["kind"] not in db.ROTATION:
                     raise ApiError(400, "Only a notice, poster, gallery or countdown can be an emergency event")
                 if on:  # with no end date, only until the end of today, like the editor's checkbox (the display makes it red)
                     self.db.execute("UPDATE items SET pinned = 1, ends_at = COALESCE(ends_at, ?) "
@@ -1827,6 +1922,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(409, "The board's clock is wrong. Fix it first (see the warning at the top).")
                 if old["status"] != "published" or not is_live(old, time.strftime("%Y-%m-%dT%H:%M")):
                     raise ApiError(400, "Only an item that is showing now can be sent to phones")
+                if old["programmes"]:  # phones and the push page are for everyone, like the screens
+                    raise ApiError(400, "A notice for some programmes can't be sent to phones: students see it when they tap their card")
                 if not push.send_all(old, db.get_settings(self.db), me["username"]):
                     raise ApiError(409, "Another message is still being sent. Try again in a minute.")
                 return self.send_json({"ok": True, "subscribers": push.subscriber_count(self.db)})
@@ -1861,8 +1958,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"settings": {k: s.get(k, "") for k in keys},
                                    "disk_free": du.free, "disk_total": du.total, "screens": screens,
                                    "recovery_note": s.get("recovery_note", "") if me["role"] == "admin" else "",
-                                   "usb_backup": USB_STATUS if me["role"] == "admin" else None,
-                                   "cloud_backup": dict(CLOUD_STATUS, check=s.get("cloud_check", ""))
+                                   "usb_backup": dict(USB_STATUS, retry_at=None) if me["role"] == "admin" else None,
+                                   "cloud_backup": dict(CLOUD_STATUS, retry_at=None, check=s.get("cloud_check", ""))
                                    if me["role"] == "admin" else None,
                                    "laptop_backup": {"on": bool(s.get("laptop_key_hash")), "last": s.get("laptop_last", "")}
                                    if me["role"] == "admin" else None,
@@ -1956,7 +2053,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True})
 
         if route == ("DELETE", "pc-backup"):
-            db.set_settings(self.db, {"pc_key_hash": "", "pc_last": "", "pc_since": ""})
+            db.set_settings(self.db, {"pc_key_hash": "", "pc_last": "", "pc_since": "", "pc_pass_used": pc_pass_used(self.db)})
             self.log("turned off office PC backup")
             return self.send_json({"ok": True})
 
@@ -1970,6 +2067,7 @@ class Handler(BaseHTTPRequestHandler):
             if length is None:
                 raise ApiError(411, "Length required")
             restore_backup(self.rfile, int(length))
+            cms.RECENT.clear()  # a card lost in the backup must not open from the old tap cache
             # Sessions and accounts now come from the backup: everyone logs in again.
             db.log(self.db, me["username"], "restored a backup")
             return self.send_json({"ok": True}, extra_headers=[
@@ -2072,9 +2170,12 @@ class Handler(BaseHTTPRequestHandler):
                     return True
                 return False
             for cell in (importer._text(c) for row in rows for c in row):
-                if cell and not look(cell):  # "BSSE 210001" as a whole; else each word: "BSSE-210001 (struck off)"
-                    for word in cell.split():
-                        look(word)
+                # Each word first: "BSSE-210001 BSSE-210002" or "BSSE-210001 (struck off)"; else the whole cell:
+                # "BSSE 210001". sum(), not any(): every word is looked at.
+                if len(cell.split()) > 1 and sum(look(w) for w in cell.split()):
+                    continue
+                if cell:
+                    look(cell)
             regs = sorted(found.values())
             if self.query.get("count") is None:
                 return self.send_json({"reg_nos": regs, "not_enrolled": sorted(missing.values())})
@@ -2247,7 +2348,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, "There must be at least one admin")
                 if pw and len(pw) < 8:
                     raise ApiError(400, "Password must be at least 8 characters")
-                self.db.execute("UPDATE users SET role = ? WHERE id = ?", (role, target["id"]))
+                # One statement that checks and writes: two admins demoting each other at once can't leave none
+                if not self.db.execute("UPDATE users SET role = ? WHERE id = ? AND (? = 'admin' OR EXISTS (SELECT 1 FROM users"
+                                       " WHERE role = 'admin' AND id != ?))", (role, target["id"], role, target["id"])).rowcount:
+                    raise ApiError(400, "There must be at least one admin")
                 if pw:
                     self.db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(pw), target["id"]))
                 if pw or role != target["role"]:
@@ -2259,8 +2363,10 @@ class Handler(BaseHTTPRequestHandler):
             if method == "DELETE":
                 if last_admin:
                     raise ApiError(400, "There must be at least one admin")
+                if not self.db.execute("DELETE FROM users WHERE id = ? AND (role != 'admin' OR EXISTS (SELECT 1 FROM users"
+                                       " WHERE role = 'admin' AND id != ?))", (target["id"], target["id"])).rowcount:
+                    raise ApiError(400, "There must be at least one admin")
                 self.db.execute("DELETE FROM sessions WHERE user_id = ?", (target["id"],))
-                self.db.execute("DELETE FROM users WHERE id = ?", (target["id"],))
                 self.log("removed user", target["username"])
                 return self.send_json({"ok": True})
 
@@ -2268,27 +2374,30 @@ class Handler(BaseHTTPRequestHandler):
 
     def pc_script(self):
         """deploy/pc-backup.py filled in like the laptop script, with its own key (making one turns off any earlier
-        one), and the password its copies are encrypted with: made on first use and returned only then."""
+        one), and the password its copies are encrypted with: made on first use, and shown again until the PC has
+        taken its first copy (the first answer can get lost). Never after that, even when set up again: pc_last
+        is cleared by every setup, so pc_pass_used remembers it."""
         board, pin = self.backup_target()
-        password = ""
-        if not config.PC_PASS.is_file():
+        # Read first: a missing file must fail before a password nobody was shown is saved
+        py = (config.APP_DIR / "deploy" / "pc-backup.py").read_text(encoding="ascii")
+        sh = (config.APP_DIR / "deploy" / "setup-office-pc.sh").read_text(encoding="ascii")
+        password, used = "", pc_pass_used(self.db)
+        if config.PC_PASS.is_file():
+            if not used:
+                password = config.PC_PASS.read_text(encoding="ascii").strip()
+        else:
             # 20 letters and digits that can't be misread (no 0/O, 1/l/I): about 100 bits, in groups of 5.
             abc = "abcdefghijkmnpqrstuvwxyz23456789"
             password = "-".join("".join(secrets.choice(abc) for _ in range(5)) for _ in range(4))
-            tmp = config.TMP_DIR / ("pc-pass-" + secrets.token_hex(4))
-            tmp.write_text(password + "\n", encoding="ascii")
-            if os.name == "posix":
-                os.chmod(tmp, 0o600)
-            db.fsync_file(tmp)
-            os.replace(tmp, config.PC_PASS)
-            db.fsync_dir(config.PC_PASS.parent)
+            # the temporary file in TMP_DIR, not next to it: a stray one in CONF_DIR would go into plain zips
+            db.write_atomic(config.PC_PASS, (password + "\n").encode("ascii"), config.TMP_DIR, 0o600)
+            used = ""  # a new password: show it until the PC takes a copy
         key = secrets.token_urlsafe(32)
-        db.set_settings(self.db, {"pc_key_hash": token_hash(key), "pc_last": "", "pc_since": time.strftime("%Y-%m-%d")})
+        db.set_settings(self.db, {"pc_key_hash": token_hash(key), "pc_last": "", "pc_since": time.strftime("%Y-%m-%d"),
+                                  "pc_pass_used": used})
         self.log("set up office PC backup", board)
         name = re.sub(r"[^A-Za-z0-9-]", "", socket.gethostname().split(".")[0]) or "raspberrypi"
-        py = (config.APP_DIR / "deploy" / "pc-backup.py").read_text(encoding="ascii")
         py = py.replace("__BOARD__", board).replace("__KEY__", key).replace("__PIN__", pin).replace("__NAME__", name)
-        sh = (config.APP_DIR / "deploy" / "setup-office-pc.sh").read_text(encoding="ascii")
         return {"script": sh.replace("__PCBACKUP__", py.rstrip("\n")), "password": password}
 
     def send_pc_backup(self):
@@ -2296,6 +2405,14 @@ class Handler(BaseHTTPRequestHandler):
         download from a whole one without the password."""
         if not clock_ok(self.db):  # as the USB and Drive copies: the PC names and keeps copies by this date
             raise ApiError(503, "The board's clock looks wrong (no network time yet): no copy until it is right")
+        if not BIG_ZIP.acquire(blocking=False):
+            raise ApiError(503, "The board is making its Google Drive backup: try again later")
+        try:
+            self.send_pc_copy()
+        finally:
+            BIG_ZIP.release()
+
+    def send_pc_copy(self):
         path = pc_backup_file()
         try:
             h = hashlib.sha256()
@@ -2313,7 +2430,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.command != "HEAD":
                 with open(path, "rb") as f:
                     shutil.copyfileobj(f, self.wfile, 1 << 20)
-                db.set_settings(self.db, {"pc_last": f"{time.strftime('%Y-%m-%d %H:%M')} from {self.client_address[0]}"})
+                db.set_settings(self.db, {"pc_last": f"{time.strftime('%Y-%m-%d %H:%M')} from {self.client_address[0]}",
+                                          "pc_pass_used": "1"})
         finally:
             path.unlink(missing_ok=True)
 
@@ -2342,6 +2460,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_backup(self):
         """Stream a zip of the database and all media. Restore steps are in the README."""
+        check_db()  # before the headers: after them an error can only cut the zip short
         self.send_response(200)
         self.send_header("Content-Type", "application/zip")
         self.send_header("Content-Disposition",
@@ -2407,19 +2526,25 @@ class PushHandler(Handler):
                                        "subtitle": s.get("subtitle", ""), "logo": bool(MEDIA_NAME.match(s.get("logo") or ""))})
             if sub == ["api", "recent"]:  # only what staff sent to phones, and only while it is still showing
                 now = time.strftime("%Y-%m-%dT%H:%M")
-                rows = [i for i in db.list_items(self.db) if i["pushed_at"] and i["status"] == "published" and is_live(i, now)]
+                rows = [i for i in db.list_items(self.db) if i["pushed_at"] and i["status"] == "published" and not i["programmes"]
+                        and is_live(i, now)]  # a notice later limited to some programmes leaves this public page
                 rows.sort(key=lambda i: i["pushed_at"], reverse=True)
                 return self.send_json({"items": [{"title": i["title"], "body": push.item_text(i), "kind": i["kind"],
                                                   "event_date": i["event_date"] if i["kind"] in ("event", "calendar", "countdown") else None,
                                                   "location": i["location"],
                                                   "priority": i["priority"], "sent": i["pushed_at"]} for i in rows[:20]]})
         if method == "POST" and sub == ["api", "subscribe"]:
+            addr = self.client_address[0]
+            if ipaddress.ip_address(addr).is_loopback:  # through the tunnel: Cloudflare names the phone's address
+                addr = self.headers.get("CF-Connecting-IP") or addr
             try:
-                push.subscribe(self.db, self.read_json())
+                push.subscribe(self.db, self.read_json(), lambda: signup_allowed(addr))
             except ValueError as e:
                 raise ApiError(400, str(e))
             except OverflowError:
                 raise ApiError(503, "Sign-up is full. Please tell the college office.")
+            except PermissionError:
+                raise ApiError(429, "Too many sign-ups from this network. Try again in an hour.")
             return self.send_json({"ok": True})
         if method == "POST" and sub == ["api", "unsubscribe"]:
             push.unsubscribe(self.db, self.read_json().get("endpoint", ""))
@@ -2514,31 +2639,39 @@ def housekeeping():
             con.close()
     except Exception:
         traceback.print_exc()
+    clock = False
     try:
-        folder = find_usb_folder()
-        USB_STATUS.update(folder=str(folder or ""), error="")
         con = db.connect()
         try:
             clock = clock_ok(con)
         finally:
             con.close()
+    except Exception:
+        traceback.print_exc()
+    try:
+        folder = find_usb_folder()
+        if str(folder or "") != USB_STATUS["folder"]:  # another stick: try it at once
+            USB_STATUS.update(folder=str(folder or ""), error="", retry_at=0)
         if folder and not clock:  # dated file names would sort wrong and the newest copy could be pruned
             USB_STATUS["error"] = "skipped: the Pi's clock looks wrong (no network time yet)"
-        elif folder:
-            usb_backup(folder)
+        elif folder and time.monotonic() >= USB_STATUS["retry_at"]:  # else: the last error stays on show
+            USB_STATUS["error"] = ""
+            try:
+                usb_backup(folder)
+            except Exception:
+                # e.g. over 4 GB of media on a FAT32 stick: don't write and delete gigabytes every hour
+                USB_STATUS["retry_at"] = time.monotonic() + 6 * 3600
+                raise
             done = sorted(folder.glob("notice-board-backup-*.zip"))
             USB_STATUS["last"] = done[-1].name if done else ""
+        elif not folder:
+            USB_STATUS["error"] = ""
     except Exception as e:
         USB_STATUS["error"] = str(e)
         traceback.print_exc()
     CLOUD_STATUS["on"] = config.CLOUD_CONF.is_file()
     if CLOUD_STATUS["on"]:
         try:
-            con = db.connect()
-            try:
-                clock = clock_ok(con)
-            finally:
-                con.close()
             if not clock:  # same reason as the USB copy
                 CLOUD_STATUS["error"] = "skipped: the Pi's clock looks wrong (no network time yet)"
             elif network_time_wait():

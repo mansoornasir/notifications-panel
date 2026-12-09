@@ -1,5 +1,41 @@
 "use strict";
 // Uploads, shared by the control panel (admin.js) and the visual editor (visual.js).
+// Loaded before both, so it also holds the small helpers they share: h(), parseDate() and status().
+
+// h("div", {class: "x", onclick: fn}, child, "text", ...) -> element. Text is always set as text, never HTML.
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else if (k in e && typeof v !== "string") e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+
+// A date-only value ("2026-12-10") is local midnight, or the end of that day with endOfDay.
+function parseDate(s, endOfDay) {
+  if (!s) return null;
+  if (s.length === 10) s += endOfDay ? "T23:59:59" : "T00:00:00";
+  return new Date(s);
+}
+
+// live, scheduled, expired, pending or paused: one copy, so the panel and the visual editor agree
+function status(i) {
+  if (i.status === "pending") return "pending";
+  if (i.status === "paused") return "paused";
+  const now = new Date();
+  const from = parseDate(i.starts_at), until = parseDate(i.ends_at, true);
+  if (until && until < now) return "expired";
+  // Events and calendar entries stay on the TV all day, even with a time (display.js renderEvents); a timed countdown ends at its time
+  const end = i.end_date || i.event_date || "";
+  if ((i.kind === "event" || i.kind === "calendar" || i.kind === "countdown") && parseDate(i.kind === "countdown" ? end : end.slice(0, 10), true) < now) return "expired";
+  if (from && from > now) return "scheduled";
+  return "live";
+}
 
 const LIMITS = { image: 20, pdf: 20, video: 200 }; // MB, same as server
 function kindOf(file) {

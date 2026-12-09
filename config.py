@@ -44,7 +44,8 @@ CLOUD_KEEP = 7           # a free Drive has 15 GB and each zip holds all media
 RCLONE = os.environ.get("RCLONE") or shutil.which("rclone") or "rclone"
 CLOUD_CHECK_DAYS = 7     # how often the newest Drive copy is downloaded and checked as a restore would
 # Office PC backup (deploy/pc-backup.py): its copies hold the board's keys too, so they leave the board only
-# encrypted with this password (gpg). The board makes it and shows it once; it is never put in a backup.
+# encrypted with this password (gpg). The board makes it and shows it until the PC's first copy. It is in no
+# plain zip; the office PC's own encrypted copy holds it, so recover.sh can set the PC backup up again.
 PC_PASS = Path(os.environ.get("PC_PASS", CONF_DIR / "pc-backup.pass"))
 GPG = os.environ.get("GPG") or shutil.which("gpg") or "gpg"
 # The Pi's Wi-Fi profiles (eduroam with its password) for that copy: a root-owned helper (deploy/wifi-export.sh).

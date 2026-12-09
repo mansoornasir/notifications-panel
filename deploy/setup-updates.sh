@@ -31,11 +31,14 @@ BRANCH=live
 # GitHub's published host key (api.github.com/meta), so nothing else can pose as GitHub.
 echo "[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" \
   | put "$NB/update-known-hosts"
+HAD_KEY=""; [ ! -f "$NB/update-key" ] || HAD_KEY=1   # e.g. put back by recover.sh: GitHub already knows it
 [ -f "$NB/update-key" ] || ssh-keygen -q -t ed25519 -N "" -C "notice-board@$(hostname)" -f "$NB/update-key"
 export GIT_SSH_COMMAND="ssh -i $NB/update-key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$NB/update-known-hosts -o ConnectTimeout=20"
 
 echo "== GitHub access"
-if ! heads="$(git ls-remote --heads "$URL" 2>&1)"; then
+OFFLINE=""
+if heads="$(git ls-remote --heads "$URL" 2>&1)"; then :
+elif grep -qiE "permission denied|not found|not appear to be a git" <<<"$heads"; then
   echo "$heads" | tail -n 3
   echo
   echo "The board cannot read $REPO_NAME yet. In GitHub open the repository > Settings > Deploy keys >"
@@ -45,16 +48,24 @@ if ! heads="$(git ls-remote --heads "$URL" 2>&1)"; then
   echo
   echo "Leave \"Allow write access\" off, save, then run this again."
   exit 1
+else
+  echo "$heads" | tail -n 3
+  # No network yet (a rebuilt board) or GitHub down: not a key problem. A known key needs nothing in GitHub,
+  # so set the timer up anyway: it tries every 5 minutes. A new key must first be added in GitHub.
+  [ -n "$HAD_KEY" ] || { echo "GitHub can't be reached now. Run this again once the board is online."; exit 1; }
+  echo "GitHub can't be reached now: the timer below tries again every 5 minutes."
+  OFFLINE=1
 fi
-if ! grep -q "refs/heads/$BRANCH\$" <<<"$heads"; then
+if [ -z "$OFFLINE" ] && ! grep -q "refs/heads/$BRANCH\$" <<<"$heads"; then
   echo "The repository has no $BRANCH branch yet. On your PC: git push origin master:$BRANCH   Then run this again."
   exit 1
 fi
 printf 'URL=%s\nBRANCH=%s\n' "$URL" "$BRANCH" | put "$NB/update.conf"
-echo "OK: the board can read $REPO_NAME"
-
-echo "== First check (installs the $BRANCH branch now; later only when it moves)"
-bash "$APP/deploy/pull-update.sh" || echo "The first check failed (see above). The timer tries again every 5 minutes."
+if [ -z "$OFFLINE" ]; then
+  echo "OK: the board can read $REPO_NAME"
+  echo "== First check (installs the $BRANCH branch now; later only when it moves)"
+  bash "$APP/deploy/pull-update.sh" || echo "The first check failed (see above). The timer tries again every 5 minutes."
+fi
 
 echo "== Timer, every 5 minutes"
 sed "s/__USER__/$ME/" "$APP/deploy/notice-board-update.service" \

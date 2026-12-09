@@ -11,11 +11,16 @@ Type=notify
 NotifyAccess=main
 WatchdogSec=60
 User=__USER__
-WorkingDirectory=/data/notice-board/app
+# The dash: a missing app/ must not stop ExecStartPre below from putting it back. Each command changes
+# to this folder when it starts, so ExecStart finds the app/ that ExecStartPre put back.
+WorkingDirectory=-/data/notice-board/app
 Environment=DATA_DIR=/data/notice-board/data
 Environment=PORT=8080
 # Optional ADMIN_ALLOW / TLS_CERT / TLS_KEY, written by setup-pi.sh (the dash: a missing file is fine).
 EnvironmentFile=-/data/notice-board/server.conf
+# install-app.sh swaps the app with two renames: a power cut between them leaves no app/, only app.old
+# (the version that ran before). Put it back. With neither, fail here: never run python from /.
+ExecStartPre=/bin/sh -c 'cd /data/notice-board && { [ -d app ] || [ ! -d app.old ] || mv -T app.old app; } && [ -d app ]'
 ExecStart=/usr/bin/python3 -u server.py
 Restart=always
 RestartSec=2

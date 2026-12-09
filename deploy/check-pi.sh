@@ -120,6 +120,10 @@ if ! systemctl is-active -q notice-board-net.timer; then
 elif ! cmp -s "$NB/app/deploy/net-watchdog.sh" /usr/local/sbin/notice-board-net-watchdog; then
   warn "Network watchdog runs an older copy: install the new one (README, Network watchdog)"
 else ok "Network watchdog: reconnects after 5 minutes without the router, restarts the Pi after 15"; fi
+# The server's unit, too: an old one can't put app/ back after a power cut during an update.
+if [ -n "$MAIN" ] && ! sed "s/__USER__/$ME/" "$NB/app/deploy/notice-board.service" | cmp -s - /etc/systemd/system/notice-board.service; then
+  warn "The server's systemd unit is older than the app's: install the new one (README, under 'To update the app later')"
+fi
 
 echo "== Clock"
 TZ_NAME="$(timedatectl show -p Timezone --value 2>/dev/null)"
@@ -186,6 +190,12 @@ if [ -n "$MAIN" ]; then
     && [ "$(stat -c %U /usr/local/sbin/notice-board-wifi-export 2>/dev/null)" = root ]; then
     ok "Office PC copies can carry the Wi-Fi networks (eduroam)"
   else warn "Office PC copies have no Wi-Fi networks: the helper or its sudo rule is missing (README, Board control)"; fi
+  # Updates never refresh these root-owned copies either (missing ones are reported above).
+  for P in set-clock os-update wifi-export; do
+    R="/usr/local/sbin/notice-board-$P"
+    [ ! -f "$R" ] || cmp -s "$NB/app/deploy/$P.sh" "$R" \
+      || warn "$R is an older copy: install the new one: sudo install -m 755 -o root -g root $NB/app/deploy/$P.sh $R"
+  done
   has pdftoppm && ok "PDF uploads (pdftoppm)" || warn "PDF uploads won't work: sudo apt-get install poppler-utils"
   python3 -c "import cryptography" 2>/dev/null && ok "Student cards can store passwords (python3-cryptography)" \
     || warn "Student cards won't work: sudo apt-get install python3-cryptography"

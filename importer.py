@@ -61,7 +61,11 @@ def read_table(data, filename):
             dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
         except csv.Error:
             dialect = csv.excel
-        return list(csv.reader(io.StringIO(text), dialect))[:MAX_ROWS + 1]
+        try:
+            rows = list(csv.reader(io.StringIO(text), dialect))
+        except csv.Error:  # e.g. a field over 128 KB
+            raise ValueError("Could not read this CSV. In Excel use Save As > 'CSV UTF-8', or upload the .xlsx file.")
+        return _trim(rows)
     if name.endswith(".xlsx"):
         return _read_xlsx(data)
     raise ValueError("Upload a .xlsx or .csv file.")
@@ -90,6 +94,21 @@ def _read_xlsx(data):
     except (zipfile.BadZipFile, KeyError, StopIteration, AttributeError, ET.ParseError):
         raise ValueError("Could not read this Excel file. Save it as .xlsx and try again.")
 
+    try:
+        rows = _sheet_rows(sheet, shared, date1904)
+    except (IndexError, TypeError, ValueError):  # a shared string that isn't there, a number that isn't one
+        raise ValueError("Could not read this Excel file. Save it as .xlsx and try again.")
+    return _trim(rows)
+
+
+def _trim(rows):
+    """Without blank rows (Excel saves rows that only have borders or colours; a list may have a gap after
+    each entry), and at most one row over MAX_ROWS plus the heading, so the "at most" checks can tell a list
+    that is too long. Blank rows go first, so they don't count towards MAX_ROWS."""
+    return [r for r in rows if any(str(c).strip() for c in r)][:MAX_ROWS + 2]
+
+
+def _sheet_rows(sheet, shared, date1904):
     rows = []
     for row in sheet.iter(MAIN + "row"):
         cells = {}
@@ -115,9 +134,10 @@ def _read_xlsx(data):
                 if date1904:
                     val = ("1904", val)  # marker: serial counted from 1904
             cells[col] = val
-        if cells:
-            rows.append([cells.get(i, "") for i in range(max(cells) + 1)])
-        if len(rows) > MAX_ROWS:
+        row = [cells.get(i, "") for i in range(max(cells) + 1)] if cells else []
+        if any(str(c).strip() for c in row):  # a formatted blank row (_trim) is left out
+            rows.append(row)
+        if len(rows) > MAX_ROWS + 1:
             break
     return rows
 
@@ -245,7 +265,9 @@ def _counsel(rows):
             errors.append(f"Row {n} ({name}): a different room from this teacher's other rows. One room per teacher.")
             continue
         t["location"] = t["location"] or room
-        t["slots"].append({"d": day, "from": start, "to": end})
+        slot = {"d": day, "from": start, "to": end}
+        if slot not in t["slots"]:  # the same row twice in the file: one slot
+            t["slots"].append(slot)
     return list(teachers.values()), errors
 
 

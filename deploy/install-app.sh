@@ -18,9 +18,10 @@ main() {
   if [ -n "$server" ] && [ -d app.old ] && ! curl -sf -o /dev/null --max-time 5 http://localhost:8080/api/display; then
     # The running version does not answer: a power cut probably came while it was being tried. Keep the
     # version before it (app.old) as the one to go back to, not this one.
-    sync && rm -rf app.failed && { [ ! -d app ] || mv app app.failed; } && mv "$NEW" app && sync || return 2
+    sync && rm -rf app.failed && { [ ! -d app ] || mv app app.failed; } && mv -T "$NEW" app && sync || return 2
   else
-    sync && rm -rf app.old && { [ ! -d app ] || mv app app.old; } && mv "$NEW" app && sync || return 2
+    # -T: if the service put app.old back in between (its ExecStartPre), fail instead of moving into it.
+    sync && rm -rf app.old && { [ ! -d app ] || mv app app.old; } && mv -T "$NEW" app && sync || return 2
   fi
   if [ -z "$server" ]; then
     echo 'Server service not installed (normal on a screen-only Pi; otherwise run deploy/setup-pi.sh)'
@@ -39,7 +40,7 @@ main() {
   echo "The new version does not answer. Last log lines:" >&2
   journalctl -u notice-board -n 15 --no-pager >&2 || true
   if [ ! -d app.old ]; then echo "No previous version to go back to." >&2; return 1; fi
-  rm -rf app.failed && mv app app.failed && mv app.old app && sync
+  rm -rf app.failed && mv app app.failed && mv -T app.old app && sync
   sudo -n systemctl restart notice-board
   if answers; then
     echo "Put the previous version back; it is running. The failed one is in $NB/app.failed" >&2

@@ -10,7 +10,7 @@ main() {
   local REPO="$NB/repo" URL="" BRANCH=live
   [ -f "$NB/update.conf" ] && . "$NB/update.conf"
   [ -n "$URL" ] || { echo "Updates from GitHub are off (no $NB/update.conf)"; return 0; }
-  export GIT_SSH_COMMAND="ssh -i $NB/update-key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$NB/update-known-hosts -o ConnectTimeout=20"
+  export GIT_SSH_COMMAND="ssh -i $NB/update-key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$NB/update-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"  # a stalled fetch gives up in a minute: it blocks Reboot meanwhile
   [ -d "$REPO" ] || git init -q --bare "$REPO" || return 1
   if ! git -C "$REPO" fetch -q --depth 1 --no-tags "$URL" "+refs/heads/$BRANCH:refs/heads/$BRANCH"; then
     # No internet is normal. A local copy a power cut damaged is not: drop it, it is fetched again next time.
@@ -26,11 +26,17 @@ main() {
   about="$(git -C "$REPO" log -1 --format='%h %s' "$new" | cut -c1-200)"
   echo "Installing $about"
   rm -rf "$NB/app.pull" && mkdir "$NB/app.pull" || return 1
-  git -C "$REPO" archive "$new" | tar -xf - -C "$NB/app.pull" || return 1
+  # The fetch worked but the files can't be read: a power cut damaged the local copy. Kept, it would fail like
+  # this every time while the check still looks fine. Dropped, it is fetched again in full next time.
+  git -C "$REPO" archive "$new" | tar -xf - -C "$NB/app.pull" \
+    || { echo "Could not unpack $about: removed the local copy, it is fetched again next time" >&2; rm -rf "$REPO"; return 1; }
   # The same files as push.sh: no hidden files at the top (data/ and __pycache__ are never in git).
   find "$NB/app.pull" -mindepth 1 -maxdepth 1 -name '.*' -exec rm -rf {} +
   # Git keeps the scripts without the execute bit (made on Windows); admin-window runs its script directly.
   chmod +x "$NB/app.pull"/deploy/*.sh
+  # A version whose update scripts don't parse would install, then no later version could install itself.
+  bash -n "$NB/app.pull/deploy/pull-update.sh" && bash -n "$NB/app.pull/deploy/install-app.sh" \
+    || { echo "$about: its update scripts do not parse; not installed" >&2; return 1; }
   # Its own install-app.sh, run from a copy: Windows (the tests) cannot rename a folder with a script open in it.
   cp "$NB/app.pull/deploy/install-app.sh" "$NB/install-app.run" || return 1
   bash "$NB/install-app.run" "$NB" app.pull

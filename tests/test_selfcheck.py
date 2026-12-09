@@ -61,6 +61,8 @@ def find_bash():
 def fake_drive(drive, calls):
     """A stand-in for server.rclone: drive maps file names in the encrypted Drive folder to their bytes."""
     def rclone(*args, timeout=300):
+        trash_off = args[0] == "--drive-use-trash=false"
+        args = args[1:] if trash_off else args
         calls.append(args[0])
         remote = lambda a: a[len(config.CLOUD_REMOTE):]
         if args[0] == "lsf":
@@ -76,6 +78,7 @@ def fake_drive(drive, calls):
         elif args[0] == "copyto":
             drive[remote(args[2])] = Path(args[1]).read_bytes()
         elif args[0] == "deletefile":
+            assert trash_off, "a deleted copy must skip Drive's Trash: trashed files still fill the 15 GB"
             drive.pop(remote(args[1]))
         return ""
     return rclone
@@ -501,6 +504,11 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual(self.req("PUT", f"/api/items/{item_id}", {"kind": "notice", "title": "Changed"}, opener=ed)[0], 403)
         self.assertEqual(self.req("DELETE", f"/api/items/{item_id}", opener=ed)[0], 403)
         self.assertIn("Editor notice", shown())
+        # Paused by an admin, it is still approved content: the editor can't delete or replace it either.
+        self.assertEqual(self.req("POST", f"/api/items/{item_id}/pause", {"on": True}, opener=admin)[0], 200)
+        self.assertEqual(self.req("DELETE", f"/api/items/{item_id}", opener=ed)[0], 403)
+        self.assertEqual(self.req("PUT", f"/api/items/{item_id}", {"kind": "notice", "title": "Changed"}, opener=ed)[0], 403)
+        self.assertEqual(self.req("POST", f"/api/items/{item_id}/pause", {"on": False}, opener=admin)[0], 200)
         self.req("PUT", "/api/settings", {"require_approval": "0"}, opener=admin)
 
         acts = json.loads(self.req("GET", "/api/activity", opener=admin)[1])["activity"]
@@ -1574,6 +1582,10 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(con.execute("SELECT pushed_n FROM items WHERE id = ?", (item_id,)).fetchone()[0], 1)
             st, body = preq("GET", "/push/api/recent")
             self.assertEqual([i["title"] for i in json.loads(body)["items"]], ["Campus closed"])  # only what was sent
+            # Limited to some programmes after it was sent: it leaves this public page too
+            con.execute("UPDATE items SET programmes = '[\"BSSE\"]' WHERE id = ?", (item_id,))
+            self.assertEqual(json.loads(preq("GET", "/push/api/recent")[1])["items"], [])
+            con.execute("UPDATE items SET programmes = '[]' WHERE id = ?", (item_id,))
             self.assertIn("sent to phones", con.execute("SELECT action FROM activity ORDER BY id DESC LIMIT 1").fetchone()[0])
             self.assertTrue(json.loads(self.req("GET", "/api/settings")[1])["push"]["on"])
 
@@ -2015,6 +2027,7 @@ class SelfCheck(unittest.TestCase):
             (stubs / name).write_text(f"#!/bin/bash\n{body}\n", newline="\n")
             (stubs / name).chmod(0o755)
         shutil.copy(Path(config.APP_DIR) / "deploy" / "install-app.sh", origin / "deploy")
+        shutil.copy(Path(config.APP_DIR) / "deploy" / "pull-update.sh", origin / "deploy")
         env = {**os.environ, "NB_DIR": nb.as_posix(), "PATH": str(stubs) + os.pathsep + os.environ["PATH"],
                "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
         g = lambda *a: subprocess.run(["git", "-C", str(origin), *a], check=True, capture_output=True, env=env)
@@ -2059,6 +2072,14 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual((nb / "app" / "server.py").read_text(), "v3")
         self.assertEqual((nb / "app.old" / "server.py").read_text(), "v1")
         self.assertFalse((nb / "app.failed" / "ok").exists())
+        # Update scripts that don't parse are never installed: no later version could install itself then.
+        good = (origin / "deploy" / "pull-update.sh").read_bytes()
+        (origin / "deploy" / "pull-update.sh").write_text("if then fi\n", newline="\n")
+        g("commit", "-qam", "bad script")
+        self.assertEqual(run(), 1)
+        self.assertEqual((nb / "app" / "server.py").read_text(), "v3")
+        (origin / "deploy" / "pull-update.sh").write_bytes(good)
+        g("commit", "-qam", "good script")
         (nb / "update.conf").unlink()  # off
         self.assertEqual(run(), 0)
 
@@ -2472,6 +2493,7 @@ class SelfCheck(unittest.TestCase):
             self.assertIsNone(get()["os_update"])
         calls = []
         unit = {"LoadState": "loaded", "ActiveState": "inactive", "Result": "success", "InvocationID": ""}
+        upd = {}  # the GitHub update unit, when it differs from the Pi OS one
         rules = ["    (ALL : ALL) ALL\n    (root) NOPASSWD: /usr/bin/systemctl reboot, "
                  "/usr/bin/systemctl --no-block start notice-board-os-update.service\n"]
         fs = ["ext4"]
@@ -2481,7 +2503,7 @@ class SelfCheck(unittest.TestCase):
             if argv == ["sudo", "-n", "-l"]:
                 return 0, rules[0]
             if argv[:2] == ["systemctl", "show"]:
-                return 0, "".join(f"{k}={v}\n" for k, v in unit.items())
+                return 0, "".join(f"{k}={v}\n" for k, v in (upd if upd and argv[2] == boardctl.UPDATE_UNIT else unit).items())
             if argv[0] == "findmnt":
                 return 0, fs[0] + "\n"
             if argv[0] == "journalctl" and "--output-fields=_SYSTEMD_INVOCATION_ID" in argv:
@@ -2535,6 +2557,10 @@ class SelfCheck(unittest.TestCase):
             s = get()
             self.assertEqual((s["os_update"]["running"], s["os_update"]["result"]), (False, "exit-code"))
             self.assertEqual((s["actions"]["os-update"], s["actions"]["reboot"]), ("", ""))
+            # Nor while a check for updates from GitHub runs: it may be swapping the app folder (install-app.sh).
+            upd.update(unit, ActiveState="activating")
+            self.assertIn("checks for a new version", get()["actions"]["reboot"])
+            upd.clear()
             # A clean finish: systemd forgets the run (no id, no times, Result "success" even for no run at all).
             # The panel still gets the newest run's log, its times, and how it ended from its last line.
             unit.update(Result="success", InvocationID="", ExecMainStartTimestamp="", ExecMainExitTimestamp="")
@@ -2698,7 +2724,7 @@ class SelfCheck(unittest.TestCase):
             self.assertTrue(r["script"].startswith("#!/bin/bash"))  # one file to run on the PC: the setup script
             key1 = re.search(r'^KEY = "([^"]+)"', r["script"], re.M)[1]
             r = json.loads(self.req("POST", "/api/pc-backup")[1])
-            self.assertEqual(r["password"], "")
+            self.assertEqual(r["password"], password)  # shown again until the PC has taken a copy (the first answer can get lost)
             script = r["script"]
             key = re.search(r'^KEY = "([^"]+)"', script, re.M)[1]
             self.assertEqual(get(key1)[0], 401)
@@ -2720,6 +2746,8 @@ class SelfCheck(unittest.TestCase):
                 self.assertEqual(z.read("secrets/cms.key"), cms.KEY_PATH.read_bytes())
                 self.assertEqual(z.read("secrets/update-key"), b"update key\n")
                 self.assertEqual(z.read("secrets/tls/key.pem"), b"tls key\n")
+                # The password too: a board rebuilt from this copy keeps making copies the PC can open.
+                self.assertEqual(z.read("secrets/pc-backup.pass").decode().strip(), password)
                 # The Wi-Fi profiles (eduroam's password), and only plain names: nothing outside secrets/wifi/.
                 self.assertEqual(z.read("secrets/wifi/eduroam.nmconnection"), b"type=wifi\npassword=demo\n")
                 self.assertEqual([n for n in names if "nmconnection" in n], ["secrets/wifi/eduroam.nmconnection"])
@@ -2734,6 +2762,36 @@ class SelfCheck(unittest.TestCase):
             pb = json.loads(self.req("GET", "/api/settings")[1])["pc_backup"]
             self.assertTrue(pb["on"])
             self.assertIn("from 127.0.0.1", pb["last"])
+            # The board lost its password (rebuilt from a plain zip): a clear refusal and a panel warning.
+            config.PC_PASS.rename(conf / "pass.away")
+            try:
+                self.assertEqual(get(key)[0], 409)
+                con = db.connect()
+                try:
+                    self.assertTrue([w for w in server.panel_warnings(con, True) if "no password" in w[1]])
+                finally:
+                    con.close()
+            finally:
+                (conf / "pass.away").rename(config.PC_PASS)
+            # After the first copy, a new setup no longer shows the password; it makes a new key.
+            r = json.loads(self.req("POST", "/api/pc-backup")[1])
+            self.assertEqual(r["password"], "")
+            # ...nor the next time: that setup cleared pc_last, but the password stays used
+            r = json.loads(self.req("POST", "/api/pc-backup")[1])
+            self.assertEqual(r["password"], "")
+            # A board from before pc_pass_used: a copy taken (pc_last) counts as used, also after turning it off
+            con = db.connect()
+            try:
+                con.execute("DELETE FROM settings WHERE key = 'pc_pass_used'")
+                db.set_settings(con, {"pc_last": "2026-12-09 10:00 from 10.0.0.5"})
+            finally:
+                con.close()
+            self.assertEqual(self.req("DELETE", "/api/pc-backup")[0], 200)
+            for _ in range(2):
+                r = json.loads(self.req("POST", "/api/pc-backup")[1])
+                self.assertEqual(r["password"], "")
+            script = r["script"]
+            key = re.search(r'^KEY = "([^"]+)"', script, re.M)[1]
             self.assertEqual(get(key, "/api/backup/recover.sh")[1], (config.APP_DIR / "deploy" / "recover.sh").read_bytes())
             self.assertEqual(get(key1, "/api/backup/recover.sh")[0], 401)
             for path in ("/api/settings", "/api/display"):
@@ -2769,10 +2827,18 @@ class SelfCheck(unittest.TestCase):
             for d, t in (("2099-01-01", 50), ("2020-01-01", 100), ("2020-01-02", 200)):
                 (folder / f"notice-board-backup-{d}.zip.gpg").write_bytes(b"old")
                 os.utime(folder / f"notice-board-backup-{d}.zip.gpg", (t, t))
-            self.assertEqual(mod.run(), 0)
+            # The copy is named by the PC's own date (2031 here), not the board's: a board clock that was ahead
+            # once must not make an old copy the newest name, which recover.sh picks.
+            real_time = mod.time
+            mod.time = type("T", (), {n: staticmethod(getattr(time, n)) for n in ("time", "sleep", "monotonic", "localtime")})
+            mod.time.strftime = staticmethod(lambda f, *a: "2031-01-01" if f == "%Y-%m-%d" else time.strftime(f, *a))
+            try:
+                self.assertEqual(mod.run(), 0)
+            finally:
+                mod.time = real_time
             copies = sorted(p.name for p in folder.glob("*.zip.gpg"))
             self.assertEqual(len(copies), 2)
-            self.assertEqual(copies[0], "notice-board-backup-2020-01-02.zip.gpg")
+            self.assertEqual(copies, ["notice-board-backup-2020-01-02.zip.gpg", "notice-board-backup-2031-01-01.zip.gpg"])
             self.assertNotIn("notice-board-backup-2099-01-01.zip.gpg", copies)
             self.assertTrue((folder / "recover.sh").is_file())
             self.assertIn("OK  notice-board-backup-", (folder / "backup-log.txt").read_text())
@@ -2795,6 +2861,209 @@ class SelfCheck(unittest.TestCase):
             users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users")[1])["users"]}
             if "pctest" in users:
                 self.req("DELETE", f"/api/users/{users['pctest']['id']}")
+
+    def test_47_audit_fixes(self):
+        # Fixes from the full audit of 2026-12-10.
+        login = lambda: self.req("POST", "/api/login", {"password": "s3cret-pass"})  # noqa: E731
+        login()
+        # An empty database file is damaged, not "ok": after a power cut it would start empty and sweep all media.
+        empty = Path(TMP) / "empty47.db"
+        empty.write_bytes(b"")
+        self.assertNotEqual(db.check_file(empty), "ok")
+
+        # A damaged database goes into no backup: no download, and the USB stick keeps its good copies.
+        usb = Path(TMP) / "usb47"
+        usb.mkdir()
+        for d in ("2020-01-01", "2020-01-02", "2020-01-03"):
+            (usb / f"notice-board-backup-{d}.zip").write_bytes(b"good")
+        real = db.check_file
+        db.check_file = lambda path: "database disk image is malformed"
+        try:
+            st, body, _ = self.req("GET", "/api/backup")
+            self.assertEqual(st, 500)
+            self.assertIn(b"damaged", body)
+            with self.assertRaises(server.ApiError):
+                server.usb_backup(usb, keep=3)
+            self.assertEqual(len(list(usb.glob("*.zip"))), 3)
+        finally:
+            db.check_file = real
+
+        # A restore keeps the board's own backup keys: one turned off (a lost laptop) stays off.
+        con = db.connect()
+        db.set_settings(con, {"laptop_key_hash": "old-hash", "pc_allow": ""})
+        con.close()
+        zip_bytes = self.req("GET", "/api/backup")[1]
+        con = db.connect()
+        db.set_settings(con, {"laptop_key_hash": "", "pc_allow": "10.1.2.3"})
+        con.close()
+        self.assertEqual(self.req("POST", "/api/restore", raw=zip_bytes)[0], 200)
+        con = db.connect()
+        try:
+            s = db.get_settings(con)
+            self.assertEqual((s["laptop_key_hash"], s["pc_allow"]), ("", "10.1.2.3"))
+            db.set_settings(con, {"pc_allow": ""})
+        finally:
+            con.close()
+        login()  # a restore ends every session
+
+        # Dates only in the forms the code compares as text.
+        for bad in ("20261210", "2026-W50-4", "2026-12-10 10:00"):
+            self.assertEqual(self.req("POST", "/api/items", {"kind": "notice", "title": "x", "starts_at": bad})[0], 400, bad)
+
+        # Leavers: never more than half at once (one tap after the clock was set a year ahead).
+        con = db.connect()
+        try:
+            con.execute("DELETE FROM cms_students")
+            add = lambda n, age: con.execute("INSERT INTO cms_students(reg_no, card_hash, secret, enrolled_at) VALUES "  # noqa: E731
+                                             "(?, ?, x'00', datetime('now', ?))", (f"BSSE-99047{n}", f"h47{n}", f"-{age} days"))
+            add(1, 200), add(2, 200), add(3, 0)
+            self.assertEqual(cms.forget_unused(con, 180), [])
+            self.assertTrue([w for w in server.panel_warnings(con, True) if "removed nobody" in w[1]])  # staff are told
+            add(4, 0)
+            self.assertEqual(sorted(cms.forget_unused(con, 180)), ["BSSE-990471", "BSSE-990472"])
+            self.assertEqual(cms.FORGET_HELD, 0)
+
+            # A tap that was reading the CMS while staff cleared the tap cache (a card reported lost) is not cached.
+            real_tap = cms._tap
+            cms._tap = lambda con, h: (cms.RECENT.clear(), (200, {"reg_no": "x"}))[1]
+            try:
+                self.assertEqual(cms._cached_tap(con, "h47race")[0], 200)
+                self.assertNotIn("h47race", cms.RECENT)
+            finally:
+                cms._tap = real_tap
+
+            # Remove from a list: two roll numbers in one cell (a paste split on spaces only) are both found.
+            con.execute("INSERT INTO cms_students(reg_no, card_hash, secret) VALUES ('BSSE-990475', 'h475', x'00')")
+            r = json.loads(self.req("POST", "/api/cms/remove-list?name=a.csv",
+                                    raw=b"BSSE-990473 BSSE-990475 BSSE-990479\nBSSE-990474 struck off\n")[1])
+            self.assertEqual((r["reg_nos"], r["not_enrolled"]), (["BSSE-990473", "BSSE-990474", "BSSE-990475"], ["BSSE-990479"]))
+        finally:
+            con.execute("DELETE FROM cms_students")
+            con.close()
+
+        # Imports: a list over the limit is refused, not cut short; blank rows that only have borders don't count;
+        # a broken file is a clear message, not a server error.
+        rows = importer.read_table(("Title,Date\n" + "Exam,15/12/2026\n" * 600).encode(), "big.csv")
+        self.assertEqual(len(rows), importer.MAX_ROWS + 2)
+        self.assertEqual(importer.read_table(b"BSSE-990471\n,,\n,,\n", "a.csv"), [["BSSE-990471"]])
+        # A gap after every entry: 300 entries are 600 lines, but all 300 are read
+        items, errors = importer.to_items(importer.read_table(("Title,Date\n" + "Exam,15/12/2026\n,\n" * 300).encode(), "g.csv"), "event")
+        self.assertEqual((len(items), errors), (300, []))
+        # The same counselling row twice is one slot
+        items, errors = importer.to_items([["Teacher", "Day", "From", "To"], ["Dr A", "Mon", "11:00", "12:00"],
+                                           ["Dr A", "Mon", "11:00", "12:00"]], "counsel")
+        self.assertEqual((len(items[0]["slots"]), errors), (1, []))
+        # Exam dates only as YYYY-MM-DD: the display matches them as text
+        paper = {"start": "09:00", "end": "12:00", "class": "BSSE-1", "paper": "Maths"}
+        for bad in ("20261215", "2026-W50-4"):
+            with self.assertRaisesRegex(ValueError, "date"):
+                examsheet.validate([{**paper, "date": bad}])
+        ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' \
+             'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+
+        def xlsx(sheet_rows):
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as z:
+                z.writestr("xl/workbook.xml", f'<workbook {ns}><sheets><sheet name="a" r:id="r1"/></sheets></workbook>')
+                z.writestr("xl/_rels/workbook.xml.rels",
+                           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                           '<Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>')
+                z.writestr("xl/worksheets/sheet1.xml", f"<worksheet {ns}><sheetData>{sheet_rows}</sheetData></worksheet>")
+            return buf.getvalue()
+        blank = "".join(f'<row><c r="A{n}" s="1"/></row>' for n in range(2, 700))
+        self.assertEqual(importer.read_table(xlsx('<row><c r="A1" t="inlineStr"><is><t>BSSE-990471</t></is></c></row>' + blank),
+                                             "a.xlsx"), [["BSSE-990471"]])
+        for bad in ('<row><c r="A1" t="s"><v>7</v></c></row>', '<row><c r="A1"><v>x</v></c></row>'):
+            with self.assertRaisesRegex(ValueError, "Could not read"):
+                importer.read_table(xlsx(bad), "a.xlsx")
+
+        # Logging out (anyone can call it) changes nothing on the screens, so a loop can't make them refetch.
+        n = server.change_n
+        self.assertEqual(self.req("POST", "/api/logout", opener=urllib.request.build_opener())[0], 200)
+        time.sleep(0.2)
+        self.assertEqual(server.change_n, n)
+
+        # Static files: no backslash in the name (on Windows x\..\..\config.py climbs out of the folder).
+        c = http.client.HTTPConnection("127.0.0.1", self.httpd.server_address[1], timeout=10)
+        c.request("GET", "/display/x\\..\\..\\config.py")
+        self.assertEqual(c.getresponse().status, 404)
+        c.request("GET", "/fonts/C:config.py")  # on Windows a drive letter starts a path of its own
+        self.assertEqual(c.getresponse().status, 404)
+        c.close()
+
+        # Without DATA_DIR the keys sit in the app folder: they stay out of the plain zip.
+        old = config.PC_PASS
+        config.PC_PASS = config.APP_DIR / "pc-backup.pass"
+        try:
+            config.PC_PASS.write_text("demo-pass\n")
+            self.assertNotIn("pc-backup.pass", [rel for _, rel in server.app_files()])
+        finally:
+            config.PC_PASS.unlink(missing_ok=True)
+            config.PC_PASS = old
+
+        # Phones: at most SIGNUP_MAX new sign-ups an hour from one address.
+        server.SIGNUPS.clear()
+        self.assertTrue(all(server.signup_allowed("203.0.113.9") for _ in range(server.SIGNUP_MAX)))
+        self.assertFalse(server.signup_allowed("203.0.113.9"))
+        self.assertTrue(server.signup_allowed("203.0.113.10"))
+        # IPv6: one phone owns a whole /64, so a new address in it for each sign-up is still the same phone
+        for n in range(server.SIGNUP_MAX):
+            self.assertTrue(server.signup_allowed(f"2001:db8:1:2::{n + 1:x}"))
+        self.assertFalse(server.signup_allowed("2001:db8:1:2:ffff::9"))
+        self.assertTrue(server.signup_allowed("2001:db8:1:3::1"))
+        self.assertTrue(server.signup_allowed("not-an-address"))
+        server.SIGNUPS.clear()
+
+        # Drive full: after a failed upload the board waits 6 hours before writing the whole zip again.
+        # The oldest copy went before the upload, so a Drive that holds 7 copies but not 8 has room next time.
+        conf = Path(TMP) / "rclone47.conf"
+        conf.write_text("")
+        calls = []
+        drive = {f"notice-board-backup-2020-01-0{d}.zip": b"old" for d in range(1, 8)}
+        fake = fake_drive(drive, [])
+
+        def full(*args, timeout=300):
+            if args[0] == "copyto" and args[1].endswith(".zip"):  # the student-card key still goes up
+                calls.append("zip")
+                raise OSError("quota exceeded")
+            return fake(*args, timeout=timeout)
+        old = config.CLOUD_CONF, server.rclone
+        config.CLOUD_CONF, server.rclone = conf, full
+        try:
+            with self.assertRaises(OSError):
+                server.cloud_backup()
+            with self.assertRaisesRegex(OSError, "later|quota"):
+                server.cloud_backup()
+            self.assertEqual(calls, ["zip"])
+            # One big temporary zip at a time: while the office PC copy is made, Drive waits
+            server.CLOUD_STATUS["retry_at"] = 0
+            with server.BIG_ZIP:
+                with self.assertRaisesRegex(OSError, "office PC"):
+                    server.cloud_backup()
+            self.assertEqual(calls, ["zip"])
+            self.assertEqual(sorted(n for n in drive if n.endswith(".zip")),
+                             [f"notice-board-backup-2020-01-0{d}.zip" for d in range(2, 8)])
+        finally:
+            config.CLOUD_CONF, server.rclone = old
+            server.CLOUD_STATUS.update(retry_at=0, error="")
+
+        # USB: a failed copy (over 4 GB of media on a FAT32 stick) is not tried again every hour
+        usb_calls = []
+
+        def too_big(folder, keep=None):
+            usb_calls.append(folder)
+            raise OSError("File too large")
+        old = server.find_usb_folder, server.usb_backup
+        server.find_usb_folder, server.usb_backup = (lambda *a: Path(TMP) / "usb47"), too_big
+        try:
+            server.USB_STATUS.update(folder="", error="", retry_at=0)
+            server.housekeeping()
+            server.housekeeping()
+            self.assertEqual(len(usb_calls), 1)
+            self.assertIn("File too large", server.USB_STATUS["error"])  # still shown while it waits
+        finally:
+            server.find_usb_folder, server.usb_backup = old
+            server.USB_STATUS.update(folder="", error="", retry_at=0)
 
 
 if __name__ == "__main__":

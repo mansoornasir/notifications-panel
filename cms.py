@@ -490,7 +490,17 @@ def parse_credits(spec):
 # ---------- taps ----------
 
 TAP_LOCK = threading.Lock()  # one CMS visit at a time: the Pi is small and repeated logins could lock an account
-RECENT = {}  # card hash -> (time, result): a repeat tap shows the same answer, without asking the CMS again
+class _Recent(dict):
+    """A dict that counts its clear() calls: a tap that was reading the CMS while staff cleared it (a card
+    reported lost) must not put its old answer back."""
+    cleared = 0
+
+    def clear(self):
+        self.cleared += 1
+        super().clear()
+
+
+RECENT = _Recent()  # card hash -> (time, result): a repeat tap shows the same answer, without asking the CMS again
 RECENT_S = 30  # how long a refusal or error is repeated
 # shortcut: memory only, so a restart starts every student's count afresh; keep it in the database if students abuse that.
 CHECKS = {}  # reg_no -> times (today) this student's taps asked the CMS, for the limits in Card settings
@@ -620,15 +630,19 @@ def summary_s(settings):
 
 def _cached_tap(con, h):
     now, keep = time.time(), summary_s(db.get_settings(con))
-    for k in [k for k, (t, res) in RECENT.items() if now - t > (keep if res[0] == 200 else RECENT_S)]:
+    # list(): staff routes clear RECENT from other threads; iterating it live could raise mid-loop
+    for k in [k for k, (t, res) in list(RECENT.items()) if now - t > (keep if res[0] == 200 else RECENT_S)]:
         RECENT.pop(k, None)
-    if h in RECENT:
-        return RECENT[h][1]
+    hit = RECENT.get(h)
+    if hit:
+        return hit[1]
     if not TAP_LOCK.acquire(blocking=False):
         return 429, {"error": "One moment, the board is busy. Tap again."}
     try:
+        cleared = RECENT.cleared
         res = _tap(con, h)
-        if res[0] in (200, 404, 409, 410):  # not the "CMS down" answer: that one may work on the next tap
+        # not the "CMS down" answer (that one may work on the next tap), nor one staff changes made old meanwhile
+        if res[0] in (200, 404, 409, 410) and RECENT.cleared == cleared:
             RECENT[h] = (time.time(), res)
         return res
     finally:
@@ -757,15 +771,22 @@ def card_found(con, code):
     return bool(ok)
 
 
+FORGET_HELD = 0  # students forget_unused kept at its last run because they were more than half
+
+
 def forget_unused(con, days):
     """Remove students whose card has not worked for `days` days: leavers, lost cards, passwords never fixed.
-    Returns their roll numbers. Removes nobody when that would be everyone: more likely a clock set ahead (or a
-    board nobody used for months) than a whole college leaving."""
+    Returns their roll numbers. Removes nobody when that would be more than half: more likely a clock set ahead
+    (or a board nobody used for months) than half the college leaving. One tap after a clock set ahead by a year
+    would otherwise let everyone else go."""
     stale = "COALESCE(last_ok_at, enrolled_at) < datetime('now', ?)"
     since = (f"-{int(days)} days",)
-    if not con.execute(f"SELECT 1 FROM cms_students WHERE NOT ({stale})", since).fetchone():
-        return []
     gone = [r[0] for r in con.execute(f"SELECT reg_no FROM cms_students WHERE {stale}", since)]
+    global FORGET_HELD
+    FORGET_HELD = 0
+    if len(gone) * 2 > con.execute("SELECT COUNT(*) FROM cms_students").fetchone()[0]:
+        FORGET_HELD = len(gone)  # the panel warns: staff must not think leavers are being removed
+        return []
     for reg_no in gone:
         remove(con, reg_no)
     return gone

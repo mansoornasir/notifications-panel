@@ -247,11 +247,14 @@ def _send_all(item, settings, user):
         SEND_LOCK.release()
 
 
-def subscribe(con, data):
+def subscribe(con, data, allowed=lambda: True):
+    """allowed(): asked only for a new phone (server.signup_allowed); False raises PermissionError."""
     endpoint, p256dh, auth = clean_subscription(data)
     known = con.execute("SELECT 1 FROM push_subs WHERE endpoint = ?", (endpoint,)).fetchone()
     if not known and subscriber_count(con) >= MAX_SUBS:
         raise OverflowError
+    if not known and not allowed():
+        raise PermissionError
     con.execute("INSERT INTO push_subs(endpoint, p256dh, auth) VALUES (?, ?, ?) ON CONFLICT(endpoint) "
                 "DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, fails = 0", (endpoint, p256dh, auth))
 

@@ -5,3 +5,16 @@ __pycache__/
 
 # Screenshot for docs/proposal: shows the college crest, which stays out of the repo
 docs/proposal/board.png
+
+# The board's keys and setup files: in the app folder when DATA_DIR is not set (dev PC, test box)
+pc-backup.pass
+rclone.conf
+gnupg/
+tls/
+update-key
+update-key.pub
+update-known-hosts
+update.conf
+setup-args
+screen.conf
+server.conf

@@ -22,6 +22,7 @@ let previewItem = null; // preview mode: the item being edited, shown on its own
 let slideIdx = -1;
 let slideTimer = null;
 let currentKey = null;
+let drawnWith = ""; // the settings the slide on screen was drawn with: language or labels changed means draw it again
 let tickerText = null;
 let tickerTimer = 0;
 const TICKER_STATIC_SECONDS = 8; // standing-still updates: how long each message stays
@@ -794,11 +795,12 @@ function nextSlide() {
   const stage = $("stage");
 
   if (!slides.length) {
-    if (currentKey !== "empty") {
+    if (currentKey !== "empty" || drawnWith !== JSON.stringify(data.settings)) {
       const e = el("div", "slide empty");
       e.append(el("div", null, t("noNotices")));
       swapIn(stage, e);
       currentKey = "empty";
+      drawnWith = JSON.stringify(data.settings);
     }
     renderDots(0, -1);
     slideTimer = setTimeout(nextSlide, 5000);
@@ -811,25 +813,38 @@ function nextSlide() {
   const seconds = s.item.duration_s || (s.item.kind === "gallery" ? GALLERY_SECONDS : parseInt(data.settings.slide_seconds, 10) || 10);
   $("dots").style.setProperty("--dur", isVideo(s.file || "") ? "0s" : seconds + "s"); // progress fill (display.css)
 
-  if (s.key === currentKey && slides.length === 1 && !isVideo(s.file || "") && s.item.kind !== "countdown") {
+  if (s.key === currentKey && drawnWith === JSON.stringify(data.settings) && slides.length === 1 && !isVideo(s.file || "") && s.item.kind !== "countdown") {
     slideTimer = setTimeout(nextSlide, seconds * 1000); // single static slide: no need to re-render
     return;
   }
 
-  const node = renderSlide(s);
+  let node;
+  try { node = renderSlide(s); } catch (e) { // one bad item must not stop the rotation
+    slideTimer = setTimeout(nextSlide, 1000);
+    return;
+  }
   swapIn(stage, node);
   currentKey = s.key;
+  drawnWith = JSON.stringify(data.settings);
   const textBox = node.querySelector(".text");
   if (textBox) requestAnimationFrame(() => fit(textBox));
 
   const video = node.querySelector("video");
   if (video) {
     let done = false;
-    const finish = (delay) => { if (!done) { done = true; clearTimeout(slideTimer); slideTimer = setTimeout(nextSlide, delay); } };
+    // A replaced slide (swapIn marks it "out") must not move on the slide that replaced it, e.g. its play() rejects on pause
+    const finish = (delay) => { if (!done && !node.classList.contains("out")) { done = true; clearTimeout(slideTimer); slideTimer = setTimeout(nextSlide, delay); } };
     video.addEventListener("ended", () => finish(0));
     video.addEventListener("error", () => finish(1000));
     video.play().catch(() => finish(1000));
     slideTimer = setTimeout(nextSlide, MAX_VIDEO_MS); // safety net if the video stalls
+    // Once the length is known, the safety net is the clip's length plus 15 s: a short clip that hangs doesn't hold the screen 10 minutes
+    video.addEventListener("loadedmetadata", () => {
+      if (!done && !node.classList.contains("out") && isFinite(video.duration)) {
+        clearTimeout(slideTimer);
+        slideTimer = setTimeout(nextSlide, Math.min(MAX_VIDEO_MS, video.duration * 1000 + 15000));
+      }
+    });
   } else {
     const img = node.querySelector(".media img");
     if (img) img.addEventListener("error", () => { clearTimeout(slideTimer); slideTimer = setTimeout(nextSlide, 500); });
@@ -983,7 +998,7 @@ function renderLostFound() {
   const items = data.items.filter((i) => i.kind === "lostfound" && isLive(i)).sort((a, b) => (a.sort ?? 1e9) - (b.sort ?? 1e9) || a.id - b.id);
   const box = $("lf-box");
   $("h-lf").textContent = t("lostFound");
-  const key = JSON.stringify(items.map((i) => [i.id, i.title, i.category, i.location, i.body, i.media[0], i.duration_s]));
+  const key = lang() + JSON.stringify(items.map((i) => [i.id, i.title, i.category, i.location, i.body, i.media[0], i.duration_s]));
   box.hidden = !items.length;
   if (key === lfKey) return; // unchanged: keep the rotation going
   lfKey = key;
@@ -1126,7 +1141,8 @@ function renderEmergency() {
   $("em-label").textContent = t("alert");
   $("em-text").textContent = msg;
   box.hidden = !msg;
-  $("stage").querySelectorAll("video").forEach((v) => (msg ? v.pause() : v.play().catch(() => {})));
+  // Pause only: nextSlide below starts the slide again when the alert clears (playing here every poll restarted ended videos)
+  if (msg) $("stage").querySelectorAll("video").forEach((v) => v.pause());
   if (wasHidden !== box.hidden && !msg) nextSlide();
 }
 
@@ -1231,9 +1247,9 @@ async function poll() {
     // no-cache: the browser asks every time but gets a short 304 when nothing changed (ETag)
     await syncClock(ctrl.signal);
     const r = await fetch("/api/display?" + q, { cache: "no-cache", signal: ctrl.signal });
-    clearTimeout(timer);
     if (!r.ok) throw new Error("HTTP " + r.status);
     serverData = await r.json();
+    clearTimeout(timer); // only now: a reply that stalls halfway is cut off too
     merge();
     if (!PREVIEW) {
       try { localStorage.setItem(CACHE_KEY, JSON.stringify(serverData)); } catch (e) { /* storage full: not fatal */ }
@@ -1256,6 +1272,7 @@ function showChanged(old) {
   const i = slides.findIndex((s) => changed.has(s.item.id));
   if (i >= 0) {
     slideIdx = i - 1;
+    currentKey = null; // a lone slide keeps its key when edited: draw it again
     nextSlide();
   } else if (currentKey && !slides.some((s) => s.key === currentKey)) {
     nextSlide();
@@ -1270,9 +1287,9 @@ async function watchChanges() {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 40000);
       const r = await fetch("/api/changes?since=" + encodeURIComponent(v), { cache: "no-store", signal: ctrl.signal });
-      clearTimeout(timer);
       if (!r.ok) throw new Error("HTTP " + r.status);
       const next = (await r.json()).v;
+      clearTimeout(timer); // after the body: a reply that stalls halfway must not hang here until the 3 AM reload
       if (v && next !== v) await poll();
       v = next;
       await new Promise((res) => setTimeout(res, 1000)); // many saves in a row: at most one fetch a second
@@ -1294,14 +1311,16 @@ async function maybeReload() {
 }
 
 let reloadScheduled = false;
-window.addEventListener("error", () => {
+function reloadSoon() {
   if (reloadScheduled || PREVIEW) return;
   reloadScheduled = true;
   setTimeout(async () => {
     try { if ((await fetch("/display", { method: "HEAD", cache: "no-store" })).ok) location.reload(); } catch (e) {}
     reloadScheduled = false;
   }, 60000);
-});
+}
+window.addEventListener("error", reloadSoon);
+window.addEventListener("unhandledrejection", reloadSoon); // an error inside async poll() lands here, not in "error"
 
 // ---------- student card ----------
 // A card reader types the card's code followed by Enter, like a keyboard (until there is one: a roll number
@@ -1563,7 +1582,7 @@ if (PREVIEW && !EDIT) {
 if (!PREVIEW) {
   try { serverData = data = JSON.parse(localStorage.getItem(CACHE_KEY)) || data; } catch (e) {}
 }
-renderAll();
+try { renderAll(); } catch (e) {} // bad cached data must not stop poll() below from replacing it
 tickClock();
 setInterval(tickClock, 1000);
 if (!EDIT) { // the visual editor supplies the content and picks the slide itself

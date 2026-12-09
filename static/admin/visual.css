@@ -38,6 +38,7 @@ progress { width: 100%; }
 .pill.expired { background: #eceff2; color: #6a7380; }
 .pill.pending { background: #fff1d6; color: #8a5300; }
 .pill.urgent { background: #fde7e7; color: #a11d1d; }
+.pill.paused { background: #eceff2; color: #4a525c; }
 
 #side { position: sticky; top: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; }

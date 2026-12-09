@@ -103,7 +103,6 @@ def split_header(text):
 def parse_table(lines):
     """One table: lines[0] is its Date | Time | classes header. Returns papers."""
     head = lines[0]
-    date_h = next(p for p in head if p["text"].lower() == "date")
     time_h = next(p for p in head if p["text"].lower() == "time")
     cols = [{"x": mid(p), "text": p["text"]} for p in head if p["x0"] > time_h["x1"]]
     if not cols:
@@ -220,7 +219,9 @@ def validate(papers):
         row = {k: str(p.get(k) or "").strip()[:120] for k in ("date", "start", "end", "class", "room", "paper", "flag")}
         if not row["paper"] and not row["class"]:
             continue  # an empty row left in the grid
-        try:
+        try:  # YYYY-MM-DD only: fromisoformat also takes 20261215, which the display's date match would never find
+            if not re.fullmatch(r"\d{4}-\d\d-\d\d", row["date"]):
+                raise ValueError
             datetime.date.fromisoformat(row["date"])
         except ValueError:
             raise ValueError(f"Row {n}: the date is missing or wrong")

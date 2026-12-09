@@ -6,23 +6,11 @@
 const $ = (id) => document.getElementById(id);
 const ROTATION = ["notice", "media", "gallery", "countdown"];
 const KIND_NAME = { notice: "Text notice", media: "Poster / PDF / Video", gallery: "Photo gallery", countdown: "Countdown", event: "Event",
-  calendar: "Calendar entry", ticker: "Ticker message" };
-const STATUS_TEXT = { live: "On screen", scheduled: "Scheduled", expired: "Expired", pending: "Waiting for approval" };
+  calendar: "Calendar entry", ticker: "Ticker message", lostfound: "Lost or found item", counsel: "Teacher's counselling hours",
+  classchange: "Class change", helpline: "Help contact", blood: "Blood request", achievement: "Achievement" };
+const STATUS_TEXT = { live: "On screen", scheduled: "Scheduled", expired: "Expired", pending: "Waiting for approval", paused: "Paused" };
 
 let me = null, settings = {}, items = [], sel = null, shownId = null, frame = null;
-
-function h(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else if (k === "class") e.className = v;
-    else if (k in e && typeof v !== "string") e[k] = v;
-    else e.setAttribute(k, v === true ? "" : v);
-  }
-  for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : String(k));
-  return e;
-}
 
 function toast(msg, err) {
   const t = $("toast");
@@ -46,21 +34,7 @@ async function api(method, path, body) {
   return data;
 }
 
-// ---------- dates & status (same rules as the classic panel) ----------
-function parseDate(s, endOfDay) {
-  if (!s) return null;
-  if (s.length === 10) return new Date(s + (endOfDay ? "T23:59:59" : "T00:00:00"));
-  return new Date(s);
-}
-function status(i) {
-  if (i.status === "pending") return "pending";
-  const now = new Date();
-  const from = parseDate(i.starts_at), until = parseDate(i.ends_at, true);
-  if (until && until < now) return "expired";
-  if (["event", "calendar", "countdown"].includes(i.kind) && parseDate(i.end_date || i.event_date, true) < now) return "expired";
-  if (from && from > now) return "scheduled";
-  return "live";
-}
+// ---------- dates & status (status() and parseDate() are in upload.js, shared with the classic panel) ----------
 const ymd = (d) => d.toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
 const daysFromNow = (n) => ymd(new Date(Date.now() + n * 86400000));
 const dtValue = (s, end) => (!s ? "" : s.length === 10 ? s + (end ? "T23:59" : "T00:00") : s.slice(0, 16));
@@ -82,7 +56,7 @@ async function load() {
 // Redraw the board with the current data (also after a failed save, to bring the old text back).
 function push(showId) {
   if (!frame) return;
-  const onBoard = frame.nbEdit.setData(settings, items, isAdmin(), showId);
+  const onBoard = frame.nbEdit.setData(settings, items, isAdmin(), showId); // the frame leaves out what the TV leaves out
   if (showId !== undefined) shownId = showId;
   renderHidden(onBoard);
 }
@@ -173,7 +147,7 @@ async function create(kind, fields) {
     toast(r.status === "pending" ? "Added. It shows on the TV once an admin approves it." : "Added: type to change the text");
     await load();
     select(r.id);
-    if (kind !== "media" && kind !== "gallery") frame.nbEdit.focus(r.id, "title");
+    if (kind !== "media" && kind !== "gallery") frame && frame.nbEdit.focus(r.id, "title"); // the board may still be loading
   } catch (e) { toast(e.message, true); }
 }
 
@@ -230,7 +204,8 @@ function renderStrip() {
       ondragleave: () => tile.classList.remove("drop-before"),
       ondrop: (e) => { e.preventDefault(); e.stopPropagation(); tile.classList.remove("drop-before"); moveTo(dragId, i.id); } },
     pic, h("div", { class: "t", dir: "auto" }, i.title || i.body.slice(0, 40) || KIND_NAME[i.kind]),
-    h("div", null, pill(status(i)), i.priority === "urgent" ? h("span", { class: "pill urgent" }, "Urgent") : null));
+    h("div", null, (i.programmes || []).length && status(i) === "live" ? h("span", { class: "pill scheduled" }, "Card taps only") : pill(status(i)), // never on the TV
+      i.priority === "urgent" ? h("span", { class: "pill urgent" }, "Urgent") : null));
     return tile;
   }));
 }
@@ -353,9 +328,9 @@ function renderHidden(onBoard) {
     .sort((a, b) => a.kind.localeCompare(b.kind) || (a.event_date || "").localeCompare(b.event_date || ""));
   $("hidden-box").replaceChildren(...(off.length ? [h("div", { class: "card" },
     h("h3", null, "Not on the board right now"),
-    h("p", { class: "muted" }, "Scheduled, past, waiting for approval, or more than six in a list. Click one to change it."),
+    h("p", { class: "muted" }, "Scheduled, past, paused, waiting for approval, or more than six in a list. Click one to change it."),
     h("ul", { class: "hidden-list" }, off.map((i) => h("li", { "data-id": i.id, class: i.id === sel ? "sel" : null, onclick: () => select(i.id) },
-      pill(status(i)), h("bdi", null, i.title), h("span", { class: "muted" }, " · " + KIND_NAME[i.kind])))))] : []));
+      pill(status(i)), h("bdi", null, i.title), h("span", { class: "muted" }, " · " + (KIND_NAME[i.kind] || i.kind))))))] : []));
 }
 
 // ---------- the board ----------

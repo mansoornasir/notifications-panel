@@ -15,7 +15,9 @@
 # notice-board-backups folder to a stick, then run its recover.sh as in step 2; it asks for the office PC backup
 # password once and puts everything back, keys included. Or name the copy: bash recover.sh /path/to/....zip.gpg
 #
-# With /data on a USB SSD (setup-ssd.sh), plug the SSD in too: its content is used instead of a zip.
+# With /data on a USB SSD or stick (setup-ssd.sh, label nb-data), plug it in too: its content is used instead of
+# a zip, and no copy is opened. The Wi-Fi networks then don't come back: on campus, join eduroam from the
+# desktop's network menu before running this (setup downloads packages).
 #
 # A screen-only Pi has no backup of its own. Use the main board's stick (or zip) and give the screen's
 # setup options:   bash recover.sh --screen-only http://192.168.1.50:8080   (only the app is installed)
@@ -60,9 +62,15 @@ if [ -z "$ZIP" ] && [ -n "$SSD" ] && ! mountpoint -q "$DATA"; then
       for f in screen.conf server.conf; do [ ! -f "$NB/$f.keep" ] || mv "$NB/$f.keep" "$NB/$f"; done
       if systemctl is-enabled --quiet notice-board 2>/dev/null; then sudo systemctl restart notice-board; fi
     fi
+    # Updates from GitHub: update.conf and the key are on the SSD, but the timer was on the old card.
+    REPO="$(sed -n 's#^URL=ssh://git@ssh.github.com:443/\(.*\)\.git$#\1#p' "$NB/update.conf" 2>/dev/null || true)"
+    if [ -n "$REPO" ]; then
+      echo "== Updates from GitHub ($REPO)"
+      bash "$NB/app/deploy/setup-updates.sh" "$REPO" || echo "Updates did not start: run it later: bash $NB/app/deploy/setup-updates.sh $REPO"
+    fi
     echo
     echo "Recovered from the SSD (content, logins and HTTPS certificate as they were). Now: sudo reboot"
-    echo "Not restored (redo by hand if you used it): the read-only overlay."
+    echo "Not restored (redo by hand if you used them): the read-only overlay, and Wi-Fi networks other than the one you joined."
     exit 0
   fi
   echo "The SSD has no app on it: using a backup zip instead."
@@ -84,12 +92,20 @@ mkdir -p "$NB" 2>/dev/null || sudo mkdir -p "$NB"
 [ -w "$NB" ] || sudo chown "$ME": "$NB"
 W="$NB/.recover"   # not /tmp: on Trixie that is in RAM, too small for videos
 rm -rf "$W"
-mkdir "$W"
+mkdir -m 700 "$W"   # an office PC copy's keys are unpacked here
 trap 'rm -rf "$W"' EXIT
 
 ZIPFILE="$ZIP"
 if [[ "$ZIP" == *.gpg ]]; then
-  command -v gpg >/dev/null || { echo "gpg is missing: sudo apt install gnupg"; exit 1; }
+  # A new card may have no network yet: eduroam's settings are inside this locked copy.
+  command -v gpg >/dev/null || {
+    echo "gpg is missing, so this copy can't be unlocked here. Either:"
+    echo "  - with internet: sudo apt install gnupg   then run this again, or"
+    echo "  - on the office PC: gpg -d $(basename "$ZIP") > $(basename "$ZIP" .gpg)   copy that zip here and run:"
+    echo "    bash recover.sh /path/to/$(basename "$ZIP" .gpg)   (it puts the keys back too)."
+    echo "    That zip holds the keys unlocked: delete it everywhere once the board runs."
+    exit 1
+  }
   echo "== Unlocking the copy. Type the office PC backup password (the board showed it once, at setup)."
   mkdir -m 700 "$W/gnupg"
   for _ in 1 2 3; do
@@ -160,6 +176,7 @@ S="$W/secrets"
 if [ -z "$SCREEN_ONLY" ] && [ -d "$S" ]; then
   [ ! -f "$S/cms.key" ] || { install -m 600 "$S/cms.key" "$NB/data/cms.key"; RESTORED+=("student-card key"); }
   [ ! -f "$S/rclone.conf" ] || { install -m 600 "$S/rclone.conf" "$NB/rclone.conf"; RESTORED+=("Google Drive sign-in"); }
+  [ ! -f "$S/pc-backup.pass" ] || { install -m 600 "$S/pc-backup.pass" "$NB/pc-backup.pass"; RESTORED+=("office PC backup password"); }
   if [ -f "$S/tls/key.pem" ] && [ -f "$S/tls/cert.pem" ]; then
     mkdir -p "$NB/tls"
     install -m 600 "$S/tls/key.pem" "$NB/tls/key.pem"
@@ -195,7 +212,9 @@ bash "$NB/app/deploy/setup-pi.sh" "${ARGS[@]}"
 if [ -z "$SCREEN_ONLY" ] && [ -n "$FROM_ZIP" ]; then
   # Saved settings files win over freshly written ones, in case they were edited by hand. Not when options
   # were given here: those are newer (e.g. a new --admin-allow) and must not be silently replaced.
-  for f in screen.conf server.conf; do [ ! -f "$W/conf/$f" ] || cp "$W/conf/$f" "$NB/$f"; done
+  for f in screen.conf server.conf; do
+    [ ! -f "$W/conf/$f" ] || { cp "$W/conf/$f" "$NB/$f.new" && sync && mv "$NB/$f.new" "$NB/$f"; }   # never in place
+  done
   if systemctl is-enabled --quiet notice-board 2>/dev/null; then sudo systemctl restart notice-board; fi
 fi
 sync
