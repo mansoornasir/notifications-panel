@@ -1030,8 +1030,15 @@ def cloud_backup(keep=None):
     the newest `keep` copies. Returns today's file name."""
     keep = keep or config.CLOUD_KEEP
     name = f"notice-board-backup-{time.strftime('%Y-%m-%d')}.zip"
-    have = sorted(n for n in rclone("lsf", "--files-only", config.CLOUD_REMOTE).split()
-                  if n.startswith("notice-board-backup-") and n.endswith(".zip"))
+    files = rclone("lsf", "--files-only", config.CLOUD_REMOTE).split()
+    # The student-card key goes up too, encrypted like the zips (decided 2026-12-10: 400+ students can't enrol
+    # again). Named by its hash and never deleted, so a new key on a rebuilt board can't replace the one the
+    # restored students need. It stays out of the zips: those also go to USB sticks and laptops unencrypted.
+    if cms.KEY_PATH.is_file():
+        kname = "cms-key-" + hashlib.sha256(cms.KEY_PATH.read_bytes()).hexdigest()[:12] + ".key"
+        if kname not in files:
+            rclone("copyto", str(cms.KEY_PATH), config.CLOUD_REMOTE + kname)
+    have = sorted(n for n in files if n.startswith("notice-board-backup-") and n.endswith(".zip"))
     if name in have and not [n for n in have if n > name]:
         return name
     need = config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
@@ -1863,9 +1870,12 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("GET", "cms/students"):
             if cms.available():  # after a new SD card or a restore the key differs: their cards no longer match
-                for r in self.db.execute("SELECT reg_no, secret FROM cms_students WHERE status = 'ok'").fetchall():
-                    if cms.unseal(r["secret"], r["reg_no"]) is None:
-                        self.db.execute("UPDATE cms_students SET status = 're-enrol' WHERE reg_no = ?", (r["reg_no"],))
+                # "re-enrol" means only "this key can't open it": the old key put back from Drive undoes it.
+                for r in self.db.execute("SELECT reg_no, secret, status FROM cms_students "
+                                         "WHERE status IN ('ok', 're-enrol')").fetchall():
+                    status = "ok" if cms.unseal(r["secret"], r["reg_no"]) is not None else "re-enrol"
+                    if status != r["status"]:
+                        self.db.execute("UPDATE cms_students SET status = ? WHERE reg_no = ?", (status, r["reg_no"]))
             rows = [dict(r) for r in self.db.execute(
                 "SELECT reg_no, card, card_no, show_grades, status, enrolled_at, last_ok_at, "
                 "(SELECT MAX(reported_at) FROM cms_lost_cards l WHERE l.reg_no = s.reg_no) AS lost_at "

@@ -75,6 +75,6 @@ The user wants to keep the Pi, not replace it.
   - `recover.sh` calls `setup-pi.sh`, so it breaks on x86 until that script is ported.
   - `check-pi.sh` has Pi-only checks to skip.
 - **Moving a live board to another machine:**
-  - Copy `data/cms.key` by hand. No backup includes it, and without it every student must enrol again.
+  - Copy `data/cms.key` by hand, or put back the copy from Google Drive (README, "To put the student-card key back"). No backup zip includes it, and without it every student must enrol again.
   - Keep `PUSH_URL` the same, and point the tunnel at the new machine.
   - Update `screen.conf` on any screen-only Pi.

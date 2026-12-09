@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS cms_students (  -- student card (cms.py)
   reg_no TEXT PRIMARY KEY COLLATE NOCASE,  -- CMS login, as the student typed it
   card_hash TEXT NOT NULL UNIQUE,          -- keyed hash of the card code (the roll number until a card is linked)
   card INTEGER NOT NULL DEFAULT 0,         -- 0 roll number, 1 card linked, 2 card reported lost (nothing works until a new card)
-  secret BLOB NOT NULL,                    -- nonce + AES-GCM of the CMS password; the key (DATA_DIR/cms.key) is never backed up
+  secret BLOB NOT NULL,                    -- nonce + AES-GCM of the CMS password; the key (DATA_DIR/cms.key) is in no zip, only in the encrypted Drive backup
   show_grades INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL DEFAULT 'ok',       -- ok | wrong-password | re-enrol
   enrolled_at TEXT NOT NULL DEFAULT (datetime('now')),

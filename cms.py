@@ -2,8 +2,10 @@
 college CMS (Odoo 15 with the AARSOL student portal) as that student and summarises a few portal pages.
 
 The CMS password of each enrolled student is stored encrypted (AES-GCM, python3-cryptography). The key is
-DATA_DIR/cms.key, which no backup copies (write_backup_zip takes only app.db and media), so a backup alone
-reveals no password; a board restored onto a new SD card asks students to enrol again. Without
+DATA_DIR/cms.key, which no backup zip holds (write_backup_zip takes only app.db and media), so a zip alone
+reveals no password. Since 2026-12-10 the nightly Google Drive backup uploads the key beside the zips, encrypted
+by rclone (server.cloud_backup), so a rebuilt board gets its students back once the key is put back; without it
+they enrol again. Without
 python3-cryptography the board runs as usual and this feature reports itself unavailable."""
 import hashlib
 import html as html_
@@ -646,12 +648,14 @@ def _tap(con, h):
     row = con.execute("SELECT * FROM cms_students WHERE card_hash = ?", (h,)).fetchone()
     if not row:
         return 404, {"error": "This card is not registered. Ask at the office to enrol it."}
-    if row["status"] != "ok":
+    if row["status"] not in ("ok", "re-enrol"):
         return 409, {"error": "Your CMS password changed or the board was reset. Please enrol again at the office."}
     password = unseal(row["secret"], row["reg_no"])
     if password is None:
         con.execute("UPDATE cms_students SET status = 're-enrol' WHERE reg_no = ?", (row["reg_no"],))
         return 409, {"error": "Your CMS password changed or the board was reset. Please enrol again at the office."}
+    if row["status"] == "re-enrol":  # the key was put back (from the Drive copy): the stored password opens again
+        con.execute("UPDATE cms_students SET status = 'ok' WHERE reg_no = ?", (row["reg_no"],))
     settings = db.get_settings(con)
     over = _over_limit(row["reg_no"], settings)
     if over:

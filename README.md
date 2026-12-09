@@ -408,6 +408,7 @@ Every night the board uploads the same full backup zip to Google Drive with `rcl
 - *Settings → Backup* shows the newest copy in Drive, and a warning appears in the control panel when an upload fails, e.g. no internet, or access was removed in the Google account.
 - **After a power cut the board waits for network time** (at most 15 minutes) before the first upload. The clock can be an hour behind until then, and Google refuses the upload with `Invalid Credentials`.
 - **Once a week the board checks that the newest copy can be restored.** It downloads the copy, decrypts it and checks it as a restore would (every file's checksum, the database, the app for `recover.sh`), without changing anything. This downloads one full copy a week. A copy that fails gives admins a warning until a later check passes; it is checked again the next day. No internet is not a failure: the board tries again the next hour. *Settings → Backup* shows the last check.
+- **The student-card key goes to Drive too** (since 2026-12-10), encrypted the same way, as `cms-key-<12 letters>.key`. It locks the students' stored CMS passwords and card numbers. Without it, a rebuilt board asks every student to enrol again. It is never in a backup zip (those also go to USB sticks and laptops) and the board never deletes it from Drive. A new key (a rebuilt board) is uploaded beside the old one. Anyone with the Drive account and the encryption password can open every stored CMS password: keep both safe.
 - The Google token and the password are in `/data/notice-board/rclone.conf`, readable only by the board's user. They are never put in a backup zip. Run the script again to sign in again; the encryption password stays the same. `setup-cloud-backup.sh --off` stops the uploads.
 - **Each copy holds all videos.** A free Drive has 15 GB, so with many videos the uploads will fail once Drive is full: delete old videos, or use a larger Drive.
 - **To open a copy** on any computer with [rclone](https://rclone.org):
@@ -418,6 +419,14 @@ Every night the board uploads the same full backup zip to Google Drive with `rcl
      rclone copy nb-open: C:\nb-restore\opened
      ```
   3. `C:\nb-restore\opened` now holds the normal zip. Restore it as above, or use it with `recover.sh` on a new SD card.
+- **To put the student-card key back** on a rebuilt board (do it before anyone enrols there: students enrolled on the new board must enrol again afterwards):
+  1. Download the `cms-key-….key.bin` file into `C:\nb-restore` too and open it as above. If Drive holds several, take the newest one dated before the board was lost.
+  2. Copy the opened file to the Pi (USB stick, or `scp`), then on the Pi run:
+     ```
+     install -m 600 cms-key-XXXXXXXXXXXX.key /data/notice-board/data/cms.key
+     sudo -n systemctl restart notice-board
+     ```
+  3. Delete the copies on the laptop and the USB stick. In *Student cards → Students*, students show *Active* again; cards and stored passwords work without enrolling. A student still shown *Enrol again* was enrolled under another key.
 
 ## If the SD card dies
 
@@ -429,6 +438,7 @@ Docker is not used: the app needs nothing but Python, and most of what makes a P
 2. Put the card in the Pi, plug in the backup stick, power on and wait for the desktop.
 3. Open a terminal and run: `bash /media/$USER/*/notice-board-backups/recover.sh`
 4. `sudo reboot`
+5. With student cards in use: put the student-card key back from Google Drive ("To put the student-card key back" under the Drive backup), so students don't enrol again.
 
 `recover.sh` takes the newest zip on the stick, checks it, puts the content in place, installs the app and runs `setup-pi.sh` with the options the board had. To use another zip (an older one, or a download from *Settings → Download backup* copied to the Pi), give its path: `bash recover.sh /path/to/notice-board-backup-YYYY-MM-DD.zip`. Setup options given after it (for example a new `--admin-allow`) replace the saved ones, and the saved `server.conf` / `screen.conf` are then not copied back. On a Pi that still has content, that content is moved to `/data/notice-board/data.before-recover-<time>`, not deleted; delete it once the board looks right, as each copy takes the full size of the content.
 
@@ -541,7 +551,7 @@ LICENSE            MIT licence for the code; the fonts and the texts in daily-te
 - The public display address sends only what is showing now: no scheduled or expired items, and no staff user names.
 - *Restore* refuses a backup whose database contains triggers or views, has broken file lists, or has no account.
 - Without `--https`, logins cross the network unencrypted, and anyone on the same Wi-Fi could capture them. Use `--https`, `--admin-allow`, or both (see "Raspberry Pi setup").
-- Student cards: CMS passwords are encrypted (AES-GCM) with a key kept in `data/cms.key`, which no backup copies, so a backup alone reveals no password. A board restored onto a new SD card makes a new key, and students enrol again. A card or roll number is checked only when it comes from the board itself (127.0.0.1) or from a computer logged in to the panel as an admin (each such tap is logged), so another computer can't look up a student. It needs `python3-cryptography` (setup-pi.sh installs it).
+- Student cards: CMS passwords are encrypted (AES-GCM) with a key kept in `data/cms.key`. No backup zip holds it, so a zip alone reveals no password. The nightly Google Drive backup uploads it, encrypted, beside the zips (since 2026-12-10), so a board rebuilt on a new SD card gets its students back once the key is put back; without the key they enrol again. A card or roll number is checked only when it comes from the board itself (127.0.0.1) or from a computer logged in to the panel as an admin (each such tap is logged), so another computer can't look up a student. It needs `python3-cryptography` (setup-pi.sh installs it).
 - Phone notifications: the public port (8081) answers only `/push/`. A phone's sign-up is accepted only if its address belongs to a known push service (Google, Apple, Mozilla, Microsoft), so the Pi never posts to anywhere else, such as the campus network. The board stores no names or numbers, only each browser's push address and keys.
 - Port 111 (`rpcbind`, for network drives) comes with Pi OS and answers every device on the network. The board does not use it, so `setup-pi.sh` turns it off. On a board set up before 2026-12-09, run once: `sudo systemctl mask --now rpcbind.socket rpcbind.service`. The ports left open are 22 (SSH), 8080 and 8443 (the board), and 5353 (the `rpi5.local` name).
 - Uploads are checked by extension and file signature and get random server-made names. A size cap and a free-space check (500 MB must remain) stop the SD card from filling.

@@ -1,4 +1,5 @@
 """Self-check: run with  python -m unittest discover -s tests  (uses a temp data dir, port chosen by OS)."""
+import hashlib
 import http.client
 import http.cookiejar
 import io
@@ -645,16 +646,25 @@ class SelfCheck(unittest.TestCase):
         drive["notice-board-backup-2099-01-01.zip"] = b"ahead"
         calls = []
         real_rclone, server.rclone = server.rclone, fake_drive(drive, calls)
+        key = cms.key()
+        kname = lambda k: "cms-key-" + hashlib.sha256(k).hexdigest()[:12] + ".key"
         try:
             name = server.cloud_backup()
-            self.assertEqual(sorted(drive), [f"notice-board-backup-2020-01-0{d}.zip" for d in range(3, 9)] + [name])
+            self.assertEqual(sorted(drive), [kname(key)] + [f"notice-board-backup-2020-01-0{d}.zip" for d in range(3, 9)] + [name])
+            self.assertEqual(drive[kname(key)], key)  # the student-card key goes up too (rclone encrypts it)
             with zipfile.ZipFile(io.BytesIO(drive[name])) as z:
                 self.assertIn("app.db", z.namelist())
+                self.assertFalse([n for n in z.namelist() if "cms" in n and "key" in n])  # never in a zip
             self.assertEqual(list(config.TMP_DIR.glob("cloud-*")), [])  # no zip left behind
             calls.clear()
             self.assertEqual(server.cloud_backup(), name)  # already there: only a listing
             self.assertEqual(calls, ["lsf"])
+            # A new key (a rebuilt board) is uploaded beside the old one, never over it.
+            cms.KEY_PATH.write_bytes(b"k" * 32)
+            server.cloud_backup()
+            self.assertEqual((drive[kname(key)], drive[kname(b"k" * 32)]), (key, b"k" * 32))
         finally:
+            cms.KEY_PATH.write_bytes(key)
             server.rclone = real_rclone
 
         # HTTPS: needs openssl to make a test certificate.
@@ -1175,6 +1185,16 @@ class SelfCheck(unittest.TestCase):
             listed = json.loads(self.req("GET", "/api/cms/students")[1])["students"]
             self.assertEqual(listed[0]["status"], "re-enrol")  # the panel says so, not "Active"
             cms.KEY_PATH.write_bytes(old_key)
+            # The old key put back (the Drive copy): the student and their card work again, no enrolling.
+            listed = json.loads(self.req("GET", "/api/cms/students")[1])["students"]
+            self.assertEqual(listed[0]["status"], "ok")
+            con.execute("UPDATE cms_students SET status = 're-enrol'")  # flagged by a tap instead of the panel
+            con.commit()
+            cms.RECENT.clear()
+            saved = cms.CHECKS.pop("BSSE-990001", [])  # this extra tap must not use up the hourly limit
+            self.assertEqual(self.req("POST", "/api/tap", {"code": "BSSE-990001"})[0], 200)
+            cms.CHECKS["BSSE-990001"] = saved
+            self.assertEqual(con.execute("SELECT status FROM cms_students").fetchone()[0], "ok")
 
             # The key never leaves the board in a backup.
             st, body, _ = self.req("GET", "/api/backup")
@@ -2153,7 +2173,7 @@ class SelfCheck(unittest.TestCase):
             (sync / "synchronized").write_text("")
             self.assertFalse(server.housekeeping())
             self.assertIn("copyto", calls)
-            self.assertEqual(len(drive), 1)
+            self.assertEqual(len([n for n in drive if n.endswith(".zip")]), 1)
             (sync / "synchronized").unlink()
             server.UP_SINCE = time.monotonic() - 901  # network time blocked: after 15 minutes it tries anyway
             self.assertFalse(server.network_time_wait())
