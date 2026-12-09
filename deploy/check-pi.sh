@@ -75,7 +75,8 @@ if has vcgencmd; then
   else warn "The Pi slowed down to cool off (get_throttled=$T): give it air or a heatsink"; fi
 fi
 # What the power supply told a Pi 5 at boot (USB-PD): the official 27 W supply gives 5000 mA. On 2026-12-09 a Pi
-# that read 900 mA switched itself off under full load.
+# that read 900 mA switched itself off under full load. A stronger supply on the same Pi also read 900 mA but held
+# full load, so the reading can come from the Pi's socket or cable: still a warning, the cause is worth finding.
 PSU_MA="$(od -An -tu4 --endian=big /proc/device-tree/chosen/power/max_current 2>/dev/null | tr -d ' ')"
 if [[ "$MODEL" == *"Pi 5"* ]] && [ -n "$PSU_MA" ]; then
   if [ "$PSU_MA" -ge 5000 ]; then ok "Power supply offers 5 A"

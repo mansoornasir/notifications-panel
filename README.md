@@ -425,7 +425,9 @@ Only zips made by this version or later contain the app. After updating the app,
 
 The board as it was set up on 2026-12-07 (update this section when it changes):
 
-- **Hardware:** Raspberry Pi 5 with its built-in clock (fit the RTC battery), no fan. It runs at about 65-75 °C, and at 84 °C and throttled while a Pi Connect screen-sharing session is open: the official Active Cooler is recommended. No TV is connected yet, so the TV standby (HDMI-CEC) and screen-mode handling in `kiosk.sh` are untested on a real TV.
+- **Hardware:** Raspberry Pi 5 with its built-in clock (fit the RTC battery), no fan. It runs at about 65-75 °C, and at 84 °C and throttled while a Pi Connect screen-sharing session is open or under full load: the official Active Cooler is recommended.
+- **Power supply:** since 2026-12-09 a stronger USB-C supply. On the official 27 W supply the Pi switched itself off twice under full load. The new supply held the same load (all four cores, lowest 5.02 V, no under-voltage). Both supplies read 900 mA at boot, not 5000 mA, with no USB-PD offers, so `check-pi.sh` warns about the power supply. Because of that reading the USB ports get 600 mA in total: enough for the flash stick and the card reader. Two supplies reading the same points to the Pi's USB-C socket or the cable.
+- **TV:** tested on 2026-12-09 on a 4K Sony TV at home, on HDMI 0 (next to the power socket). `kiosk.sh` picked 1080p at 60 Hz, as the campus 1080p TV will get, and the screen used about 4% CPU. Switching HDMI off and on, and HDMI-CEC standby and wake (`/dev/cec0`), worked when run by hand. Not yet tested: a whole night with *Screen off at* / *Screen on at*, and the campus TV.
 - **OS:** Raspberry Pi OS 64-bit (Trixie, Debian 13), Python 3.13, user `rpi5`, hostname `rpi5`.
 - **Storage:** `/data` is on a 14 GB SanDisk Ultra USB flash stick (ext4, label `nb-data`, made by `setup-ssd.sh`). A flash stick is a stopgap until an SSD is available. The old SD-card copy is still at `/data-before-ssd`.
 - **Read-only root:** off. It was turned on and then turned off on purpose ("Power-cut hardening", step 3 describes how to turn it on again, with `recurse=0`).
