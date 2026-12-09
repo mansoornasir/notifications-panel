@@ -2532,6 +2532,29 @@ class SelfCheck(unittest.TestCase):
             self.req("DELETE", f"/api/users/{users['ostest']['id']}")
             con.close()
 
+    def test_44_reading_time(self):
+        # A new notice without its own seconds gets a time from its words; staff change it later in the editor.
+        rs = lambda title="", body="", facts=None, usual=10: server.reading_seconds({"title": title, "body": body, "facts": facts or {}}, usual)
+        self.assertIsNone(rs("Library closed", "The library is closed on Friday."))  # short: the usual time
+        self.assertEqual(rs(body=" ".join(["word"] * 60)), 25)  # 4 + 60/3 = 24, rounded up to 5 s
+        self.assertEqual(rs(body=" ".join(["لفظ"] * 60)), 35)  # Urdu: 4 + 60/2 = 34
+        self.assertEqual(rs(body="word " * 1000), 60)  # at most a minute
+        self.assertIsNone(rs(body=" ".join(["word"] * 60), usual=30))  # the usual time is longer already
+        self.assertEqual(rs("**Bold** title", "- one\n- two", {"points": ["a b c"] * 3, "who": "x " * 20, "source": "y " * 200}), 15)
+        made = []
+        try:
+            for extra in ({}, {"duration_s": "12"}):
+                st, body, _ = self.req("POST", "/api/items", {"kind": "notice", "title": "Long notice", "body": "word " * 60, **extra})
+                self.assertEqual(st, 200)
+                made.append(json.loads(body)["id"])
+            st, body, _ = self.req("POST", "/api/items", {"kind": "ticker", "title": "word " * 30})
+            made.append(json.loads(body)["id"])
+            items = {i["id"]: i for i in json.loads(self.req("GET", "/api/items")[1])["items"]}
+            self.assertEqual([items[i]["duration_s"] for i in made], [25, 12, None])  # typed seconds win; only notices
+        finally:
+            for i in made:
+                self.req("DELETE", f"/api/items/{i}")
+
 
 if __name__ == "__main__":
     unittest.main()

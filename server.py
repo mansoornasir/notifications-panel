@@ -5,6 +5,7 @@ import hmac
 import io
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
@@ -303,6 +304,18 @@ def clean_slots(slots, kind):
             raise ApiError(400, "The end time must be after the start time")
         out.append({"d": s["d"], "from": a, "to": b})
     return sorted(out, key=lambda s: ((s["d"] + 6) % 7, s["from"]))  # Monday first
+
+
+def reading_seconds(item, usual):
+    """Seconds on screen for a new notice, from its words; None when the usual time is enough. Staff change it
+    later in the editor. About 3 words a second, 2 for Urdu (Nastaliq reads slower on a screen), plus 4 s to
+    find the start; rounded up to 5 s, at most 60. "Issued by" is left out: students don't read it."""
+    f = item.get("facts") or {}
+    text = " ".join([item["title"], item["body"], f.get("who", ""), f.get("action", ""), f.get("contact", ""), *f.get("points", [])])
+    words = re.findall(r"[^\W_]+", text)
+    urdu = sum(1 for w in words if re.search("[؀-ۿ]", w))
+    s = min(60, math.ceil((4 + (len(words) - urdu) / 3 + urdu / 2) / 5) * 5)
+    return s if s > usual else None
 
 
 def validate_item(data):
@@ -1580,6 +1593,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("POST", "items"):
             item = validate_item(self.read_json())
+            if item["kind"] == "notice" and item["duration_s"] is None:
+                usual = db.get_settings(self.db).get("slide_seconds", "10")
+                item["duration_s"] = reading_seconds(item, int(usual) if usual.isdigit() else 10)
             status = "pending" if self.needs_approval() else "published"
             item_id = db.create_item(self.db, item, status, me["username"])
             self.log("added" + (" (waiting for approval)" if status == "pending" else ""), describe(item))

@@ -1381,7 +1381,8 @@ function openEditor(kind, item, draft) {
         h("span", { class: "hint" }, "(until the end of today; change Show until under More options)"))));
     more.push(kind === "gallery"
       ? h("label", null, "Seconds per photo ", h("span", { class: "hint" }, `(empty: ${GALLERY_SECONDS})`), F.duration)
-      : h("label", null, "Seconds on screen ", h("span", { class: "hint" }, "(empty: the usual time; videos play to the end)"), F.duration));
+      : h("label", null, "Seconds on screen ", h("span", { class: "hint" }, kind === "notice"
+        ? "(empty: a new notice gets a time from its length, a short one the usual time)" : "(empty: the usual time; videos play to the end)"), F.duration));
   }
   if (kind === "event") {
     fields.push(text("title", "Event name", it.title, { maxlength: 200, required: true }));
