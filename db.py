@@ -211,7 +211,10 @@ def write_atomic(path, data, tmp_dir=None, mode=None):
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
-    fsync_dir(Path(path).parent)
+    try:
+        fsync_dir(Path(path).parent)
+    except OSError:
+        pass  # the rename is done; some USB stick filesystems refuse a folder sync
 
 
 def check_file(path):
