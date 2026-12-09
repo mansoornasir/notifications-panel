@@ -148,7 +148,22 @@ table.log th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04e
 .table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
 /* Board control */
 .card p.why { color: var(--muted); font-style: italic; }
-pre.report { white-space: pre-wrap; margin: 0; max-height: 60vh; overflow: auto; font: 13px/1.45 ui-monospace, Consolas, monospace; }
+pre.report { white-space: pre-wrap; margin: 0; max-height: 60vh; overflow: auto; font: 13px/1.45 ui-monospace, Consolas, monospace;
+  background: #0f1720; color: #d5dde6; padding: 14px 16px; border-radius: 10px; }
+pre.report .ln.sec { color: #8fb8ff; font-weight: 700; }
+pre.report .ln.ok { color: #5fd38d; }
+pre.report .ln.warn { color: #ffc24b; }
+pre.report .ln.fail { color: #ff7a7a; font-weight: 700; }
+pre.report .ln.sum { display: inline-block; margin-top: 6px; }
+p.ln.ok { color: #1a7f37; font-weight: 600; }
+p.ln.warn { color: #9a6700; font-weight: 600; }
+p.ln.fail { color: var(--danger); font-weight: 600; }
+.counts { display: flex; gap: 8px; margin: 0 0 10px; }
+.count { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.count.ok { background: #dafbe1; color: #1a7f37; }
+.count.warn { background: #fff4d4; color: #9a6700; }
+.count.fail { background: #ffe1e1; color: var(--danger); }
+.card details summary { cursor: pointer; margin: 8px 0; color: var(--muted); }
 /* Exam date sheet check: the PDF beside the grid read from it */
 main.wide { max-width: none; }
 .sheet-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }

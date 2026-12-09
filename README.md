@@ -172,20 +172,26 @@ The window starts with a fresh browser profile that is deleted afterwards, so yo
 
 - **Restart the screen:** closes the screen's browser; `kiosk.sh` opens it again in about 5 seconds. Try this first when the screen looks stuck or slow.
 - **Test the screen's sleep:** the screen is told "off" for 3 minutes, exactly as at night (HDMI signal off, TV to standby through HDMI-CEC), then "on" again. `kiosk.sh` asks once a minute, so the screen goes off within a minute and comes back 3 to 4 minutes after the press. The page says when the screen was told. Screens on other Pis that follow this board switch off too. Not during an emergency alert, the sleep hours, or while the board's clock looks wrong.
-- **Run the board check:** runs `deploy/check-pi.sh` and shows its report on the page (in memory only). Its last line, for example "0 FAIL, 2 WARN", goes into *Activity*.
+- **Run the board check:** runs `deploy/check-pi.sh` and shows its report on the page (in memory only), with OK lines in green, WARN in amber and FAIL in red, and the counts on top. Its last line, for example "0 FAIL, 2 WARN", goes into *Activity*.
 - **Check for updates now:** starts the GitHub update check at once instead of within 5 minutes (only when updates from GitHub are on).
+- **Update Pi OS:** installs every Pi OS update (`apt-get full-upgrade`: Chromium, the system, kernel, firmware), then starts the GitHub update check. See "Pi OS updates". Refused while the read-only root is on, with less than 1 GB free on the SD card, and while an update runs; *Reboot the board* waits for it too.
 - **Restart the app:** the server stops, and systemd starts it again within seconds.
 - **Reboot the board:** restarts the Pi; it is back in about a minute. At most 3 reboots an hour, counted in *Activity*, so a stolen login can't keep the board rebooting.
 
 The buttons work only on the board itself (the `notice-board` service on a Pi), not on a PC. Nothing typed in the panel reaches a command: each button runs one fixed command (`boardctl.py`). There is no Shutdown button: a shut-down Pi stays off until someone presses its button or unplugs it, and the board is built to be unplugged. There is no "run a script" button either: it would give every admin login the whole Pi. For anything else, use Pi Connect's Remote shell.
 
-Reboot and the update check need two sudo rules, for exactly `systemctl reboot` and `systemctl --no-block start notice-board-update.service`. `setup-pi.sh` adds them. On a board set up before 2026-12-09, add them in a Remote shell (it asks for the password):
+Reboot, the update check and the Pi OS update need sudo rules for exactly `systemctl reboot`, `systemctl --no-block start notice-board-update.service` and `systemctl --no-block start notice-board-os-update.service`. The Pi OS update also needs its service (`deploy/notice-board-os-update.service`) and a root-owned copy of `deploy/os-update.sh` in `/usr/local/sbin`: a root service must not run a file that updates can change. `setup-pi.sh` installs all of it. On a board set up before the button was added (2026-12-09), run this in a Remote shell after the update that brought the button (it asks for the password):
 
 ```
-echo "$(id -un) ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service" | sudo tee /etc/sudoers.d/notice-board.new >/dev/null && sudo chmod 440 /etc/sudoers.d/notice-board.new && sudo visudo -cf /etc/sudoers.d/notice-board.new && sudo mv /etc/sudoers.d/notice-board.new /etc/sudoers.d/notice-board
+APP=/data/notice-board/app &&
+sudo install -m 755 -o root -g root $APP/deploy/os-update.sh /usr/local/sbin/notice-board-os-update &&
+sudo install -m 644 $APP/deploy/notice-board-os-update.service /etc/systemd/system/ &&
+sudo systemctl daemon-reload &&
+echo "$(id -un) ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service, /usr/bin/systemctl --no-block start notice-board-os-update.service" | sudo tee /etc/sudoers.d/notice-board.new >/dev/null &&
+sudo chmod 440 /etc/sudoers.d/notice-board.new && sudo visudo -cf /etc/sudoers.d/notice-board.new && sudo mv /etc/sudoers.d/notice-board.new /etc/sudoers.d/notice-board
 ```
 
-Until then those two buttons say "Not set up on this board", and `check-pi.sh` warns.
+Until then those buttons say "Not set up on this board", and `check-pi.sh` warns. Updates do not refresh `/usr/local/sbin/notice-board-os-update`: when `deploy/os-update.sh` changes, run the first two `sudo install` lines again.
 
 ### Updates from GitHub
 
@@ -213,7 +219,9 @@ The control panel warns admins when the newest version did not start, and when t
 
 The board never updates Pi OS by itself. A power cut in the middle of an update can leave the system half-installed, with nobody there to notice. So Chromium and the system get security fixes only when someone installs them. `check-pi.sh` warns when the last update is more than 45 days old.
 
-Once a month, in Pi Connect's Remote shell or over SSH:
+**From the control panel** (once a month): *Board control → Update Pi OS*. Press it when the power is steady, not just before load-shedding. It runs as its own service (`notice-board-os-update`), so closing the panel does not stop it; the page shows its progress and log, with errors in red. It answers yes for you (the steps below let you read the list first) and keeps the board's changed settings files. It starts with `dpkg --configure -a`, which finishes an update that a power cut stopped. While it runs, the network watchdog is paused, so a Wi-Fi drop can't restart the Pi in the middle. When it says done, press *Reboot the board*, then *Run the board check*.
+
+**From a Remote shell or SSH** (the same, by hand):
 
 1. Run `check-pi.sh`. If the read-only root is on, turn it off first ("Power-cut hardening", step 3): with it on, the update is lost at the next reboot. Turn it on again afterwards.
 2. Run (it asks for the `sudo` password):
@@ -456,7 +464,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **Backups:** daily database copies on the board, and the nightly encrypted Google Drive backup. No USB backup stick and no laptop backup. The Drive encryption password is written down and kept off the board (confirmed 2026-12-07).
 - **Remote access:** Raspberry Pi Connect is signed in (Remote shell and Screen sharing). `admin-window` is installed. Screen sharing types with the US keyboard layout (see "Troubleshooting").
 - **Networks:** the home Wi-Fi it was set up on, and the `eduroam` profile for campus ("Networks and eduroam"). The profile uses a staff member's personal eduroam login, not an account made for the board: replace it with a board account from IT when possible.
-- **sudo:** the user `rpi5` needs a password for `sudo`, except for the clock helper and `systemctl restart notice-board`. The two Board control rules (reboot, update check) that `setup-pi.sh` now adds are not on this board yet: add them with the command under "Board control". For other root work, type the password in Pi Connect's Remote shell.
+- **sudo:** the user `rpi5` needs a password for `sudo`, except for the clock helper, `systemctl restart notice-board`, and the Board control rules for reboot and the update check (added 2026-12-09). The Pi OS update's service and rule are not on this board yet: run the command under "Board control". For other root work, type the password in Pi Connect's Remote shell.
 - **Content:** one admin account. Built-in sample items (made by `sample`) and demo content (made by `demo`, removable with `demo-data.py --remove`) are on the board until staff replace them.
 - **Student cards:** on since 2026-12-08, with the USB reader (`ffff:0035` "IC Reader") on the Pi and *Reader speed* 80 ms. A few test students are enrolled. As a precaution, plug the reader in or out only while the Pi is off: once, moving it while the Pi ran was followed by the Pi dropping off the network (cause unknown).
 - **Updates from GitHub:** on since 2026-12-08, following `live` of `mansoornasir/notifications-panel` with a read-only deploy key ("notice board" in the repository's Deploy keys). Tested on the home network; not yet on eduroam.

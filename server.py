@@ -1791,7 +1791,8 @@ class Handler(BaseHTTPRequestHandler):
             return boardctl.status(self.db, screen_awake(self.db, test=False),
                                    bool(db.get_settings(self.db).get("emergency", "").strip()), not clock_ok(self.db))
         if route == ("GET", "system"):
-            return self.send_json({"actions": board_status(), "screen_test": dict(boardctl.SCREEN_TEST, now=time.time())})
+            return self.send_json({"actions": board_status(), "screen_test": dict(boardctl.SCREEN_TEST, now=time.time()),
+                                   "os_update": boardctl.os_update_info()})
         if method == "POST" and api.startswith("system/") and api[7:] in boardctl.ACTIONS:
             action = api[7:]
             why = board_status()[action]

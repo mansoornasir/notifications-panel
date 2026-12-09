@@ -61,6 +61,10 @@ if [ -z "$LAST_UP" ]; then warn "Pi OS has not been updated since it was install
 elif [ $(( ($(date +%s) - $(date -d "$LAST_UP" +%s)) / 86400 )) -gt 45 ]; then
   warn "Pi OS was last updated on $LAST_UP: more than 45 days ago (README, Pi OS updates)"
 else ok "Pi OS updated on $LAST_UP"; fi
+# A power cut or a reboot in the middle of an update leaves packages half-installed.
+if dpkg --audit 2>/dev/null | grep -q .; then
+  fail "A Pi OS update was stopped halfway: press Update Pi OS again (Board control), or run sudo dpkg --configure -a"
+fi
 for p in curl wlr-randr fake-hwclock unzip openssl $([ -n "$MAIN" ] && echo poppler-utils); do
   dpkg -s "$p" >/dev/null 2>&1 || MISSING+=("$p")
 done
@@ -173,6 +177,11 @@ if [ -n "$MAIN" ]; then
   if [[ "$RULES" == *"/usr/bin/systemctl reboot"* && "$RULES" == *"/usr/bin/systemctl --no-block start notice-board-update.service"* ]]; then
     ok "Board control can reboot the Pi and check for updates"
   else warn "Board control can't reboot the Pi or check for updates: the sudo rule is missing (README, Board control)"; fi
+  if [[ "$RULES" == *"/usr/bin/systemctl --no-block start notice-board-os-update.service"* ]] \
+    && [ -f /etc/systemd/system/notice-board-os-update.service ] \
+    && [ "$(stat -c %U /usr/local/sbin/notice-board-os-update 2>/dev/null)" = root ]; then
+    ok "Board control can update Pi OS"
+  else warn "Board control can't update Pi OS: its service or sudo rule is missing (README, Board control)"; fi
   has pdftoppm && ok "PDF uploads (pdftoppm)" || warn "PDF uploads won't work: sudo apt-get install poppler-utils"
   python3 -c "import cryptography" 2>/dev/null && ok "Student cards can store passwords (python3-cryptography)" \
     || warn "Student cards won't work: sudo apt-get install python3-cryptography"

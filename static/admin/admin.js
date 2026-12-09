@@ -1166,15 +1166,55 @@ const BOARD_ACTIONS = [
     "Switch the screen off for about 3 minutes to test the night sleep?"],
   ["check", "Run the board check", "Checks power, temperature, storage, clock, network, screen and updates, and shows the report below. Takes up to a minute.", null],
   ["update", "Check for updates now", "Asks GitHub for a new version now, instead of within 5 minutes. A new version installs by itself, and Activity says so.", null],
+  ["os-update", "Update Pi OS", "Installs every Pi OS update (Chromium, the system, kernel and firmware), then checks GitHub for a new notice board version. It says yes to every question and keeps the board's settings files. Needs internet and takes 5 to 30 minutes; the screen keeps running. Reboot the board when it is done. Once a month is enough.",
+    "Update Pi OS now?\n\nIt takes 5 to 30 minutes. Do it when the power is steady: a power cut halfway can leave the Pi unable to start until someone repairs it.\n\nDon't unplug or reboot the board until this page says it is done."],
   ["app", "Restart the app", "Restarts the notice board program on the board. The screens carry on after a few seconds.",
     "Restart the app now?\n\nThe control panel and the screens pause for a few seconds."],
   ["reboot", "Reboot the board", "Restarts the whole Pi. The screen is dark for about a minute. At most 3 times an hour.",
     "Reboot the board now?\n\nThe screen is dark for about a minute, and nobody can use the control panel meanwhile."],
 ];
 let boardReport = null;
+const boardDone = {};  // the last answer per button, kept on the page (a toast is gone in 3 s)
+
+// A report in colour by each line's mark: check-pi.sh's OK / WARN / FAIL, "== " sections and its last line
+// "n FAIL, n WARN"; apt's "E:" and "W:". The words stay, so it reads the same without colour.
+function logView(text, counts) {
+  const n = { ok: 0, warn: 0, fail: 0 };
+  const kind = (l) => {
+    const sum = l.match(/^(\d+) FAIL, (\d+) WARN$/);
+    if (sum) return +sum[1] ? "fail sum" : +sum[2] ? "warn sum" : "ok sum";
+    return /^\s*OK\b/.test(l) ? "ok" : /^\s*(WARN\b|W:)/.test(l) ? "warn" : /^\s*(FAIL\b|E:)/.test(l) ? "fail" : /^==/.test(l) ? "sec" : "";
+  };
+  const rows = text.replace(/\s+$/, "").split("\n").map((l) => {
+    const k = kind(l);
+    if (k in n) n[k]++;
+    return h("span", { class: "ln " + k }, l + "\n");
+  });
+  return [
+    counts ? h("div", { class: "counts" }, ["fail", "warn", "ok"].map((k) => h("span", { class: "count " + k }, `${n[k]} ${k.toUpperCase()}`))) : null,
+    h("pre", { class: "report" }, rows),
+  ];
+}
+
+// Refresh the page to follow a screen test or a Pi OS update: one timer, or every render would add one more.
+function followBoard(ms) {
+  clearTimeout(followBoard.t);
+  followBoard.t = setTimeout(() => currentView() === "board" && render(), ms);
+}
+
+// The Pi OS update: it runs as its own service, so its state and output come from the board each time.
+function osUpdateView(os) {
+  if (!os) return null;
+  if (os.running) followBoard(10000);
+  const state = os.running ? h("p", { class: "ln warn" }, `Updating since ${os.started}… Don't unplug or reboot the board.`)
+    : !os.started ? null
+    : os.result === "success" ? h("p", { class: "ln ok" }, `Done at ${os.finished}. Reboot the board to use the new versions.`)
+    : h("p", { class: "ln fail" }, `Stopped with an error at ${os.finished}. Read the end of the log, then press Update Pi OS again.`);
+  return [state, os.log ? h("details", { open: os.running || os.result !== "success" }, h("summary", null, "Log of the last update"), logView(os.log)) : null];
+}
 
 async function renderBoard() {
-  const { actions, screen_test: t } = await api("GET", "system");
+  const { actions, screen_test: t, os_update: os } = await api("GET", "system");
   const fT = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const at = (s) => fT.format(new Date(s * 1000));
   let test = "";
@@ -1182,7 +1222,7 @@ async function renderBoard() {
     test = t.off ? `The screen was told to switch off at ${at(t.off)}. ` : t.until > t.now ? "Waiting for the screen to switch off (within a minute). " : "The screen did not ask during the test: is it running? ";
     if (t.on) test += `It was told to switch on again at ${at(t.on)}.`;
     else if (t.off) test += `It switches on again within a minute after ${at(t.until)}.`;
-    if (!t.on && t.now - t.until < 120) setTimeout(() => currentView() === "board" && render(), 15000);  // follow the test
+    if (!t.on && t.now - t.until < 120) followBoard(15000);
   }
   return [
     h("div", { class: "head" }, h("h1", null, "Board control")),
@@ -1190,10 +1230,12 @@ async function renderBoard() {
     ...BOARD_ACTIONS.map(([key, label, about, ask]) => card(label,
       h("p", { class: "muted" }, about),
       key === "screen-test" && test ? h("p", null, test) : null,
+      key === "os-update" ? osUpdateView(os) : null,
+      boardDone[key] && key !== "os-update" ? h("p", null, boardDone[key]) : null,
       actions[key] ? h("p", { class: "why" }, "Not available: " + actions[key]) : null,
       h("div", { class: "row end" }, h("button", { class: key === "reboot" ? "danger" : "primary", disabled: !!actions[key],
         onclick: (e) => boardAction(key, ask, e.currentTarget) }, label)))),
-    boardReport != null ? card("Board check report", h("pre", { class: "report" }, boardReport)) : null,
+    boardReport != null ? card("Board check report", logView(boardReport, true)) : null,
   ].filter(Boolean);
 }
 
@@ -1208,6 +1250,7 @@ async function boardAction(key, ask, btn) {
   try {
     const r = await api("POST", "system/" + key);
     if (r.report != null) boardReport = r.report;
+    boardDone[key] = `${new Date().toLocaleTimeString("en-GB")}: ${r.message}`;
     toast(r.message);
   } catch (e) { btn.disabled = false; return toast(e.message); }
   if (!before) return render();

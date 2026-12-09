@@ -1,0 +1,9 @@
+[Unit]
+Description=Update Pi OS from the control panel (deploy/os-update.sh)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/notice-board-os-update
+TimeoutStartSec=2h

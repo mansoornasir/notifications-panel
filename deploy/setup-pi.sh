@@ -103,9 +103,13 @@ if [ -z "$SERVER" ]; then
   # A root-owned copy (the app folder belongs to the desktop user, who must not be able to change it),
   # and a sudo rule for exactly that program. sudo skips sudoers.d files with a dot, so .new is inert.
   # The restart is for push.sh: newer Pi OS cards ask for the password on any other sudo.
-  # Reboot and the update check: the control panel's Board control (boardctl.py), exactly these command lines.
+  # Reboot, the update check and the Pi OS update: the control panel's Board control (boardctl.py), exactly
+  # these command lines. The Pi OS update runs a root-owned copy too, as its own service.
   sudo install -m 755 -o root -g root "$APP/deploy/set-clock.sh" /usr/local/sbin/notice-board-set-clock
-  echo "$ME ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service" \
+  sudo install -m 755 -o root -g root "$APP/deploy/os-update.sh" /usr/local/sbin/notice-board-os-update
+  sudo install -m 644 "$APP/deploy/notice-board-os-update.service" /etc/systemd/system/
+  sudo systemctl daemon-reload
+  echo "$ME ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service, /usr/bin/systemctl --no-block start notice-board-os-update.service" \
     | sudo tee /etc/sudoers.d/notice-board.new >/dev/null
   sudo chmod 440 /etc/sudoers.d/notice-board.new
   if sudo visudo -cf /etc/sudoers.d/notice-board.new >/dev/null; then

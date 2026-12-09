@@ -3,6 +3,7 @@ A fixed list of commands: nothing from the request ever reaches a command line. 
 script were rejected (docs/HISTORY.md): a shut-down Pi stays off until someone presses its button, and
 "any script" would give every admin login the whole Pi."""
 import os
+import shutil
 import signal
 import subprocess
 import threading
@@ -14,6 +15,10 @@ import config
 REBOOT = ["/usr/bin/systemctl", "reboot"]
 # Through systemd, not as a child of the server: install-app.sh restarts the server, and that would kill it.
 UPDATE = ["/usr/bin/systemctl", "--no-block", "start", "notice-board-update.service"]
+# Every Pi OS package, as a root service (deploy/os-update.sh): it outlives a server restart, unlike a child.
+OS_UNIT = "notice-board-os-update.service"
+OS_UPDATE = ["/usr/bin/systemctl", "--no-block", "start", OS_UNIT]
+OS_MIN_FREE = 1 << 30  # on the SD card (/), where the packages go
 CHECK = config.APP_DIR / "deploy" / "check-pi.sh"
 REBOOTS_PER_HOUR = 3  # counted in the activity log: a reboot empties memory
 TEST_S = 180  # screen test: screen_awake() says "off" this long; kiosk.sh asks every 60 s
@@ -25,7 +30,8 @@ SCREEN_TEST = {"until": 0.0, "off": 0.0, "on": 0.0}  # in memory: a restart ends
 NOT_PI = "Only on the board itself (a Raspberry Pi running the notice-board service)"
 NO_RULE = "Not set up on this board: it needs the sudo rule from setup-pi.sh (README, Board control)"
 ACTIONS = {"screen": "restarted the screen", "app": "restarted the app", "reboot": "rebooted the board",
-           "update": "checked for updates now", "check": "ran the board check", "screen-test": "tested the screen"}
+           "update": "checked for updates now", "check": "ran the board check", "screen-test": "tested the screen",
+           "os-update": "started a Pi OS update"}
 
 
 def run(argv, timeout=20):
@@ -101,13 +107,45 @@ def polled(on):
         t["on"] = time.time()
 
 
+def os_state():
+    """The Pi OS update service as systemd sees it: LoadState, ActiveState, Result, InvocationID, times."""
+    rc, out = run(["systemctl", "show", OS_UNIT, "-p",
+                   "LoadState,ActiveState,Result,InvocationID,ExecMainStartTimestamp,ExecMainExitTimestamp"], 10)
+    return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+
+
+def os_updating(p):
+    return p.get("ActiveState") in ("activating", "active", "deactivating")
+
+
+def os_update_info():
+    """For the panel: the state and the newest run's output (the journal of this boot), or None off the Pi."""
+    if not on_pi_service():
+        return None
+    p = os_state()
+    log = ""
+    if p.get("InvocationID"):
+        log = run(["journalctl", "--no-pager", "-o", "cat", "-n", "300",
+                   "_SYSTEMD_INVOCATION_ID=" + p["InvocationID"]], 15)[1][-CHECK_MAX:]
+    return {"running": os_updating(p), "result": p.get("Result", ""), "started": p.get("ExecMainStartTimestamp", ""),
+            "finished": "" if os_updating(p) else p.get("ExecMainExitTimestamp", ""), "log": log}
+
+
 def status(con, awake_without_test, emergency, clock_wrong):
     """Each button: '' when it can be used now, else why not."""
     if not on_pi_service():
         return {k: NOT_PI for k in ACTIONS}
     kiosk = "" if kiosk_running() else "The kiosk browser is not running on this board"
     out = {"screen": kiosk, "app": "", "check": "" if CHECK.exists() else "deploy/check-pi.sh is missing"}
-    out["reboot"] = NO_RULE if not allowed(REBOOT) else \
+    os_p = os_state()
+    updating = os_updating(os_p)
+    out["os-update"] = NO_RULE if os_p.get("LoadState") != "loaded" or not allowed(OS_UPDATE) else \
+        "Pi OS is updating now" if updating else \
+        "The read-only root is on: turn it off first (README, Power-cut hardening, step 3)" \
+        if run(["findmnt", "-n", "-o", "FSTYPE", "/"], 10)[1].strip() == "overlay" else \
+        "Less than 1 GB free on the SD card" if shutil.disk_usage("/").free < OS_MIN_FREE else ""
+    # A reboot kills the update halfway: dpkg then needs repairing, and the Pi may not start.
+    out["reboot"] = NO_RULE if not allowed(REBOOT) else "Not while Pi OS is updating" if updating else \
         f"Already rebooted {REBOOTS_PER_HOUR} times in the last hour" if reboots_last_hour(con) >= REBOOTS_PER_HOUR else ""
     out["update"] = "Updates from GitHub are off on this board" if not (config.CONF_DIR / "update.conf").exists() \
         else NO_RULE if not allowed(UPDATE) else ""
@@ -148,6 +186,11 @@ def do(action):
         if len(out) > CHECK_MAX:
             out = out[:CHECK_MAX] + "\n(cut short)"
         return ("The board check took too long and was stopped." if rc == 124 else "Board check done."), out
+    if action == "os-update":
+        rc, out = run(["sudo", "-n", *OS_UPDATE], 20)
+        if rc != 0:
+            raise RuntimeError("Could not start the Pi OS update: " + out.strip()[:200])
+        return "Pi OS is updating. It takes 5 to 30 minutes, and this page shows its progress. Don't unplug the board meanwhile.", None
     if action == "screen-test":
         SCREEN_TEST.update(until=time.time() + TEST_S, off=0.0, on=0.0)
         return "The screen goes off within a minute and comes back about 3 to 4 minutes after you pressed.", None

@@ -2360,12 +2360,17 @@ class SelfCheck(unittest.TestCase):
         # sudo wraps a long rule over lines.
         old_rules = ("User rpi5 may run the following commands on rpi5:\n    (ALL : ALL) ALL\n"
                      "    (root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board")
-        rules = [old_rules + ", /usr/bin/systemctl reboot,\n        /usr/bin/systemctl --no-block start notice-board-update.service\n"]
+        rules = [old_rules + ", /usr/bin/systemctl reboot,\n        /usr/bin/systemctl --no-block start notice-board-update.service,"
+                 "\n        /usr/bin/systemctl --no-block start notice-board-os-update.service\n"]
 
         def fake_run(argv, timeout=20):
             calls.append(argv)
             if argv == ["sudo", "-n", "-l"]:
                 return 0, rules[0]
+            if argv[:2] == ["systemctl", "show"]:  # the Pi OS update service: installed, not running
+                return 0, "LoadState=loaded\nActiveState=inactive\nResult=success\nInvocationID=\n"
+            if argv[0] == "findmnt":
+                return 0, "ext4\n"
             return (0, "== System\n  OK    Pi 5\n\n0 FAIL, 1 WARN\n") if argv[0] == "bash" else (0, "")
         keys = ("sleep_from", "sleep_until", "off_days", "holiday_off")
         s = json.loads(self.req("GET", "/api/settings")[1])["settings"]
@@ -2411,12 +2416,12 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(self.req("POST", "/api/system/reboot")[0], 200)
             self.assertEqual(delayed, [1, 2, 2, 2, 2])  # after the answer: the app restart, then 4 reboots
             acts = [a["action"] for a in json.loads(self.req("GET", "/api/activity")[1])["activity"]]
-            self.assertEqual({a for a in boardctl.ACTIONS.values() if a not in acts}, set())
+            self.assertEqual({a for k, a in boardctl.ACTIONS.items() if a not in acts and k != "os-update"}, set())  # test_43
             # A board set up before Board control: "sudo -l <command>" would say yes (with a password), but
             # only a NOPASSWD rule for the exact command line counts.
             rules[0] = old_rules + "\n"
             a = get()["actions"]
-            self.assertEqual((a["reboot"], a["update"]), (boardctl.NO_RULE, boardctl.NO_RULE))
+            self.assertEqual((a["reboot"], a["update"], a["os-update"]), (boardctl.NO_RULE,) * 3)
             self.assertEqual(self.req("POST", "/api/system/reboot")[0], 409)
             rules[0] = old_rules.replace("restart notice-board", "reboot now") + "\n"  # a similar command is not it
             self.assertEqual(get()["actions"]["reboot"], boardctl.NO_RULE)
@@ -2433,6 +2438,76 @@ class SelfCheck(unittest.TestCase):
             self.req("PUT", "/api/settings", saved)
             users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users")[1])["users"]}
             self.req("DELETE", f"/api/users/{users['boardtest']['id']}")
+            con.close()
+
+    def test_43_pi_os_update(self):
+        # Update Pi OS (Board control): a root service started through one exact sudo rule, never a child of the
+        # server (a restart would kill it halfway). Refused without its service or rule, with the read-only root
+        # on, and while it runs; a reboot waits for it too. Its state and log come from systemd and the journal.
+        get = lambda: json.loads(self.req("GET", "/api/system")[1])
+        if not boardctl.on_pi_service():
+            self.assertIsNone(get()["os_update"])
+        calls = []
+        unit = {"LoadState": "loaded", "ActiveState": "inactive", "Result": "success", "InvocationID": ""}
+        rules = ["    (ALL : ALL) ALL\n    (root) NOPASSWD: /usr/bin/systemctl reboot, "
+                 "/usr/bin/systemctl --no-block start notice-board-os-update.service\n"]
+        fs = ["ext4"]
+
+        def fake_run(argv, timeout=20):
+            calls.append(argv)
+            if argv == ["sudo", "-n", "-l"]:
+                return 0, rules[0]
+            if argv[:2] == ["systemctl", "show"]:
+                return 0, "".join(f"{k}={v}\n" for k, v in unit.items())
+            if argv[0] == "findmnt":
+                return 0, fs[0] + "\n"
+            if argv[0] == "journalctl":
+                return 0, "== Installing updates\nW: a warning\nOK    Pi OS is up to date.\n"
+            return 0, ""
+        real = (boardctl.on_pi_service, boardctl.run, boardctl.later)
+        self.assertEqual(self.req("POST", "/api/users", {"username": "ostest", "password": "editor-pass", "role": "editor"})[0], 200)
+        ed = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.assertEqual(self.req("POST", "/api/login", {"username": "ostest", "password": "editor-pass"}, opener=ed)[0], 200)
+        con = db.connect()
+        try:
+            boardctl.on_pi_service, boardctl.run = (lambda: True), fake_run
+            boardctl.later = lambda s, fn: None
+            con.execute("DELETE FROM activity WHERE action = ?", (boardctl.ACTIONS["reboot"],))
+            self.assertEqual(get()["actions"]["os-update"], "")
+            self.assertEqual(self.req("POST", "/api/system/os-update", opener=ed)[0], 403)
+            unit["LoadState"] = "not-found"  # a board set up before the button
+            self.assertEqual(get()["actions"]["os-update"], boardctl.NO_RULE)
+            unit["LoadState"] = "loaded"
+            rules[0] = rules[0].replace(", /usr/bin/systemctl --no-block start notice-board-os-update.service", "")
+            self.assertEqual(get()["actions"]["os-update"], boardctl.NO_RULE)
+            rules[0] += "    (root) NOPASSWD: /usr/bin/systemctl --no-block start notice-board-os-update.service\n"
+            fs[0] = "overlay"  # the update would be lost at the next reboot
+            self.assertIn("read-only root", get()["actions"]["os-update"])
+            self.assertEqual(self.req("POST", "/api/system/os-update")[0], 409)
+            fs[0] = "ext4"
+            st, body, _ = self.req("POST", "/api/system/os-update")
+            self.assertEqual(st, 200)
+            self.assertEqual(calls[-1], ["sudo", "-n", *boardctl.OS_UPDATE])
+            self.assertEqual(boardctl.OS_UPDATE, ["/usr/bin/systemctl", "--no-block", "start", "notice-board-os-update.service"])
+            acts = [a["action"] for a in json.loads(self.req("GET", "/api/activity")[1])["activity"]]
+            self.assertEqual(acts[0], boardctl.ACTIONS["os-update"])
+            # While it runs: no second start, no reboot; the panel gets this run's log.
+            unit.update(ActiveState="activating", InvocationID="abc123", ExecMainStartTimestamp="Wed 2026-12-09 23:30:00 PKT")
+            s = get()
+            self.assertEqual((s["actions"]["os-update"], s["actions"]["reboot"]), ("Pi OS is updating now", "Not while Pi OS is updating"))
+            self.assertTrue(s["os_update"]["running"])
+            self.assertIn("W: a warning", s["os_update"]["log"])
+            self.assertIn("_SYSTEMD_INVOCATION_ID=abc123", calls[-1])
+            self.assertEqual(self.req("POST", "/api/system/os-update")[0], 409)
+            self.assertEqual(self.req("POST", "/api/system/reboot")[0], 409)
+            unit.update(ActiveState="inactive", Result="exit-code", ExecMainExitTimestamp="Wed 2026-12-09 23:40:00 PKT")
+            s = get()
+            self.assertEqual((s["os_update"]["running"], s["os_update"]["result"]), (False, "exit-code"))
+            self.assertEqual((s["actions"]["os-update"], s["actions"]["reboot"]), ("", ""))
+        finally:
+            boardctl.on_pi_service, boardctl.run, boardctl.later = real
+            users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users")[1])["users"]}
+            self.req("DELETE", f"/api/users/{users['ostest']['id']}")
             con.close()
 
 

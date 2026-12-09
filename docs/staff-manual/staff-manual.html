@@ -522,7 +522,8 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 <ul class="dots">
   <li><span class="ui">Restart the screen</span>: the screen’s browser closes and opens again in about 5 seconds. Try this first when the screen looks stuck or slow.</li>
   <li><span class="ui">Test the screen’s sleep</span>: the screen switches off as it does at night, then on again. It goes off within a minute and comes back 3 to 4 minutes after you press. Watch the TV: it should go to standby and come back by itself.</li>
-  <li><span class="ui">Run the board check</span>: checks power, temperature, storage, clock, network and screen, and shows a report. Lines marked <b>FAIL</b> need fixing; send the report to whoever looks after the board.</li>
+  <li><span class="ui">Run the board check</span>: checks power, temperature, storage, clock, network and screen, and shows a report: <b>OK</b> in green, <b>WARN</b> in amber, <b>FAIL</b> in red. Lines marked FAIL need fixing; send the report to whoever looks after the board.</li>
+  <li><span class="ui">Update Pi OS</span>: installs the system updates (once a month is enough). It takes 5 to 30 minutes and the page shows its progress. Press it when the power is steady, and don’t unplug or reboot the board until the page says it is done. Then press <span class="ui">Reboot the board</span>.</li>
   <li><span class="ui">Check for updates now</span>: the board looks for a new version at once instead of within 5 minutes.</li>
   <li><span class="ui">Restart the app</span> and <span class="ui">Reboot the board</span>: the panel waits and says when the board is back (a reboot takes about a minute). At most 3 reboots an hour.</li>
 </ul>
