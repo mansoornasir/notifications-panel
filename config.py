@@ -36,12 +36,17 @@ USB_FOLDER = "notice-board-backups"
 USB_KEEP = 3             # each zip holds all media, so keep few
 
 # Nightly backup to Google Drive, encrypted by rclone, once deploy/setup-cloud-backup.sh has written CLOUD_CONF.
-# The file holds the Google token and the encryption key: it is never put in a backup zip.
+# The file holds the Google token and the encryption key: it is never put in a plain backup zip (only in the
+# office PC's encrypted copy).
 CLOUD_CONF = Path(os.environ.get("CLOUD_CONF", CONF_DIR / "rclone.conf"))
 CLOUD_REMOTE = "nb-crypt:"
 CLOUD_KEEP = 7           # a free Drive has 15 GB and each zip holds all media
 RCLONE = os.environ.get("RCLONE") or shutil.which("rclone") or "rclone"
 CLOUD_CHECK_DAYS = 7     # how often the newest Drive copy is downloaded and checked as a restore would
+# Office PC backup (deploy/pc-backup.py): its copies hold the board's keys too, so they leave the board only
+# encrypted with this password (gpg). The board makes it and shows it once; it is never put in a backup.
+PC_PASS = Path(os.environ.get("PC_PASS", CONF_DIR / "pc-backup.pass"))
+GPG = os.environ.get("GPG") or shutil.which("gpg") or "gpg"
 # systemd-timesyncd puts a file "synchronized" here once network time has set the clock (each boot).
 TIMESYNC_DIR = Path(os.environ.get("TIMESYNC_DIR", "/run/systemd/timesync"))
 

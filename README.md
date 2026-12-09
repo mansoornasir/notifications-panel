@@ -368,17 +368,25 @@ Keep in mind:
 
 ## Backup and restore
 
-The daily copies in `backups/` protect against a damaged database, not against a dead SD card or `/data` drive. Ways to keep a copy elsewhere (a USB backup stick protects against a dead card; the laptop and Google Drive also against a lost or burnt Pi):
+The daily copies in `backups/` protect against a damaged database, not against a dead SD card or `/data` drive. Ways to keep a copy elsewhere (a USB backup stick protects against a dead card; the office PC, the laptop and Google Drive also against a lost or burnt Pi):
 
 - **USB drive (automatic).** Make a folder named `notice-board-backups` at the top of a USB stick and leave it plugged into the Pi. Every night (and within an hour of plugging it in) the board writes a full backup zip into that folder and keeps the newest 3. *Settings → Backup* shows the newest copy, or why it failed (for example, a full stick). It never writes to a folder on the SD card itself. A FAT32 stick can't hold a file over 4 GB, so with many videos format the stick as exFAT. Avoid NTFS: after a power cut Linux may refuse to write to an NTFS stick until Windows repairs it (`check-pi.sh` warns). This backup stick is a second stick, separate from any drive that holds `/data` (that one is mounted at `/data`, not under `/media`, so it is never used for these copies). A flash stick wears out under a database's constant writes faster than an SSD: if `/data` is on a stick (as on the board today, see "This installation"), replace it with an SSD when one is available.
 - **Staff laptop (automatic, Windows).** In *Settings → Backup*, click **Set up laptop backup…** on the laptop that should keep the copies. It downloads `notice-board-laptop-backup.ps1`; right-click it → **Run with PowerShell**. It asks for a folder and how many daily copies to keep (default 5), adds a Windows scheduled task named "Notice board backup", and makes the first copy. From then on, whenever the laptop is on and on the campus network, it takes one copy a day (it tries at logon and every 2 hours). Each run adds a line to `backup-log.txt` in that folder, and *Settings → Backup* shows when the laptop last took a copy. Old copies are removed only after a new one has downloaded and checked out.
   - **For a copy in the cloud too,** choose a folder inside Google Drive for desktop (e.g. `G:\My Drive\Notice board backups`). Drive for desktop then uploads each copy; the board itself needs no internet and no Google account. Each copy holds all videos, so keep the number of copies small on a 15 GB free Drive.
   - The script holds a key that can download everything on the board (content and accounts), so keep it on that laptop only. Clicking **Set up laptop backup…** again makes a new key and stops the old one; **Turn off laptop backup** stops it entirely. To remove it from the laptop, delete the task in Task Scheduler.
   - With `--admin-allow`, the laptop's address must be in the allowed range. With `--https`, the laptop only accepts the board's own certificate, so a device pretending to be the board gets nothing. Without `--https`, the key and the backup cross the network unencrypted.
+- **Office PC (automatic, Ubuntu; with the keys).** For a PC that stays on in a locked office, such as the department's NUC. It keeps a full copy every day *with the board's keys* (student cards, Google Drive sign-in, HTTPS certificate, GitHub update key), so `recover.sh` rebuilds everything from one copy and one password ("If the SD card dies").
+  1. In *Settings → Backup*, click **Set up office PC backup…**. The first time, the board shows the **office PC backup password** once: write it down and keep it off the board, for example in the college safe. Without it nobody can open the copies, not even that PC.
+  2. Copy the downloaded `notice-board-pc-setup.sh` to the PC (USB stick), open a terminal there and run `bash notice-board-pc-setup.sh`. It asks for that PC's password once (sudo), stops the PC from sleeping, and makes the first copy. Copies go to `~/notice-board-backups` (newest 14 kept, with `recover.sh` beside them); `bash notice-board-pc-setup.sh --folder /path --keep 30` changes that.
+  3. In the PC's BIOS, set "Power on after AC loss", so it starts again after a power cut. Nobody needs to log in: the copies run by themselves (cron, every hour; one copy a day).
+  - The board encrypts each copy (gpg, AES-256) before it leaves the board. The PC can't open its copies, and its key downloads nothing else.
+  - **The PC finds the board by itself.** The board's address changes with the network (DHCP). When the board stops answering at its last address, the PC looks for it by its name on the network and then through the PC's own network (the 254 addresses next to its own). It takes only the device that shows the board's own HTTPS certificate, so another device can't pose as the board. The log says "The board moved: found it at …". This needs the board's `--https`. On a campus network that keeps Wi-Fi devices apart, the PC may not reach the board at all: test it there before relying on it.
+  - **Office PC address** (optional, *Settings → Backup*): the board doesn't need it. Once you know the PC's address (each copy shows the address it came from), entering it makes the PC's key work only from there. Leave it empty if the PC gets its address by DHCP, or ask IT for a fixed one.
+  - *Settings → Backup* shows the newest copy, and a warning appears when the PC has taken none for 3 days. `backup-log.txt` in the copies folder says why. To stop: `python3 ~/.local/share/notice-board-backup/pc-backup.py --uninstall` on the PC, and **Turn off office PC backup** in the panel (the copies stay). Setting up again keeps the same password. A lost password: delete `/data/notice-board/pc-backup.pass` on the board and set up again (a new password is shown; old copies still need the old one).
 - **Google Drive (automatic, from the Pi).** See "Google Drive backup" below.
 - **By hand.** Use **Settings → Download backup** after big changes and keep the zip on another computer.
 
-All these zips are the same: the database (`app.db`), every uploaded file (`media/`), a copy of the app (`app/`) and the Pi's setup options (`conf/`). The last two are for rebuilding a new SD card (next section); restoring in the control panel ignores them. The HTTPS key is never copied.
+All these zips are the same: the database (`app.db`), every uploaded file (`media/`), a copy of the app (`app/`) and the Pi's setup options (`conf/`). The last two are for rebuilding a new SD card (next section); restoring in the control panel ignores them. The board's keys (HTTPS key, student-card key, Drive sign-in, GitHub update key) are never in these zips: only the office PC's copy has them, encrypted.
 
 To restore, use **Settings → Restore from backup…** and choose the zip. It replaces all content. The user accounts and passwords become the ones in use when the backup was made, and everyone is logged out. A backup from an older version of the app is upgraded automatically; its single admin password becomes the account `admin`. The zip is checked first (only a notice board database and media files are accepted, and each file must be what its name says), so a wrong or damaged file changes nothing.
 
@@ -408,8 +416,8 @@ Every night the board uploads the same full backup zip to Google Drive with `rcl
 - *Settings → Backup* shows the newest copy in Drive, and a warning appears in the control panel when an upload fails, e.g. no internet, or access was removed in the Google account.
 - **After a power cut the board waits for network time** (at most 15 minutes) before the first upload. The clock can be an hour behind until then, and Google refuses the upload with `Invalid Credentials`.
 - **Once a week the board checks that the newest copy can be restored.** It downloads the copy, decrypts it and checks it as a restore would (every file's checksum, the database, the app for `recover.sh`), without changing anything. This downloads one full copy a week. A copy that fails gives admins a warning until a later check passes; it is checked again the next day. No internet is not a failure: the board tries again the next hour. *Settings → Backup* shows the last check.
-- **The student-card key goes to Drive too** (since 2026-12-10), encrypted the same way, as `cms-key-<12 letters>.key`. It locks the students' stored CMS passwords and card numbers. Without it, a rebuilt board asks every student to enrol again. It is never in a backup zip (those also go to USB sticks and laptops) and the board never deletes it from Drive. A new key (a rebuilt board) is uploaded beside the old one. Anyone with the Drive account and the encryption password can open every stored CMS password: keep both safe.
-- The Google token and the password are in `/data/notice-board/rclone.conf`, readable only by the board's user. They are never put in a backup zip. Run the script again to sign in again; the encryption password stays the same. `setup-cloud-backup.sh --off` stops the uploads.
+- **The student-card key goes to Drive too** (since 2026-12-10), encrypted the same way, as `cms-key-<12 letters>.key`. It locks the students' stored CMS passwords and card numbers. Without it, a rebuilt board asks every student to enrol again. It is never in a plain backup zip (those also go to USB sticks and laptops; the office PC's copy is encrypted) and the board never deletes it from Drive. A new key (a rebuilt board) is uploaded beside the old one. Anyone with the Drive account and the encryption password can open every stored CMS password: keep both safe.
+- The Google token and the password are in `/data/notice-board/rclone.conf`, readable only by the board's user. They are never put in a plain backup zip, only in the office PC's encrypted copy. Run the script again to sign in again; the encryption password stays the same. `setup-cloud-backup.sh --off` stops the uploads.
 - **Each copy holds all videos.** A free Drive has 15 GB, so with many videos the uploads will fail once Drive is full: delete old videos, or use a larger Drive.
 - **To open a copy** on any computer with [rclone](https://rclone.org):
   1. In drive.google.com, open **My Drive → notice-board-backups** and download a file, e.g. `notice-board-backup-2026-12-07.zip.bin`, into an empty folder such as `C:\nb-restore`.
@@ -432,7 +440,16 @@ Every night the board uploads the same full backup zip to Google Drive with `rcl
 
 Docker is not used: the app needs nothing but Python, and most of what makes a Pi a notice board (kiosk browser, auto-login, watchdog, screen settings) lives outside any container. What a dead card needs is a fast rebuild, and the USB backup stick already holds everything for one: the newest content, a copy of the app, the setup options and `recover.sh`.
 
-**Rebuild (about 15 minutes, no PC needed for the app):**
+**Rebuild from the office PC's copy (everything, keys included):**
+
+1. Flash a new card as in step 1 below, start the Pi and wait for the desktop.
+2. Copy the office PC's `notice-board-backups` folder (or just its newest `.zip.gpg` and `recover.sh`) to a USB stick and plug it into the Pi.
+3. Open a terminal and run: `bash /media/$USER/*/notice-board-backups/recover.sh`. Type the office PC backup password when asked, and the Pi's password for setup.
+4. `sudo reboot`
+
+Content, accounts, students and their cards, the Google Drive backup, the HTTPS certificate (browsers, the laptop and the office PC keep trusting the board) and updates from GitHub all come back. Wi-Fi (eduroam) and Pi Connect need setting up again.
+
+**Rebuild from the USB backup stick (about 15 minutes, no PC needed for the app):**
 
 1. Flash a new card with Raspberry Pi Imager: Raspberry Pi OS (64-bit, with desktop). In Imager's settings use the **same user name and hostname** as before, and turn on SSH (and Wi-Fi, if used).
 2. Put the card in the Pi, plug in the backup stick, power on and wait for the desktop.
@@ -453,7 +470,7 @@ Only zips made by this version or later contain the app. After updating the app,
 **Extra screens** have no backup of their own. Use the main board's stick or zip and give the screen's options: `bash recover.sh --screen-only http://<main-pi-address>:8080` (plus `--rotate` / `--screen-name` as before). Only the app is installed.
 
 **After a rebuild:**
-- With `--https`, the certificate is new, so each browser shows the warning once more, and the laptop backup stops with "the board's certificate changed" in its log: click **Set up laptop backup…** again and run the new script on the laptop.
+- From a USB stick or laptop zip, with `--https`, the certificate is new, so each browser shows the warning once more, and the laptop and office PC backups stop with "the board's certificate changed" in their logs: click **Set up laptop backup…** / **Set up office PC backup…** again and run the new script there. A rebuild from the office PC's copy keeps the certificate.
 - A copy from the laptop rebuilds the board too: copy the zip to the Pi and run `bash recover.sh /path/to/the.zip` (recover.sh is inside the zip's `app/deploy/`, or on the stick).
 - The read-only overlay (see "Power-cut hardening") is not restored: turn it on again. After a rebuild from a zip, `/data` is on the SD card again: run `setup-ssd.sh` to move it to an SSD.
 - A new Pi (not just a new card) has a new network address, unless the DHCP reservation is moved to it. Extra screens look for the old address.
@@ -520,6 +537,7 @@ static/admin/     control panel
 static/fonts/     Inter + Gulzar Nastaliq (SIL OFL) and IndoPak Nastaleeq for the Quran (King Fahd Complex free font), bundled for offline use
 deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
             laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
+            setup-office-pc.sh + pc-backup.py (template for Settings > Backup > Set up office PC backup),
             set-clock.sh (root helper for the control panel's clock button),
             admin-window.sh (control panel over the board, for Pi Connect from home),
             check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD), setup-cloud-backup.sh (Google Drive backup),

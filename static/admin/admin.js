@@ -658,9 +658,13 @@ function renderSettings() {
       h("p", { class: "muted" }, "The board keeps its own daily copy of the database. To be safe if the SD card fails, also download a full backup (content, files and accounts) after big changes and keep it on another computer."),
       h("p", { class: "muted" }, usbText(disk.usb_backup)),
       h("p", { class: "muted" }, laptopText(disk.laptop_backup)),
+      h("p", { class: "muted" }, pcText(disk.pc_backup)),
+      pcAddress(disk.pc_backup),
       h("p", { class: "muted" }, cloudText(disk.cloud_backup)),
       h("div", { class: "row end" }, restoreInput, restoreProg,
         disk.laptop_backup?.on ? h("button", { onclick: laptopOff }, "Turn off laptop backup") : null,
+        disk.pc_backup?.on ? h("button", { onclick: pcOff }, "Turn off office PC backup") : null,
+        h("button", { onclick: pcSetup }, "Set up office PC backup…"),
         h("button", { onclick: laptopSetup }, "Set up laptop backup…"),
         h("button", { onclick: () => restoreInput.click() }, "Restore from backup…"),
         h("a", { class: "btn", href: "/api/backup", download: "" }, "Download backup"))),
@@ -751,6 +755,47 @@ async function laptopSetup() {
 async function laptopOff() {
   if (!confirm("Turn off laptop backup? The laptop's key stops working; copies already on it are kept.")) return;
   try { await api("DELETE", "laptop-backup"); toast("Laptop backup turned off"); render(); } catch (e) { toast(e.message); }
+}
+
+function pcText(l) {
+  if (!l) return "";
+  if (!l.on) return "Office PC backup: an Ubuntu PC (the office NUC) can keep a full copy every day, keys included, encrypted with a password. recover.sh rebuilds the whole board from one copy and the password.";
+  const where = l.allow ? ` Its key works only from ${l.allow}.` : "";
+  return (l.last ? `Office PC backup: newest copy taken ${l.last}.` : "Office PC backup: set up, but the PC has not taken a copy yet.") + where;
+}
+
+// Optional: the office PC's address. The PC finds the board by itself; this only stops its key working elsewhere.
+function pcAddress(l) {
+  if (!l || !l.on) return null;
+  const ip = h("input", { value: l.allow || "", placeholder: "any address", style: "max-width:12em" });
+  const save = async () => {
+    try { await api("PUT", "pc-backup", { allow: ip.value.trim() }); toast(ip.value.trim() ? "Saved: the key works only from that address" : "Saved: the key works from any address"); render(); }
+    catch (e) { toast(e.message); }
+  };
+  return h("div", { class: "row" },
+    h("label", null, "Office PC address ", h("span", { class: "hint" }, "(optional; the newest copy shows the address it came from)"), ip),
+    h("button", { onclick: save }, "Save address"));
+}
+
+async function pcSetup() {
+  if (!confirm("Download the office PC setup script?\n\nCopy it to the Ubuntu PC that should keep the copies, open a terminal there and run:\n  bash notice-board-pc-setup.sh\n\nThe file holds a key that downloads the encrypted copies, so keep it on that PC only. Making a new one stops any PC set up before.")) return;
+  try {
+    const { script, password } = await api("POST", "pc-backup");
+    const a = h("a", { href: URL.createObjectURL(new Blob([script], { type: "text/plain" })), download: "notice-board-pc-setup.sh" });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    if (password) {
+      prompt("The office PC copies are encrypted with this password. Write it down now and keep it off the board, for example in the college safe. It is shown only this once. To rebuild the board, recover.sh asks for it.", password);
+    }
+    toast(password ? "Saved notice-board-pc-setup.sh" : "Saved notice-board-pc-setup.sh. The password is the one shown at the first setup.");
+    render();
+  } catch (e) { toast(e.message); }
+}
+
+async function pcOff() {
+  if (!confirm("Turn off office PC backup? The PC's key stops working; copies already on it are kept, and the password stays the same.")) return;
+  try { await api("DELETE", "pc-backup"); toast("Office PC backup turned off"); render(); } catch (e) { toast(e.message); }
 }
 
 function usbText(u) {

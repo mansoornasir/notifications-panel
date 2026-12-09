@@ -1,5 +1,6 @@
 """Self-check: run with  python -m unittest discover -s tests  (uses a temp data dir, port chosen by OS)."""
 import hashlib
+import importlib.util
 import http.client
 import http.cookiejar
 import io
@@ -2665,6 +2666,126 @@ class SelfCheck(unittest.TestCase):
             users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users")[1])["users"]}
             if "listtest" in users:
                 self.req("DELETE", f"/api/users/{users['listtest']['id']}")
+
+    def test_46_office_pc_backup(self):
+        # The office PC (deploy/pc-backup.py) gets the full backup with the board's keys, encrypted on the board.
+        if not shutil.which(config.GPG) or os.name == "nt":  # Git's gpg on Windows can't start its agent for a C:\ path
+            self.skipTest("needs gpg on Linux (the board's own system)")
+        anon = lambda: urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        get = lambda key, path="/api/backup": self.req("GET", path, headers={"Authorization": "Bearer " + key}, opener=anon())
+        conf = Path(TMP) / "conf46"
+        (conf / "tls").mkdir(parents=True)
+        (conf / "update-key").write_text("update key\n")
+        (conf / "tls" / "key.pem").write_text("tls key\n")
+        (conf / "tls" / "cert.pem").write_text("tls cert\n")
+        old = config.CONF_DIR, config.PC_PASS
+        config.CONF_DIR, config.PC_PASS = conf, conf / "pc-backup.pass"
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        try:
+            # The password is made once and shown once; each setup makes a new key and stops the old one.
+            r = json.loads(self.req("POST", "/api/pc-backup")[1])
+            password = r["password"]
+            self.assertRegex(password, r"^[a-km-z2-9]{5}(-[a-km-z2-9]{5}){3}$")
+            self.assertEqual(config.PC_PASS.read_text().strip(), password)
+            for ph in ("__BOARD__", "__KEY__", "__PIN__", "__NAME__", "__PCBACKUP__"):
+                self.assertNotIn(ph, r["script"])
+            self.assertTrue(r["script"].startswith("#!/bin/bash"))  # one file to run on the PC: the setup script
+            key1 = re.search(r'^KEY = "([^"]+)"', r["script"], re.M)[1]
+            r = json.loads(self.req("POST", "/api/pc-backup")[1])
+            self.assertEqual(r["password"], "")
+            script = r["script"]
+            key = re.search(r'^KEY = "([^"]+)"', script, re.M)[1]
+            self.assertEqual(get(key1)[0], 401)
+            self.assertEqual(get(key + "x")[0], 401)
+
+            st, body, hdr = get(key)
+            self.assertEqual(st, 200, body[:300])
+            self.assertEqual((int(hdr["Content-Length"]), hdr["X-Backup-SHA256"]), (len(body), hashlib.sha256(body).hexdigest()))
+            self.assertRegex(hdr["Content-Disposition"], r'notice-board-backup-\d{4}-\d\d-\d\d\.zip\.gpg"')
+            self.assertNotIn(b"app.db", body)  # stored without compression: a clear zip would show its file names
+            self.assertEqual(list(config.TMP_DIR.glob("pc-*")), [])  # no copy left on the board
+            home = Path(TMP) / "gpg46"
+            home.mkdir(mode=0o700)
+            out = subprocess.run([config.GPG, "--homedir", str(home), "--batch", "--quiet", "--pinentry-mode", "loopback",
+                                  "--passphrase", password, "--decrypt"], input=body, capture_output=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            with zipfile.ZipFile(io.BytesIO(out.stdout)) as z:
+                names = set(z.namelist())
+                self.assertEqual(z.read("secrets/cms.key"), cms.KEY_PATH.read_bytes())
+                self.assertEqual(z.read("secrets/update-key"), b"update key\n")
+                self.assertEqual(z.read("secrets/tls/key.pem"), b"tls key\n")
+                self.assertIn("app/deploy/recover.sh", names)
+                server.backup_entries(z)  # the panel's restore takes it too (secrets/ ignored there)
+            bad = subprocess.run([config.GPG, "--homedir", str(home), "--batch", "--quiet", "--pinentry-mode", "loopback",
+                                  "--passphrase", "wrong", "--decrypt"], input=body, capture_output=True)
+            self.assertNotEqual(bad.returncode, 0)
+            # The panel's own download never carries a key.
+            with zipfile.ZipFile(io.BytesIO(self.req("GET", "/api/backup")[1])) as z:
+                self.assertFalse([n for n in z.namelist() if n.startswith("secrets/")])
+            pb = json.loads(self.req("GET", "/api/settings")[1])["pc_backup"]
+            self.assertTrue(pb["on"])
+            self.assertIn("from 127.0.0.1", pb["last"])
+            self.assertEqual(get(key, "/api/backup/recover.sh")[1], (config.APP_DIR / "deploy" / "recover.sh").read_bytes())
+            self.assertEqual(get(key1, "/api/backup/recover.sh")[0], 401)
+            for path in ("/api/settings", "/api/display"):
+                self.assertNotIn(b"pc_key_hash", self.req("GET", path)[1])
+            # Optional: the office PC's address. The key then works only from there.
+            self.assertEqual(self.req("PUT", "/api/pc-backup", {"allow": "not an address"})[0], 400)
+            self.assertEqual(self.req("PUT", "/api/pc-backup", {"allow": "10.9.9.9"})[0], 200)
+            self.assertEqual(get(key, "/api/backup/recover.sh")[0], 403)
+            self.assertEqual(json.loads(self.req("GET", "/api/settings")[1])["pc_backup"]["allow"], "10.9.9.9")
+            self.assertEqual(self.req("PUT", "/api/pc-backup", {"allow": "127.0.0.1"})[0], 200)
+            self.assertEqual(get(key, "/api/backup/recover.sh")[0], 200)
+            self.assertEqual(self.req("PUT", "/api/pc-backup", {"allow": ""})[0], 200)
+            # Editors can't set it up (it shows the password), change or stop it.
+            self.assertEqual(self.req("POST", "/api/users", {"username": "pctest", "password": "editor-pass", "role": "editor"})[0], 200)
+            ed = anon()
+            self.assertEqual(self.req("POST", "/api/login", {"username": "pctest", "password": "editor-pass"}, opener=ed)[0], 200)
+            for method in ("POST", "PUT", "DELETE"):
+                self.assertEqual(self.req(method, "/api/pc-backup", {}, opener=ed)[0], 403, method)
+
+            # The PC's script: a whole copy, recover.sh beside it, one copy a day, old ones pruned.
+            pcb = Path(TMP) / "pc46.py"
+            pcb.write_text(script.split("<<'NB_PC_BACKUP_PY'\n", 1)[1].split("\nNB_PC_BACKUP_PY\n")[0], encoding="ascii")
+            spec = importlib.util.spec_from_file_location("pc46", pcb)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            folder = Path(TMP) / "pc46-copies"
+            mod.HOME = Path(TMP) / "pc46-home"
+            mod.CONF = mod.HOME / "conf.json"
+            mod.HOME.mkdir()
+            mod.CONF.write_text(json.dumps({"board": self.base, "folder": str(folder), "keep": 2}))
+            folder.mkdir()
+            # 2099: once named by a board whose clock was wrong. File times, not names, say which is old.
+            for d, t in (("2099-01-01", 50), ("2020-01-01", 100), ("2020-01-02", 200)):
+                (folder / f"notice-board-backup-{d}.zip.gpg").write_bytes(b"old")
+                os.utime(folder / f"notice-board-backup-{d}.zip.gpg", (t, t))
+            self.assertEqual(mod.run(), 0)
+            copies = sorted(p.name for p in folder.glob("*.zip.gpg"))
+            self.assertEqual(len(copies), 2)
+            self.assertEqual(copies[0], "notice-board-backup-2020-01-02.zip.gpg")
+            self.assertNotIn("notice-board-backup-2099-01-01.zip.gpg", copies)
+            self.assertTrue((folder / "recover.sh").is_file())
+            self.assertIn("OK  notice-board-backup-", (folder / "backup-log.txt").read_text())
+            self.assertEqual(mod.run(), 0)  # within the day: nothing downloaded
+            self.assertEqual((folder / "backup-log.txt").read_text().count("OK  "), 1)
+            self.assertFalse(list(folder.glob(".nb-tmp-*")))
+
+            # Turned off: the key stops; the panel warns when the PC has taken no copy for 3 days.
+            con = db.connect()
+            try:
+                db.set_settings(con, {"pc_last": "2020-01-01 10:00 from 10.0.0.9"})
+                self.assertTrue([w for w in server.panel_warnings(con, True) if "office PC backup" in w[1]])
+            finally:
+                con.close()
+            self.assertEqual(self.req("DELETE", "/api/pc-backup")[0], 200)
+            self.assertEqual(get(key)[0], 401)
+            self.assertFalse(json.loads(self.req("GET", "/api/settings")[1])["pc_backup"]["on"])
+        finally:
+            config.CONF_DIR, config.PC_PASS = old
+            users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users")[1])["users"]}
+            if "pctest" in users:
+                self.req("DELETE", f"/api/users/{users['pctest']['id']}")
 
 
 if __name__ == "__main__":

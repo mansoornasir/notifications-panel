@@ -2,7 +2,7 @@
 college CMS (Odoo 15 with the AARSOL student portal) as that student and summarises a few portal pages.
 
 The CMS password of each enrolled student is stored encrypted (AES-GCM, python3-cryptography). The key is
-DATA_DIR/cms.key, which no backup zip holds (write_backup_zip takes only app.db and media), so a zip alone
+DATA_DIR/cms.key, which no plain backup zip holds (only the office PC's encrypted copy: server.secret_files), so a zip alone
 reveals no password. Since 2026-12-10 the nightly Google Drive backup uploads the key beside the zips, encrypted
 by rclone (server.cloud_backup), so a rebuilt board gets its students back once the key is put back; without it
 they enrol again. Without

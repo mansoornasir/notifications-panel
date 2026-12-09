@@ -16,6 +16,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -574,7 +575,7 @@ def restore_files(z, tok, dbtmp):
 def backup_entries(z):
     """The zip's files and its media files, or ApiError if it is not a notice board backup."""
     # app/ and conf/ hold the code and Pi settings for deploy/recover.sh; a restore here leaves them alone.
-    files = [i for i in z.infolist() if not i.is_dir() and not i.filename.startswith(("app/", "conf/"))]
+    files = [i for i in z.infolist() if not i.is_dir() and not i.filename.startswith(("app/", "conf/", "secrets/"))]
     media = [i for i in files if i.filename != "app.db"]
     if len(media) == len(files) or not all(
             i.filename.startswith("media/") and MEDIA_NAME.match(i.filename[6:]) for i in media):
@@ -729,6 +730,7 @@ def panel_warnings(con, admin):
 
     if admin:
         laptop_on = bool(s.get("laptop_key_hash"))
+        pc_on = bool(s.get("pc_key_hash"))
         if USB_STATUS["error"]:
             out.append(["warn", "USB backup failed: " + USB_STATUS["error"]])
         if not USB_STATUS["folder"]:  # after a boot the desktop mounts the stick after the server's first hourly look
@@ -740,12 +742,16 @@ def panel_warnings(con, admin):
             out.append(["warn", f"The Google Drive copy {name[20:30]} could not be restored when the board checked it"
                                 f" on {day}: {fault} Older copies may still be good. Tell the person who looks after"
                                 " the board. The board checks again tomorrow."])
-        if not USB_STATUS["folder"] and not laptop_on and not CLOUD_STATUS["on"]:
+        if not USB_STATUS["folder"] and not laptop_on and not pc_on and not CLOUD_STATUS["on"]:
             out.append(["warn", "All data is only on this Pi. Set up a USB, laptop or Google Drive backup (Settings > Backup)."])
         out += update_warnings(con, t)
         last = s.get("laptop_last", "")[:10] or s.get("laptop_since", "")  # never ran: count from the set-up day
         if laptop_on and last and last < time.strftime("%Y-%m-%d", time.localtime(t - 3 * 86400)):
             out.append(["warn", f"The laptop backup has not taken a copy since {last}. Is the laptop switched on and on"
+                                " the campus network? Its backup-log.txt says why."])
+        last = s.get("pc_last", "")[:10] or s.get("pc_since", "")
+        if pc_on and last and last < time.strftime("%Y-%m-%d", time.localtime(t - 3 * 86400)):
+            out.append(["warn", f"The office PC backup has not taken a copy since {last}. Is the PC switched on and on"
                                 " the campus network? Its backup-log.txt says why."])
 
     ending = [i for i in live if i["ends_at"] and minute(i["ends_at"], True) <= soon
@@ -929,9 +935,20 @@ def app_files():
                 yield Path(top, f), (rel / f).as_posix()
 
 
-def write_backup_zip(fileobj):
+def secret_files():
+    """(file, name in the zip) of the board's keys that exist: the student-card key, the Drive sign-in, the
+    HTTPS certificate and the GitHub update key. Only the office PC copy carries them, and only encrypted
+    (pc_backup_file), so recover.sh can put them back (decided 2026-12-10)."""
+    files = [(cms.KEY_PATH, "cms.key"), (config.CLOUD_CONF, "rclone.conf")]
+    files += [(config.CONF_DIR / n, n) for n in ("update-key", "update-key.pub", "update-known-hosts", "update.conf")]
+    files += [(config.CONF_DIR / "tls" / n, "tls/" + n) for n in ("key.pem", "cert.pem", "openssl.cnf")]
+    return [(p, "secrets/" + n) for p, n in files if p.is_file()]
+
+
+def write_backup_zip(fileobj, keys=False):
     """Write a zip of a consistent database copy and all media to fileobj, plus the app (app/) and the Pi's
-    setup options (conf/) so deploy/recover.sh can rebuild the board from it. Restore steps are in the README."""
+    setup options (conf/) so deploy/recover.sh can rebuild the board from it. Restore steps are in the README.
+    keys: add the board's keys (secrets/); only for a zip that streams straight into encryption."""
     snap = config.TMP_DIR / f"backup-{secrets.token_hex(8)}.db"
     try:
         db.copy_db(snap)
@@ -942,11 +959,47 @@ def write_backup_zip(fileobj):
                     z.write(p, "media/" + p.name)
             for p, rel in app_files():
                 z.write(p, "app/" + rel)
-            for name in ("setup-args", "screen.conf", "server.conf"):  # not the TLS key: recovery makes a new one
+            for name in ("setup-args", "screen.conf", "server.conf"):  # not the TLS key: only in secret_files()
                 if (config.CONF_DIR / name).is_file():
                     z.write(config.CONF_DIR / name, "conf/" + name)
+            for p, name in secret_files() if keys else ():
+                z.write(p, name)
     finally:
         snap.unlink(missing_ok=True)
+
+
+def pc_backup_file():
+    """Today's full backup with the board's keys, encrypted with the office PC password (gpg, AES-256), as a
+    file in TMP_DIR for the caller to send and delete. The clear zip only ever streams into gpg."""
+    need = config.DB_PATH.stat().st_size + sum(p.stat().st_size for p in config.MEDIA_DIR.iterdir()) + (50 << 20)
+    if shutil.disk_usage(config.TMP_DIR).free < need + config.MIN_FREE_BYTES:
+        raise ApiError(507, f"Not enough space on the board for the backup (needs {need >> 20} MB free)")
+    home = config.CONF_DIR / "gnupg"  # gpg's own folder; it holds no key
+    home.mkdir(mode=0o700, exist_ok=True)
+    out = config.TMP_DIR / f"pc-{secrets.token_hex(8)}.zip.gpg"  # db.sweep() removes it after a power cut
+    with tempfile.TemporaryFile(dir=config.TMP_DIR) as err:
+        try:
+            p = subprocess.Popen([config.GPG, "--homedir", str(home), "--batch", "--yes", "--no-tty", "--quiet",
+                                  "--pinentry-mode", "loopback", "--passphrase-file", str(config.PC_PASS),
+                                  "--symmetric", "--cipher-algo", "AES256", "--compress-algo", "none",
+                                  "--output", str(out)], stdin=subprocess.PIPE, stderr=err)
+        except OSError:
+            raise ApiError(500, "gpg is not installed on the board: sudo apt install gnupg")
+        try:
+            try:
+                write_backup_zip(p.stdin, keys=True)
+                p.stdin.close()
+            except BrokenPipeError:
+                pass  # gpg stopped: its exit code and message say why
+            if p.wait(timeout=3 * 3600):
+                err.seek(0)
+                raise ApiError(500, "Encrypting the backup failed: " + (err.read().decode(errors="replace").strip()[-300:]
+                                                                         or f"gpg exit {p.returncode}"))
+        except BaseException:
+            p.kill()
+            out.unlink(missing_ok=True)
+            raise
+    return out
 
 
 USB_STATUS = {"folder": "", "last": "", "error": ""}
@@ -1033,7 +1086,7 @@ def cloud_backup(keep=None):
     files = rclone("lsf", "--files-only", config.CLOUD_REMOTE).split()
     # The student-card key goes up too, encrypted like the zips (decided 2026-12-10: 400+ students can't enrol
     # again). Named by its hash and never deleted, so a new key on a rebuilt board can't replace the one the
-    # restored students need. It stays out of the zips: those also go to USB sticks and laptops unencrypted.
+    # restored students need. It stays out of plain zips: those also go to USB sticks and laptops unencrypted.
     if cms.KEY_PATH.is_file():
         kname = "cms-key-" + hashlib.sha256(cms.KEY_PATH.read_bytes()).hexdigest()[:12] + ".key"
         if kname not in files:
@@ -1514,6 +1567,17 @@ class Handler(BaseHTTPRequestHandler):
         # Everything below is the control panel.
         self.require_staff()
 
+        # The office PC (deploy/pc-backup.py) gets only encrypted copies with its own key, and recover.sh beside them.
+        if route in (("GET", "backup"), ("GET", "backup/recover.sh")) and self.headers.get("Authorization", "").startswith("Bearer "):
+            s = db.get_settings(self.db)
+            want = s.get("pc_key_hash", "")
+            if want and hmac.compare_digest(token_hash(self.headers["Authorization"][7:].strip()), want):
+                if s.get("pc_allow") and self.client_address[0] != s["pc_allow"]:
+                    raise ApiError(403, "This backup key works only from the office PC's address (Settings > Backup)")
+                if route[1] == "backup/recover.sh":
+                    return self.serve_file(config.APP_DIR / "deploy" / "recover.sh")
+                return self.send_pc_backup()
+
         # The laptop backup task (deploy/laptop-backup.ps1) downloads with its key instead of a login.
         if route == ("GET", "backup") and self.headers.get("Authorization", "").startswith("Bearer "):
             want = db.get_settings(self.db).get("laptop_key_hash", "")
@@ -1781,6 +1845,9 @@ class Handler(BaseHTTPRequestHandler):
                                    if me["role"] == "admin" else None,
                                    "laptop_backup": {"on": bool(s.get("laptop_key_hash")), "last": s.get("laptop_last", "")}
                                    if me["role"] == "admin" else None,
+                                   "pc_backup": {"on": bool(s.get("pc_key_hash")), "last": s.get("pc_last", ""),
+                                                 "allow": s.get("pc_allow", "")}
+                                   if me["role"] == "admin" else None,
                                    "https_error": TLS_ERROR if me["role"] == "admin" else "",
                                    "http_port": config.PORT, "now": time.time(), "daily": daily.status(),
                                    "weather": weather.STATUS,
@@ -1852,6 +1919,25 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("POST", "laptop-backup"):
             return self.send_json({"script": self.laptop_script()})
+
+        if route == ("POST", "pc-backup"):
+            return self.send_json(self.pc_script())
+
+        if route == ("PUT", "pc-backup"):  # the office PC's address: its key then works only from there
+            allow = str(self.read_json().get("allow") or "").strip()
+            if allow:
+                try:
+                    allow = str(ipaddress.ip_address(allow))
+                except ValueError:
+                    raise ApiError(400, "Give the office PC's address like 10.1.2.3, or leave it empty")
+            db.set_settings(self.db, {"pc_allow": allow})
+            self.log("set the office PC's address", allow or "(any)")
+            return self.send_json({"ok": True})
+
+        if route == ("DELETE", "pc-backup"):
+            db.set_settings(self.db, {"pc_key_hash": "", "pc_last": "", "pc_since": ""})
+            self.log("turned off office PC backup")
+            return self.send_json({"ok": True})
 
         if route == ("DELETE", "laptop-backup"):
             db.set_settings(self.db, {"laptop_key_hash": "", "laptop_last": "", "laptop_since": ""})
@@ -2159,9 +2245,59 @@ class Handler(BaseHTTPRequestHandler):
 
         raise ApiError(404, "Not found")
 
-    def laptop_script(self):
-        """deploy/laptop-backup.ps1 filled in with this board's address, a new key and the HTTPS certificate's
-        fingerprint. Making one turns off any earlier key."""
+    def pc_script(self):
+        """deploy/pc-backup.py filled in like the laptop script, with its own key (making one turns off any earlier
+        one), and the password its copies are encrypted with: made on first use and returned only then."""
+        board, pin = self.backup_target()
+        password = ""
+        if not config.PC_PASS.is_file():
+            # 20 letters and digits that can't be misread (no 0/O, 1/l/I): about 100 bits, in groups of 5.
+            abc = "abcdefghijkmnpqrstuvwxyz23456789"
+            password = "-".join("".join(secrets.choice(abc) for _ in range(5)) for _ in range(4))
+            tmp = config.TMP_DIR / ("pc-pass-" + secrets.token_hex(4))
+            tmp.write_text(password + "\n", encoding="ascii")
+            if os.name == "posix":
+                os.chmod(tmp, 0o600)
+            db.fsync_file(tmp)
+            os.replace(tmp, config.PC_PASS)
+            db.fsync_dir(config.PC_PASS.parent)
+        key = secrets.token_urlsafe(32)
+        db.set_settings(self.db, {"pc_key_hash": token_hash(key), "pc_last": "", "pc_since": time.strftime("%Y-%m-%d")})
+        self.log("set up office PC backup", board)
+        name = re.sub(r"[^A-Za-z0-9-]", "", socket.gethostname().split(".")[0]) or "raspberrypi"
+        py = (config.APP_DIR / "deploy" / "pc-backup.py").read_text(encoding="ascii")
+        py = py.replace("__BOARD__", board).replace("__KEY__", key).replace("__PIN__", pin).replace("__NAME__", name)
+        sh = (config.APP_DIR / "deploy" / "setup-office-pc.sh").read_text(encoding="ascii")
+        return {"script": sh.replace("__PCBACKUP__", py.rstrip("\n")), "password": password}
+
+    def send_pc_backup(self):
+        """The encrypted copy for the office PC, with its length and SHA-256, so the PC can tell a cut-off
+        download from a whole one without the password."""
+        if not clock_ok(self.db):  # as the USB and Drive copies: the PC names and keeps copies by this date
+            raise ApiError(503, "The board's clock looks wrong (no network time yet): no copy until it is right")
+        path = pc_backup_file()
+        try:
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    h.update(block)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(path.stat().st_size))
+            self.send_header("X-Backup-SHA256", h.hexdigest())
+            self.send_header("Content-Disposition",
+                             f'attachment; filename="notice-board-backup-{time.strftime("%Y-%m-%d")}.zip.gpg"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if self.command != "HEAD":
+                with open(path, "rb") as f:
+                    shutil.copyfileobj(f, self.wfile, 1 << 20)
+                db.set_settings(self.db, {"pc_last": f"{time.strftime('%Y-%m-%d %H:%M')} from {self.client_address[0]}"})
+        finally:
+            path.unlink(missing_ok=True)
+
+    def backup_target(self):
+        """The board's address as this browser reached it, and the HTTPS certificate's SHA-256 (empty on HTTP)."""
         host = urlparse("//" + self.headers.get("Host", "")).hostname or ""
         if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host):
             raise ApiError(400, "Open the control panel by the board's IP address or name to set this up")
@@ -2169,9 +2305,13 @@ class Handler(BaseHTTPRequestHandler):
         if TLS_ON:
             der = ssl.PEM_cert_to_DER_cert(open(config.TLS_CERT, encoding="ascii").read())
             pin = hashlib.sha256(der).hexdigest().upper()
-            board = f"https://{host}:{config.HTTPS_PORT}"
-        else:
-            board = f"http://{host}:{config.PORT}"
+            return f"https://{host}:{config.HTTPS_PORT}", pin
+        return f"http://{host}:{config.PORT}", pin
+
+    def laptop_script(self):
+        """deploy/laptop-backup.ps1 filled in with this board's address, a new key and the HTTPS certificate's
+        fingerprint. Making one turns off any earlier key."""
+        board, pin = self.backup_target()
         key = secrets.token_urlsafe(32)
         db.set_settings(self.db, {"laptop_key_hash": token_hash(key), "laptop_last": "",
                                   "laptop_since": time.strftime("%Y-%m-%d")})

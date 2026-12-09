@@ -56,7 +56,7 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the tests on every pull requ
 ## Working rules agreed with the user
 
 - **Commit and push only when asked.** Deploy to the Pi only when asked. Pushing to the `live` branch is a deploy: once updates from GitHub are on (README, "Updates from GitHub"), the board installs `live` within 5 minutes. The repository is public; rulesets let only the owner update `live` and require the owner's approval (code owner) on every pull request to `master` (the owner bypasses both; docs/HISTORY.md).
-- **Never type passwords, tokens or keys** (SSH, sudo, eduroam, Google, CMS). The user types them. Never print `rclone.conf`, `cms.key`, `server.conf` secrets or the eduroam password.
+- **Never type passwords, tokens or keys** (SSH, sudo, eduroam, Google, CMS). The user types them. Never print `rclone.conf`, `cms.key`, `pc-backup.pass`, `server.conf` secrets or the eduroam password.
 - **No package downloads and no persistent system changes on the dev PC without asking.** Never run `deploy/laptop-backup.ps1` there without `-Run` (without it, it installs a scheduled task).
 - **No real personal data:** never store CMS pages or student data on disk, in the repo or in notes. Demo content and screenshots use made-up data.
 - **Never commit** a real exam date sheet PDF, the college crest, or `docs/proposal/board.png`. Do not copy the college's official assets from the internet.

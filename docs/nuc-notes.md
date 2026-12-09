@@ -46,7 +46,7 @@ The user wants to keep the Pi, not replace it.
 - It would also make the board depend on two machines and the network, which is worse with frequent power cuts.
 - There is nothing to load-balance: the heavy work is Chromium drawing the screen, and that has to run on the machine driving the TV.
 
-**Option 1 (recommended): the NUC as a backup copy and spare.**
+**Option 1 (recommended; the backup part is built since 2026-12-10, README "Office PC"): the NUC as a backup copy and spare.**
 - The Pi stays the whole board and never depends on the NUC.
 - The NUC pulls a backup on a timer (hourly or nightly) onto its SSD, the way `deploy/laptop-backup.ps1` does for a Windows laptop.
 - If the Pi's SD card dies, either restore onto a new card with `recover.sh`, or run the board on the NUC from the latest copy.
