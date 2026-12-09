@@ -2461,9 +2461,15 @@ class SelfCheck(unittest.TestCase):
                 return 0, "".join(f"{k}={v}\n" for k, v in unit.items())
             if argv[0] == "findmnt":
                 return 0, fs[0] + "\n"
+            if argv[0] == "journalctl" and "--output-fields=_SYSTEMD_INVOCATION_ID" in argv:
+                return 0, "abc123\n"  # the newest run's id, for when systemd has forgotten it
             if argv[0] == "journalctl":
-                return 0, "== Installing updates\nW: a warning\nOK    Pi OS is up to date.\n"
+                return 0, "".join(json.dumps({"MESSAGE": m, "__REALTIME_TIMESTAMP": str(1796840000000000 + i * 10**6)}) + "\n"
+                                  for i, m in enumerate(journal))
             return 0, ""
+        # dpkg's progress counter uses \r, so the journal stores that line as bytes (a list of numbers in JSON).
+        journal = ["== Installing updates", list(b"(Reading database ... 5%\r(Reading database ... 100%\r"),
+                   "W: a warning", "OK    Pi OS is up to date. Reboot the board to use the new versions."]
         real = (boardctl.on_pi_service, boardctl.run, boardctl.later)
         self.assertEqual(self.req("POST", "/api/users", {"username": "ostest", "password": "editor-pass", "role": "editor"})[0], 200)
         ed = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -2497,6 +2503,8 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual((s["actions"]["os-update"], s["actions"]["reboot"]), ("Pi OS is updating now", "Not while Pi OS is updating"))
             self.assertTrue(s["os_update"]["running"])
             self.assertIn("W: a warning", s["os_update"]["log"])
+            self.assertIn("(Reading database ... 100%\n", s["os_update"]["log"])
+            self.assertNotIn("5%", s["os_update"]["log"])
             self.assertIn("_SYSTEMD_INVOCATION_ID=abc123", calls[-1])
             self.assertEqual(self.req("POST", "/api/system/os-update")[0], 409)
             self.assertEqual(self.req("POST", "/api/system/reboot")[0], 409)
@@ -2504,6 +2512,20 @@ class SelfCheck(unittest.TestCase):
             s = get()
             self.assertEqual((s["os_update"]["running"], s["os_update"]["result"]), (False, "exit-code"))
             self.assertEqual((s["actions"]["os-update"], s["actions"]["reboot"]), ("", ""))
+            # A clean finish: systemd forgets the run (no id, no times, Result "success" even for no run at all).
+            # The panel still gets the newest run's log, its times, and how it ended from its last line.
+            unit.update(Result="success", InvocationID="", ExecMainStartTimestamp="", ExecMainExitTimestamp="")
+            o = get()["os_update"]
+            self.assertEqual((o["running"], o["result"]), (False, "success"))
+            self.assertTrue(o["started"] and o["finished"] and o["started"] != o["finished"])
+            self.assertIn("Pi OS is up to date", o["log"])
+            journal[-1] = "FAIL  apt-get full-upgrade failed"
+            self.assertEqual(get()["os_update"]["result"], "exit-code")
+            journal[-1] = "Unpacking ffmpeg ..."  # cut short by a power cut
+            self.assertEqual(get()["os_update"]["result"], "exit-code")
+            journal.clear()  # never run on this board
+            o = get()["os_update"]
+            self.assertEqual((o["result"], o["started"], o["log"]), ("", "", ""))
         finally:
             boardctl.on_pi_service, boardctl.run, boardctl.later = real
             users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users")[1])["users"]}

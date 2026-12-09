@@ -2,6 +2,7 @@
 A fixed list of commands: nothing from the request ever reaches a command line. Shutdown and running any
 script were rejected (docs/HISTORY.md): a shut-down Pi stays off until someone presses its button, and
 "any script" would give every admin login the whole Pi."""
+import json
 import os
 import shutil
 import signal
@@ -118,17 +119,47 @@ def os_updating(p):
     return p.get("ActiveState") in ("activating", "active", "deactivating")
 
 
+def os_journal(inv):
+    """One run's output lines and the times of its first and last line. dpkg's "(Reading database ... 5%\r"
+    counter makes a line binary (journalctl -o cat prints "[615B blob data]"): keep what follows the last \r."""
+    out = run(["journalctl", "--no-pager", "-o", "json", "-n", "2000", "_SYSTEMD_INVOCATION_ID=" + inv], 15)[1]
+    lines, times = [], []
+    for row in out.splitlines():
+        try:
+            d = json.loads(row)
+        except ValueError:
+            continue
+        msg = d.get("MESSAGE")
+        if isinstance(msg, list):
+            msg = bytes(msg).decode("utf-8", "replace")
+        if isinstance(msg, str):
+            lines.append(msg.rstrip("\r").rsplit("\r", 1)[-1])
+            times.append(int(d.get("__REALTIME_TIMESTAMP") or 0) / 1e6)
+    return lines, times
+
+
 def os_update_info():
-    """For the panel: the state and the newest run's output (the journal of this boot), or None off the Pi."""
+    """For the panel: the state and the newest run's output, or None off the Pi."""
     if not on_pi_service():
         return None
     p = os_state()
-    log = ""
-    if p.get("InvocationID"):
-        log = run(["journalctl", "--no-pager", "-o", "cat", "-n", "300",
-                   "_SYSTEMD_INVOCATION_ID=" + p["InvocationID"]], 15)[1][-CHECK_MAX:]
-    return {"running": os_updating(p), "result": p.get("Result", ""), "started": p.get("ExecMainStartTimestamp", ""),
-            "finished": "" if os_updating(p) else p.get("ExecMainExitTimestamp", ""), "log": log}
+    running = os_updating(p)
+    inv, forgot = p.get("InvocationID", ""), False
+    if not inv and not running:
+        # systemd forgets a oneshot that finished cleanly, result and times too (and all runs at a reboot):
+        # take the newest run from the journal.
+        inv = run(["journalctl", "--no-pager", "-o", "cat", "--output-fields=_SYSTEMD_INVOCATION_ID", "-n", "1",
+                   "_SYSTEMD_UNIT=" + OS_UNIT], 15)[1].strip()
+        forgot = True
+    lines, times = os_journal(inv) if inv.isalnum() else ([], [])
+    stamp = lambda t: time.strftime("%a %Y-%m-%d %H:%M:%S %Z", time.localtime(t))
+    result = p.get("Result", "")
+    if forgot:  # the script's last line says how it ended; cut short (a power cut) counts as an error
+        result = "" if not lines else "success" if lines[-1].startswith("OK    Pi OS is up to date") else "exit-code"
+    return {"running": running, "result": result,
+            "started": p.get("ExecMainStartTimestamp") or (stamp(times[0]) if times else ""),
+            "finished": "" if running else p.get("ExecMainExitTimestamp") or (stamp(times[-1]) if times else ""),
+            "log": "\n".join(lines[-300:])[-CHECK_MAX:]}
 
 
 def status(con, awake_without_test, emergency, clock_wrong):
