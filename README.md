@@ -166,6 +166,27 @@ The control panel is only on the campus network. For a quick change from home, u
 
 The window starts with a fresh browser profile that is deleted afterwards, so you log in each time and nothing is remembered. Anyone in front of the screen sees the panel while it is open; at night the TV is not woken. Keep sessions short: screen sharing makes the Pi run hot. Chromium shows a bar about an "unsupported command-line flag": that flag trusts only the board's own HTTPS certificate. Close the bar. `setup-pi.sh` installs the `admin-window` command (`deploy/admin-window.sh`).
 
+### Board control
+
+*Administration → Board control* in the control panel (admins only) has buttons that act on the board itself. Each press is in *Activity*.
+
+- **Restart the screen:** closes the screen's browser; `kiosk.sh` opens it again in about 5 seconds. Try this first when the screen looks stuck or slow.
+- **Test the screen's sleep:** the screen is told "off" for 3 minutes, exactly as at night (HDMI signal off, TV to standby through HDMI-CEC), then "on" again. `kiosk.sh` asks once a minute, so the screen goes off within a minute and comes back 3 to 4 minutes after the press. The page says when the screen was told. Screens on other Pis that follow this board switch off too. Not during an emergency alert, the sleep hours, or while the board's clock looks wrong.
+- **Run the board check:** runs `deploy/check-pi.sh` and shows its report on the page (in memory only). Its last line, for example "0 FAIL, 2 WARN", goes into *Activity*.
+- **Check for updates now:** starts the GitHub update check at once instead of within 5 minutes (only when updates from GitHub are on).
+- **Restart the app:** the server stops, and systemd starts it again within seconds.
+- **Reboot the board:** restarts the Pi; it is back in about a minute. At most 3 reboots an hour, counted in *Activity*, so a stolen login can't keep the board rebooting.
+
+The buttons work only on the board itself (the `notice-board` service on a Pi), not on a PC. Nothing typed in the panel reaches a command: each button runs one fixed command (`boardctl.py`). There is no Shutdown button: a shut-down Pi stays off until someone presses its button or unplugs it, and the board is built to be unplugged. There is no "run a script" button either: it would give every admin login the whole Pi. For anything else, use Pi Connect's Remote shell.
+
+Reboot and the update check need two sudo rules, for exactly `systemctl reboot` and `systemctl --no-block start notice-board-update.service`. `setup-pi.sh` adds them. On a board set up before 2026-12-09, add them in a Remote shell (it asks for the password):
+
+```
+echo "$(id -un) ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service" | sudo tee /etc/sudoers.d/notice-board.new >/dev/null && sudo chmod 440 /etc/sudoers.d/notice-board.new && sudo visudo -cf /etc/sudoers.d/notice-board.new && sudo mv /etc/sudoers.d/notice-board.new /etc/sudoers.d/notice-board
+```
+
+Until then those two buttons say "Not set up on this board", and `check-pi.sh` warns.
+
 ### Updates from GitHub
 
 The board can update itself from the GitHub repository, so a new version can come from any computer on any network. Every 5 minutes the Pi checks the repository's `live` branch. When `live` has moved, the Pi installs that version the same way `push.sh` does: a folder swap, a restart, and the previous version put back if the new one does not answer within 30 seconds. A version that does not start is not tried again. The control panel's Activity log shows each new version ("installed a new version") and each failed one ("new version failed").
@@ -435,7 +456,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 - **Backups:** daily database copies on the board, and the nightly encrypted Google Drive backup. No USB backup stick and no laptop backup. The Drive encryption password is written down and kept off the board (confirmed 2026-12-07).
 - **Remote access:** Raspberry Pi Connect is signed in (Remote shell and Screen sharing). `admin-window` is installed. Screen sharing types with the US keyboard layout (see "Troubleshooting").
 - **Networks:** the home Wi-Fi it was set up on, and the `eduroam` profile for campus ("Networks and eduroam"). The profile uses a staff member's personal eduroam login, not an account made for the board: replace it with a board account from IT when possible.
-- **sudo:** the user `rpi5` needs a password for `sudo`, except for the two rules `setup-pi.sh` adds (the clock helper and `systemctl restart notice-board`). For other root work, type the password in Pi Connect's Remote shell.
+- **sudo:** the user `rpi5` needs a password for `sudo`, except for the clock helper and `systemctl restart notice-board`. The two Board control rules (reboot, update check) that `setup-pi.sh` now adds are not on this board yet: add them with the command under "Board control". For other root work, type the password in Pi Connect's Remote shell.
 - **Content:** one admin account. Built-in sample items (made by `sample`) and demo content (made by `demo`, removable with `demo-data.py --remove`) are on the board until staff replace them.
 - **Student cards:** on since 2026-12-08, with the USB reader (`ffff:0035` "IC Reader") on the Pi and *Reader speed* 80 ms. A few test students are enrolled. As a precaution, plug the reader in or out only while the Pi is off: once, moving it while the Pi ran was followed by the Pi dropping off the network (cause unknown).
 - **Updates from GitHub:** on since 2026-12-08, following `live` of `mansoornasir/notifications-panel` with a read-only deploy key ("notice board" in the repository's Deploy keys). Tested on the home network; not yet on eduroam.
@@ -466,6 +487,7 @@ The board as it was set up on 2026-12-07 (update this section when it changes):
 ```
 server.py   HTTP server, API, uploads, auth
 cms.py      student cards: CMS login, reading the student portal, encrypted passwords
+boardctl.py Board control: the panel's buttons that restart the screen, the app or the Pi, and run the board check
 push.py     phone notifications: web push encryption (RFC 8291), VAPID signing, sending
 db.py       SQLite schema and queries, startup cleanup, upgrades older databases
 qr.py       QR code maker (SVG)

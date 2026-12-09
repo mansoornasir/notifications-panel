@@ -168,6 +168,11 @@ if [ -n "$MAIN" ]; then
   H=/usr/local/sbin/notice-board-set-clock
   if [ "$(stat -c %U "$H" 2>/dev/null)" = root ] && sudo -n -l "$H" >/dev/null 2>&1; then ok "Clock button can set the time"
   else fail "Clock button won't work: $H missing or not allowed through sudo (run setup-pi.sh)"; fi
+  # The rules listed by name: "sudo -l <command>" also says yes when only the password rule allows it.
+  RULES="$(sudo -n -l 2>/dev/null | tr -s ' \n' ' ')"
+  if [[ "$RULES" == *"/usr/bin/systemctl reboot"* && "$RULES" == *"/usr/bin/systemctl --no-block start notice-board-update.service"* ]]; then
+    ok "Board control can reboot the Pi and check for updates"
+  else warn "Board control can't reboot the Pi or check for updates: the sudo rule is missing (README, Board control)"; fi
   has pdftoppm && ok "PDF uploads (pdftoppm)" || warn "PDF uploads won't work: sudo apt-get install poppler-utils"
   python3 -c "import cryptography" 2>/dev/null && ok "Student cards can store passwords (python3-cryptography)" \
     || warn "Student cards won't work: sudo apt-get install python3-cryptography"

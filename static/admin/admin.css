@@ -146,6 +146,9 @@ table.log { width: 100%; border-collapse: collapse; background: var(--card); fon
 table.log th, table.log td { text-align: start; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 table.log th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .table-wrap { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+/* Board control */
+.card p.why { color: var(--muted); font-style: italic; }
+pre.report { white-space: pre-wrap; margin: 0; max-height: 60vh; overflow: auto; font: 13px/1.45 ui-monospace, Consolas, monospace; }
 /* Exam date sheet check: the PDF beside the grid read from it */
 main.wide { max-width: none; }
 .sheet-review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 16px; align-items: start; }

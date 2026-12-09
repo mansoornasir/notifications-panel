@@ -100,13 +100,14 @@ const ICONS = {
   play: '<path d="M5 3l14 9-14 9V3z"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>',
   phone: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/>',
+  power: '<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/>',
   chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
 };
 const KIND_ICON = { card: "notice", notice: "notice", media: "image", gallery: "camera", countdown: "clock", event: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat",
   classchange: "clock", helpline: "users", blood: "alert", achievement: "star" };
 const NAV_ICON = { notices: "notice", events: "star", calendar: "calendar", ticker: "ticker", lostfound: "search", counsel: "chat", daily: "book",
   classchange: "clock", helpline: "users", blood: "alert", achievement: "star", datesheets: "calendar", emergency: "alert",
-  settings: "settings", users: "users", activity: "activity",
+  settings: "settings", users: "users", activity: "activity", board: "power",
   "cards-enrol": "userPlus", "cards-students": "card", "cards-return": "undo", "cards-settings": "cog" };
 function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -246,7 +247,7 @@ const CC_TYPES = { cancelled: "Cancelled", room: "Room changed", leave: "Teacher
 // Counselling hours: d is the weekday as JS getDay() counts it, 0 = Sunday (server.py clean_slots)
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const slotsText = (slots) => (slots || []).map((s) => `${WEEKDAYS[s.d].slice(0, 3)} ${s.from}–${s.to}`).join(", ");
-const ADMIN_VIEWS = ["daily", "emergency", "users", "activity", "cards-enrol", "cards-students", "cards-return", "cards-settings"];
+const ADMIN_VIEWS = ["daily", "emergency", "users", "activity", "board", "cards-enrol", "cards-students", "cards-return", "cards-settings"];
 
 function currentView() {
   const v = location.hash.slice(1);
@@ -304,6 +305,7 @@ async function render() {
   if (view === "datesheets") return main.replaceChildren(...(await renderDateSheets()));
   if (view === "daily") return main.replaceChildren(...(await renderDailyPage()));
   if (view === "activity") return main.replaceChildren(...(await renderActivity()));
+  if (view === "board") return main.replaceChildren(...(await renderBoard()));
   const v = VIEWS[view];
   const list = items.filter((i) => v.kinds.includes(i.kind)).sort(v.sort);
   const rows = list.map((i, n) => {
@@ -1154,6 +1156,69 @@ async function renderActivity() {
         h("td", null, a.action), h("td", { dir: "auto" }, a.detail)))))
       : h("div", { class: "empty" }, "Nothing yet."),
   ];
+}
+
+// ---------- board control (server.py "system", boardctl.py) ----------
+const BOARD_ACTIONS = [
+  ["screen", "Restart the screen", "Closes the screen's browser; it opens again in about 5 seconds. Try this first when the screen looks stuck or slow.",
+    "Restart the screen's browser now?"],
+  ["screen-test", "Test the screen's sleep", "Switches the screen off as at night (TV signal off, TV to standby), then on again. It goes off within a minute and comes back about 3 to 4 minutes after you press. Watch the TV. Screens on other Pis that follow this board switch off too.",
+    "Switch the screen off for about 3 minutes to test the night sleep?"],
+  ["check", "Run the board check", "Checks power, temperature, storage, clock, network, screen and updates, and shows the report below. Takes up to a minute.", null],
+  ["update", "Check for updates now", "Asks GitHub for a new version now, instead of within 5 minutes. A new version installs by itself, and Activity says so.", null],
+  ["app", "Restart the app", "Restarts the notice board program on the board. The screens carry on after a few seconds.",
+    "Restart the app now?\n\nThe control panel and the screens pause for a few seconds."],
+  ["reboot", "Reboot the board", "Restarts the whole Pi. The screen is dark for about a minute. At most 3 times an hour.",
+    "Reboot the board now?\n\nThe screen is dark for about a minute, and nobody can use the control panel meanwhile."],
+];
+let boardReport = null;
+
+async function renderBoard() {
+  const { actions, screen_test: t } = await api("GET", "system");
+  const fT = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const at = (s) => fT.format(new Date(s * 1000));
+  let test = "";
+  if (t.until) {
+    test = t.off ? `The screen was told to switch off at ${at(t.off)}. ` : t.until > t.now ? "Waiting for the screen to switch off (within a minute). " : "The screen did not ask during the test: is it running? ";
+    if (t.on) test += `It was told to switch on again at ${at(t.on)}.`;
+    else if (t.off) test += `It switches on again within a minute after ${at(t.until)}.`;
+    if (!t.on && t.now - t.until < 120) setTimeout(() => currentView() === "board" && render(), 15000);  // follow the test
+  }
+  return [
+    h("div", { class: "head" }, h("h1", null, "Board control")),
+    h("p", { class: "muted" }, "Buttons that act on the board (the Pi) itself. Each press is in Activity. To switch the board off, unplug it: it is built for that."),
+    ...BOARD_ACTIONS.map(([key, label, about, ask]) => card(label,
+      h("p", { class: "muted" }, about),
+      key === "screen-test" && test ? h("p", null, test) : null,
+      actions[key] ? h("p", { class: "why" }, "Not available: " + actions[key]) : null,
+      h("div", { class: "row end" }, h("button", { class: key === "reboot" ? "danger" : "primary", disabled: !!actions[key],
+        onclick: (e) => boardAction(key, ask, e.currentTarget) }, label)))),
+    boardReport != null ? card("Board check report", h("pre", { class: "report" }, boardReport)) : null,
+  ].filter(Boolean);
+}
+
+async function boardAction(key, ask, btn) {
+  if (ask && !confirm(ask)) return;
+  let before = null;  // a restart or reboot: wait until a new server answers ("started" changes)
+  if (key === "app" || key === "reboot") {
+    try { before = (await (await fetch("/api/health", { cache: "no-store" })).json()).started; } catch (e) {}
+  }
+  btn.disabled = true;
+  if (key === "check") toast("Running the board check…");
+  try {
+    const r = await api("POST", "system/" + key);
+    if (r.report != null) boardReport = r.report;
+    toast(r.message);
+  } catch (e) { btn.disabled = false; return toast(e.message); }
+  if (!before) return render();
+  for (const end = Date.now() + 5 * 60000; Date.now() < end;) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    try {
+      const now = (await (await fetch("/api/health", { cache: "no-store" })).json()).started;
+      if (now && now !== before) { toast("The board is back."); return render(); }
+    } catch (e) {}  // down while it restarts
+  }
+  toast("The board has not come back for 5 minutes. Check it in person.");
 }
 
 // ---------- editor ----------

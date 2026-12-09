@@ -208,7 +208,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
     <tr><td>Student services</td><td>Lost &amp; found, Counselling hours, Proud of you, Blood donation, Help &amp; complaints, and Quran and Hadees (admins).</td></tr>
     <tr><td>Calendar &amp; exams</td><td>Academic calendar and Exam date sheets.</td></tr>
     <tr><td>Student cards <span class="badge">Admins</span></td><td>Enrol students, link and block their cards, and the card settings (chapter 11).</td></tr>
-    <tr><td>Administration <span class="badge">Admins</span></td><td>Users (staff accounts) and Activity (who changed what).</td></tr>
+    <tr><td>Administration <span class="badge">Admins</span></td><td>Users (staff accounts), Activity (who changed what) and Board control (restart or check the board).</td></tr>
     <tr><td>Settings</td><td>Admins: everything about the screens. Editors: their own password.</td></tr>
     <tr><td>Open display</td><td>Shows the board in your browser, as students see it.</td></tr>
     <tr><td>Staff guide (printable)</td><td>A short version of this manual.</td></tr>
@@ -516,6 +516,17 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 
 <h3>Activity</h3>
 <p><span class="ui">Administration → Activity</span> lists who changed what and when, newest first. The last 2000 actions are kept. Lines by <b>board</b> are the board itself, for example <i>installed a new version</i> when the developers update it, or <i>restarted the network</i> and <i>restarted the Pi</i> when the board lost its network and brought it back by itself.</p>
+
+<h3>Board control</h3>
+<p><span class="ui">Administration → Board control</span> acts on the board itself. Each press is in Activity. A greyed-out button says why it can’t be used now.</p>
+<ul class="dots">
+  <li><span class="ui">Restart the screen</span>: the screen’s browser closes and opens again in about 5 seconds. Try this first when the screen looks stuck or slow.</li>
+  <li><span class="ui">Test the screen’s sleep</span>: the screen switches off as it does at night, then on again. It goes off within a minute and comes back 3 to 4 minutes after you press. Watch the TV: it should go to standby and come back by itself.</li>
+  <li><span class="ui">Run the board check</span>: checks power, temperature, storage, clock, network and screen, and shows a report. Lines marked <b>FAIL</b> need fixing; send the report to whoever looks after the board.</li>
+  <li><span class="ui">Check for updates now</span>: the board looks for a new version at once instead of within 5 minutes.</li>
+  <li><span class="ui">Restart the app</span> and <span class="ui">Reboot the board</span>: the panel waits and says when the board is back (a reboot takes about a minute). At most 3 reboots an hour.</li>
+</ul>
+<div class="tip"><b>No Shutdown button</b>A board that is shut down stays off until someone presses its button. To switch it off, unplug it: that is safe.</div>
 
 <h3>Backups</h3>
 <ul class="dots">

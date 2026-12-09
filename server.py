@@ -26,6 +26,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 import urllib.request
 
+import boardctl
 import cms
 import config
 import daily
@@ -620,12 +621,14 @@ def holiday_today(con):
     return any(r["event_date"][:10] <= today <= (r["end_date"] or r["event_date"])[:10] and is_live(r, now) for r in rows)
 
 
-def screen_awake(con):
-    """False during the nightly sleep hours, on weekly off days and on calendar holidays.
-    Stays on with an emergency alert or a doubtful clock."""
+def screen_awake(con, test=True):
+    """False during the nightly sleep hours, on weekly off days, on calendar holidays and during a screen
+    test (Board control). Stays on with an emergency alert or a doubtful clock."""
     s = db.get_settings(con)
     if s.get("emergency", "").strip() or not clock_ok(con):
         return True
+    if test and boardctl.screen_test_on():
+        return False
     if WEEKDAYS[time.localtime().tm_wday] in s.get("off_days", "").split(","):
         return False
     if s.get("holiday_off") == "1" and holiday_today(con):
@@ -1449,7 +1452,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"v": changes_since((self.query.get("since") or [""])[0])})
 
         if route == ("GET", "screen"):  # polled by deploy/kiosk.sh to switch the HDMI output
-            return self.send_json({"on": screen_awake(self.db)})
+            on = screen_awake(self.db)
+            if self.client_address[0] in ("127.0.0.1", "::1"):  # this Pi's own kiosk: for the screen test
+                boardctl.polled(on)
+            return self.send_json({"on": on})
 
         # A card tap from the display on the Pi itself (the kiosk browser types the card code). Before
         # require_staff: the kiosk uses plain HTTP even when the panel is HTTPS-only. From any other
@@ -1779,6 +1785,28 @@ class Handler(BaseHTTPRequestHandler):
                             (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()),) * 2)
             self.log("set the board's clock", f"{before} -> {time.strftime('%Y-%m-%d %H:%M')}")
             return self.send_json({"ok": True})
+
+        # Board control: buttons that act on the Pi itself (boardctl.py). Fixed commands only.
+        def board_status():
+            return boardctl.status(self.db, screen_awake(self.db, test=False),
+                                   bool(db.get_settings(self.db).get("emergency", "").strip()), not clock_ok(self.db))
+        if route == ("GET", "system"):
+            return self.send_json({"actions": board_status(), "screen_test": dict(boardctl.SCREEN_TEST, now=time.time())})
+        if method == "POST" and api.startswith("system/") and api[7:] in boardctl.ACTIONS:
+            action = api[7:]
+            why = board_status()[action]
+            if why:
+                raise ApiError(409, why)
+            # Logged before acting: a reboot or restart must not lose the row (and reboots are counted from it).
+            if action != "check":
+                self.log(boardctl.ACTIONS[action])
+            try:
+                message, report = boardctl.do(action)
+            except (RuntimeError, OSError) as e:
+                raise ApiError(500, str(e))
+            if report is not None:  # with its last line, e.g. "0 FAIL, 2 WARN"
+                self.log(boardctl.ACTIONS[action], (report.strip().splitlines() or [""])[-1])
+            return self.send_json({"ok": True, "message": message, "report": report})
 
         if route == ("POST", "laptop-backup"):
             return self.send_json({"script": self.laptop_script()})
