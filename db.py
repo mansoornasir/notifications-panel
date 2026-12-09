@@ -395,11 +395,14 @@ def get_item(con, item_id):
     return row_to_item(r) if r else None
 
 
-def create_items(con, datas, status="published", user=""):
-    """Insert items in one transaction (all or none). Returns their ids."""
+def create_items(con, datas, status="published", user="", updates=()):
+    """Insert items in one transaction (all or none), with updates [(id, data, status)] to existing ones in the
+    same transaction. Returns the new ids."""
     ids = []
     con.execute("BEGIN IMMEDIATE")
     try:
+        for item_id, data, st in updates:
+            update_item(con, item_id, data, st)
         for data in datas:
             g = group(data["kind"])
             sort = con.execute(f"SELECT COALESCE(MAX(sort), 0) + 1 FROM items WHERE kind IN ({', '.join('?' * len(g))})",

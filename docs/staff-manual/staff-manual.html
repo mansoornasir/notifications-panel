@@ -242,7 +242,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
     <tr><td>Count down to a date</td><td><span class="ui">Notices &amp; media → + New → Countdown</span></td></tr>
     <tr><td>Announce a seminar or event</td><td><span class="ui">Events → + Event</span></td></tr>
     <tr><td>Add exams, holidays or registration dates</td><td><span class="ui">Calendar &amp; exams → Academic calendar</span></td></tr>
-    <tr><td>Add many events or dates at once</td><td><span class="ui">Import from Excel / CSV</span> on that page</td></tr>
+    <tr><td>Add many events, dates, counselling hours or achievements at once</td><td><span class="ui">Import from Excel / CSV</span> on that page</td></tr>
     <tr><td>Show a cancelled class or room change</td><td><span class="ui">Class changes → + Class change</span></td></tr>
     <tr><td>Put up the exam date sheet</td><td><span class="ui">Calendar &amp; exams → Exam date sheets → New from PDF</span></td></tr>
     <tr><td>Report a lost or found item</td><td><span class="ui">Student services → Lost &amp; found</span></td></tr>
@@ -360,7 +360,7 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 </table>
 <h3>Many at once: import from Excel</h3>
 <ol class="steps">
-  <li>On the Events or Academic calendar page, press <span class="ui">Import from Excel / CSV</span>.</li>
+  <li>On the Events, Academic calendar, Counselling hours or Proud of you page, press <span class="ui">Import from Excel / CSV</span>.</li>
   <li>Press <span class="ui">Download a template</span>, open it in Excel and fill in one row per event or date.</li>
   <li>Choose the filled-in file. The panel checks every row and lists any problems <b>before anything is added</b>.</li>
   <li>Press <span class="ui">Import</span>.</li>
@@ -421,9 +421,11 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 
 <h3>Counselling hours</h3>
 <p><span class="ui">Counselling hours → + Teacher’s hours</span>: the teacher’s name, where to find them, and each day of the week with its times (<span class="ui">Add a day</span> for another). Every day a <b>Counselling hours today</b> slide lists that day’s teachers by time. A time leaves the slide once it is over. <span class="ui">Pause</span> a teacher who is away.</p>
+<p>Many at once, for example at the start of a semester: <span class="ui">Import from Excel / CSV</span> on that page. Columns: Teacher, Room, Day, From, To, with one row for each day and time. A teacher already in the list gets the times in the file instead of the old ones.</p>
 
 <h3>Proud of you</h3>
 <p><span class="ui">Proud of you → + Achievement</span>: the student’s name, programme and what they achieved (a position, a prize, a sports win, a scholarship). It shows for two weeks.</p>
+<p>A list of position holders: <span class="ui">Import from Excel / CSV</span> on that page, with columns Name, Programme, Achievement. Add photos afterwards in the editor, only with the student’s permission.</p>
 <div class="warn"><b>Photos only with the student’s permission</b>Without a photo, the slide shows a medal.</div>
 
 <h3>Blood donation</h3>
@@ -591,6 +593,9 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
   <li>Check the list. Press <span class="ui">Remove</span> to remove them all, and collect their cards.</li>
 </ol>
 <p>For roll numbers that match no programme, choose <b>Other</b> and type the start of the roll numbers. Students whose card is unused for 180 days are removed anyway (<b>Leavers</b> in Card settings).</p>
+
+<h3>Remove students from a list</h3>
+<p>For students who were struck off or transferred. At the bottom of <span class="ui">Students</span>, under <b>Remove students from a list</b>, choose the Excel or CSV file with their roll numbers (in any column), or paste the roll numbers. Press <span class="ui">Find</span>. The panel lists the enrolled students it found, and the roll numbers that are not enrolled. Check the list, then press <span class="ui">Remove</span>, and collect their cards. Up to 500 rows at a time.</p>
 
 <h3>Card settings</h3>
 <div class="side wide-fig">

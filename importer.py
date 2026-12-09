@@ -1,6 +1,9 @@
-"""Read academic-calendar or event rows from a CSV or Excel (.xlsx) file. Standard library only.
-The first row holds column names, e.g.  Title | Start date | End date | Type  (calendar)
-                                     or  Title | Date | Time | Location        (events)."""
+"""Read academic-calendar, event, counselling-hours or achievement rows from a CSV or Excel (.xlsx) file.
+Standard library only. The first row holds column names, e.g.
+    Title | Start date | End date | Type        (calendar)
+    Title | Date | Time | Location              (events)
+    Teacher | Room | Day | From | To            (counselling hours: one row per day and time)
+    Name | Programme | Achievement             (Proud of you)"""
 import csv
 import io
 import re
@@ -24,6 +27,22 @@ COLUMNS = {  # column name (lower case, letters only) -> field
     "time": "time", "starttime": "time",
     "location": "location", "venue": "location", "place": "location", "room": "location",
 }
+# Here "from" and "to" are times and "name" is a person, so these kinds have their own column names.
+COUNSEL_COLUMNS = {
+    "teacher": "title", "name": "title", "teachername": "title", "faculty": "title", "counsellor": "title",
+    "counselor": "title", "advisor": "title", "adviser": "title",
+    "room": "location", "where": "location", "location": "location", "office": "location", "place": "location", "venue": "location",
+    "day": "day", "weekday": "day", "days": "day",
+    "from": "from", "start": "from", "starttime": "from", "fromtime": "from", "time": "from",
+    "to": "to", "end": "to", "endtime": "to", "totime": "to", "until": "to",
+}
+ACHIEVEMENT_COLUMNS = {
+    "name": "title", "student": "title", "studentname": "title", "studentsname": "title",
+    "programme": "location", "program": "location", "class": "location", "degree": "location", "department": "location",
+    "achievement": "body", "achieved": "body", "whattheyachieved": "body", "award": "body", "details": "body",
+    "description": "body", "position": "body",
+}
+DAYS = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
 DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%d-%m-%y",
                 "%d %b %Y", "%d %B %Y", "%d-%b-%Y", "%d-%B-%Y", "%d-%b-%y", "%b %d, %Y", "%B %d, %Y",
                 "%b %d %Y", "%B %d %Y", "%a, %d %b %Y", "%A, %d %B %Y", "%A %d %B %Y")
@@ -189,8 +208,70 @@ def _text(v):
     return str(v).strip()
 
 
+def _columns(rows, names, need, example):
+    """The rows without empty ones, and {field: column number} from the first row."""
+    rows = [r for r in rows if any(_text(c) for c in r)]
+    if not rows:
+        raise ValueError("The file is empty.")
+    header = [names.get(re.sub(r"[^a-z]", "", _text(h).lower())) for h in rows[0]]
+    if not set(need) <= set(header):
+        raise ValueError(f"The first row must name the columns, for example: {example}.")
+    return rows, {f: header.index(f) for f in set(header) if f}
+
+
+def _counsel(rows):
+    """One item per teacher, with a slot for each row (day, from, to); a teacher's rows need not be together."""
+    rows, col = _columns(rows, COUNSEL_COLUMNS, ("title", "day", "from", "to"), "Teacher, Room, Day, From, To")
+    teachers, errors = {}, []
+    for n, r in enumerate(rows[1:MAX_ROWS + 1], start=2):
+        cell = lambda f: r[col[f]] if f in col and col[f] < len(r) else ""  # noqa: E731
+        name = " ".join(_text(cell("title")).split())
+        if not name:
+            errors.append(f"Row {n}: the teacher's name is empty.")
+            continue
+        day = DAYS.get(re.sub(r"[^a-z]", "", _text(cell("day")).lower())[:3])
+        if day is None:
+            errors.append(f"Row {n} ({name}): day not understood: '{_text(cell('day'))}'. Use e.g. Monday or Mon.")
+            continue
+        try:
+            start, end = parse_time(cell("from")), parse_time(cell("to"))
+        except ValueError:
+            errors.append(f"Row {n} ({name}): time not understood: '{_text(cell('from'))}' to '{_text(cell('to'))}'. "
+                          "Use e.g. 11:00 or 2:30 PM.")
+            continue
+        room = _text(cell("location"))
+        t = teachers.setdefault(name.casefold(), {"kind": "counsel", "title": name, "location": room, "slots": []})
+        if room and t["location"] and room != t["location"]:
+            errors.append(f"Row {n} ({name}): a different room from this teacher's other rows. One room per teacher.")
+            continue
+        t["location"] = t["location"] or room
+        t["slots"].append({"d": day, "from": start, "to": end})
+    return list(teachers.values()), errors
+
+
+def _achievements(rows):
+    rows, col = _columns(rows, ACHIEVEMENT_COLUMNS, ("title", "body"), "Name, Programme, Achievement")
+    until = (date.today() + timedelta(days=14)).isoformat() + "T23:59"  # two weeks on screen, as in the editor
+    items, errors = [], []
+    for n, r in enumerate(rows[1:MAX_ROWS + 1], start=2):
+        cell = lambda f: _text(r[col[f]]) if f in col and col[f] < len(r) else ""  # noqa: E731
+        name, what = cell("title"), cell("body")
+        if not name:
+            errors.append(f"Row {n}: the student's name is empty.")
+        elif not what:
+            errors.append(f"Row {n} ({name}): write what they achieved.")
+        else:
+            items.append({"kind": "achievement", "title": name, "location": cell("location"), "body": what, "ends_at": until})
+    return items, errors
+
+
 def to_items(rows, kind):
     """(items, errors). items are plain dicts ready for validate_item; errors name the row number."""
+    if kind in ("counsel", "achievement"):
+        items, errors = (_counsel if kind == "counsel" else _achievements)(rows)
+        if len(rows) - 1 > MAX_ROWS:
+            errors.append(f"Only the first {MAX_ROWS} rows can be imported at once.")
+        return items, errors
     rows = [r for r in rows if any(_text(c) for c in r)]
     if not rows:
         raise ValueError("The file is empty.")
@@ -243,4 +324,8 @@ TEMPLATES = {
                 "Winter break,26/12/2026,10/01/2027,Holiday\nCourse registration,01/02/2027,06/02/2027,Registration\n",
     "event": "Title,Date,Time,Location\nCareer fair,05/12/2026,10:00,Main auditorium\n"
              "Guest lecture,09/12/2026,2:30 PM,Room CS-201\n",
+    "counsel": "Teacher,Room,Day,From,To\nDr. Ayesha Khan,\"Room 12, CS Department\",Monday,11:00,12:00\n"
+               "Dr. Ayesha Khan,\"Room 12, CS Department\",Wednesday,2:00 PM,3:00 PM\nMr. Bilal Ahmad,Room 4,Tuesday,10:00,11:30\n",
+    "achievement": "Name,Programme,Achievement\nAyesha Bibi,\"BS Physics, 8th semester\",\"First position in the university, BS Physics 2026\"\n"
+                   "Hamza Ali,BS CS 6th semester,Gold medal in the inter-college programming contest\n",
 }

@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from datetime import date, timedelta
 from pathlib import Path
 
 TMP = tempfile.mkdtemp(prefix="nb-test-")
@@ -26,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import boardctl  # noqa: E402
 import cms  # noqa: E402
+import importer  # noqa: E402
 import config  # noqa: E402
 import db  # noqa: E402
 import examsheet  # noqa: E402
@@ -2554,6 +2556,95 @@ class SelfCheck(unittest.TestCase):
         finally:
             for i in made:
                 self.req("DELETE", f"/api/items/{i}")
+
+    def test_45_imports_and_removal_list(self):
+        # Counselling hours and Proud of you from Excel/CSV like events and the calendar; students removed from a
+        # list of roll numbers. Each template imports without errors.
+        imp = lambda kind, text, commit=False: self.req(
+            "POST", f"/api/import?kind={kind}&name=f.csv" + ("&commit=1" if commit else ""), raw=text.encode("utf-8-sig"))
+        for kind in importer.TEMPLATES:
+            st, body, _ = self.req("GET", f"/api/import-template?kind={kind}")
+            r = json.loads(imp(kind, body.decode("utf-8-sig"))[1])
+            self.assertEqual((st, r["errors"], bool(r["items"])), (200, [], True), kind)
+        counsel = lambda: sorted((i for i in json.loads(self.req("GET", "/api/items")[1])["items"] if i["kind"] == "counsel"),
+                                 key=lambda i: i["title"])
+        try:
+            # 1. Counselling hours: a teacher's rows need not be together; one room per teacher; days and times checked.
+            bad = "Teacher,Room,Day,From,To\nDr. A,R1,Monday,11:00,12:00\nDr. A,R2,Tuesday,11:00,12:00\nDr. B,R3,Funday,9:00,10:00\nDr. C,R4,Wed,soon,10:00\n"
+            errs = json.loads(imp("counsel", bad)[1])["errors"]
+            self.assertEqual(len(errs), 3)
+            self.assertTrue("One room per teacher" in errs[0] and "Funday" in errs[1] and "soon" in errs[2], errs)
+            self.assertEqual(imp("counsel", bad, commit=True)[0], 400)
+            good = ("Teacher,Room,Day,From,To\nDr.  Test Khan,Room 12,Monday,11:00,12:00\nMr. Test Ali,Room 4,tue,10:00,11:30\n"
+                    "Dr. Test Khan,,Wednesday,2:00 PM,3:00 PM\n")
+            r = json.loads(imp("counsel", good)[1])
+            self.assertEqual((r["errors"], r["updates"], len(r["items"])), ([], [], 2))
+            self.assertEqual(r["items"][0]["slots"], [{"d": 1, "from": "11:00", "to": "12:00"}, {"d": 3, "from": "14:00", "to": "15:00"}])
+            self.assertEqual(imp("counsel", good, commit=True)[0], 200)
+            before = counsel()
+            self.assertEqual([(i["title"], i["location"]) for i in before], [("Dr. Test Khan", "Room 12"), ("Mr. Test Ali", "Room 4")])
+            # Next semester: a teacher already in the list gets the new times (a paused one stays paused), no copy.
+            con = db.connect()
+            con.execute("UPDATE items SET status = 'paused' WHERE id = ?", (before[1]["id"],))
+            con.execute("UPDATE items SET screens = '[\"library\"]', ends_at = '2027-06-30T23:59' WHERE id = ?", (before[0]["id"],))
+            con.close()
+            again = "Teacher,Room,Day,From,To\ndr. test khan,Room 9,Thursday,09:00,10:00\nmr. test ali,,Friday,10:00,11:00\nMs. Test New,Room 1,Sat,10:00,11:00\n"
+            self.assertEqual(sorted(json.loads(imp("counsel", again)[1])["updates"]), ["dr. test khan", "mr. test ali"])
+            self.assertEqual(imp("counsel", again, commit=True)[0], 200)
+            after = {i["id"]: i for i in counsel()}
+            self.assertEqual(len(after), 3)
+            self.assertEqual((after[before[0]["id"]]["location"], after[before[0]["id"]]["slots"]), ("Room 9", [{"d": 4, "from": "09:00", "to": "10:00"}]))
+            self.assertEqual(after[before[1]["id"]]["status"], "paused")
+            # Only the times (and a room the file gives) change: the name as typed, Show until and screens stay.
+            k, a = after[before[0]["id"]], after[before[1]["id"]]
+            self.assertEqual((k["title"], k["screens"], k["ends_at"], a["location"]), ("Dr. Test Khan", ["library"], "2027-06-30T23:59", "Room 4"))
+
+            # 2. Proud of you: two weeks on screen, as in the editor; a row without the achievement is refused.
+            r = json.loads(imp("achievement", "Name,Programme,Achievement\nTest Student,BS CS,Gold medal\nNo Award,BS CS,\n")[1])
+            self.assertEqual(len(r["errors"]), 1)
+            ok = "Student's name,Program,Achievement\nTest Student,BS CS,Gold medal\n"
+            r = json.loads(imp("achievement", ok)[1])
+            self.assertEqual(r["items"][0]["ends_at"], (date.today() + timedelta(days=14)).isoformat() + "T23:59")
+            self.assertEqual(imp("achievement", ok, commit=True)[0], 200)
+            self.assertIn("Gold medal", [i["body"] for i in json.loads(self.req("GET", "/api/items")[1])["items"] if i["kind"] == "achievement"])
+        finally:
+            for i in json.loads(self.req("GET", "/api/items")[1])["items"]:
+                if i["kind"] in ("counsel", "achievement") and "Test" in i["title"]:
+                    self.req("DELETE", f"/api/items/{i['id']}")
+
+        # 3. Remove students from a list: roll numbers in any column, dashes, spaces and case ignored; dates and
+        # phone numbers are not mistaken for roll numbers; the count must still match when removing.
+        if not cms.available():
+            return
+        con = db.connect()
+        try:
+            con.execute("DELETE FROM cms_students")
+            for i, reg in enumerate(("BSSE-210001", "BSSE-210002", "BSCS-220003")):
+                con.execute("INSERT INTO cms_students(reg_no, card_hash, secret) VALUES (?, ?, x'00')", (reg, f"l{i}"))
+            text = "Name,Roll No,Date,Phone\nA,bsse 210001,15/12/2026,0300-1234567\nB,BSCS-220003,16/12/2026,\nC,BSSE-999999,,\n"
+            rl = lambda raw, q="": self.req("POST", "/api/cms/remove-list?name=struck-off.csv" + q, raw=raw.encode())
+            r = json.loads(rl(text)[1])
+            self.assertEqual((r["reg_nos"], r["not_enrolled"]), (["BSCS-220003", "BSSE-210001"], ["BSSE-999999"]))
+            self.assertEqual(rl(text, "&count=3")[0], 409)
+            self.assertEqual(json.loads(rl(text, "&count=2")[1])["removed"], 2)
+            self.assertEqual([r[0] for r in con.execute("SELECT reg_no FROM cms_students")], ["BSSE-210002"])
+            self.assertEqual(con.execute("SELECT detail FROM activity WHERE action = 'removed students' ORDER BY id DESC").fetchone()[0],
+                             "list struck-off.csv: 2")
+            self.assertEqual(json.loads(rl("BSSE-210002\n")[1])["reg_nos"], ["BSSE-210002"])  # pasted, one per line
+            r = json.loads(rl("BSSE 210002\nBSSE 999998\n")[1])  # the panel sends a paste one per line, spaces kept
+            self.assertEqual((r["reg_nos"], r["not_enrolled"]), (["BSSE-210002"], ["BSSE 999998"]))
+            self.assertEqual(json.loads(rl("Note\nBSSE-210002 (struck off)\n")[1])["reg_nos"], ["BSSE-210002"])
+            self.assertEqual(self.req("POST", "/api/users", {"username": "listtest", "password": "editor-pass", "role": "editor"})[0], 200)
+            ed = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+            self.assertEqual(self.req("POST", "/api/login", {"username": "listtest", "password": "editor-pass"}, opener=ed)[0], 200)
+            self.assertEqual(self.req("POST", "/api/cms/remove-list?name=a.csv", raw=b"BSSE-210002\n", opener=ed)[0], 403)
+            self.assertEqual(rl("\n".join(["BSSE-1"] * 600))[0], 400)  # at most 500 rows
+        finally:
+            con.execute("DELETE FROM cms_students")
+            con.close()
+            users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users")[1])["users"]}
+            if "listtest" in users:
+                self.req("DELETE", f"/api/users/{users['listtest']['id']}")
 
 
 if __name__ == "__main__":

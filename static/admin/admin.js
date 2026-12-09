@@ -204,6 +204,7 @@ const VIEWS = {
     title: "Counselling hours",
     kinds: ["counsel"],
     add: [["counsel", "Teacher's hours"]],
+    importKind: "counsel",
     sort: (a, b) => a.title.localeCompare(b.title),
     empty: "No counselling hours yet. Add each teacher with the days and times students can come to them. Each day a slide in the rotation lists that day's teachers, times and rooms (8 to a slide); a time leaves the slide once it is over. Pause a teacher who is away.",
     describe: (i) => [slotsText(i.slots), i.location],
@@ -237,6 +238,7 @@ const VIEWS = {
     title: "Proud of you",
     kinds: ["achievement"],
     add: [["achievement", "Achievement"]],
+    importKind: "achievement",
     sort: (a, b) => a.sort - b.sort || a.id - b.id,
     movable: true,
     empty: "No achievements yet. Celebrate a position holder, a prize, a sports win or a scholarship: the student's name, programme and what they achieved, with a photo only if they agree. Each shows for two weeks.",
@@ -1001,7 +1003,46 @@ It stops working at once, and the Activity log records every tap with it. ${s.re
     list,
     cardsUsage(res.usage),
     cardsBatch(),
+    cardsRemoveList(),
   ];
+}
+
+// Students named in a list leave (struck off, transferred): an Excel or CSV file, or roll numbers pasted from one.
+function cardsRemoveList() {
+  const file = h("input", { type: "file", accept: ".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  const paste = h("textarea", { rows: 3, dir: "ltr", placeholder: "or paste roll numbers, e.g. a column copied from Excel" });
+  const out = h("div");
+  // A paste goes to the server as a one-column CSV, so both take the same path.
+  const body = () => (file.files[0] ? file.files[0] : paste.value.trim() ? new File([paste.value.trim().split(/[\r\n\t,;]+/).join("\n")], "pasted-list.csv", { type: "text/csv" }) : null);
+  const ask = (f, count) => send(f, "/api/cms/remove-list?" + new URLSearchParams({ name: f.name, ...(count === undefined ? {} : { count }) }), () => {});
+  const find = async () => {
+    const f = body();
+    if (!f) return toast("Choose a file or paste roll numbers first");
+    try {
+      const { reg_nos, not_enrolled } = await ask(f);
+      const none = not_enrolled.length ? h("p", { class: "muted" }, `Not enrolled (nothing to do): ${not_enrolled.slice(0, 30).join(", ")}${not_enrolled.length > 30 ? ", …" : ""}`) : null;
+      if (!reg_nos.length) return out.replaceChildren(h("p", { class: "muted" }, "No enrolled student is in this list."), none);
+      const go = async (ev) => {
+        const btn = ev.currentTarget;
+        if (!confirm(`Remove all ${reg_nos.length} students? Their stored CMS passwords are deleted and their cards stop working. Collect the cards so they can go to new students.`)) return;
+        btn.disabled = true;
+        try {
+          const r = await ask(f, reg_nos.length);
+          toast(`Removed ${r.removed} students`);
+          render();
+        } catch (err) { toast(err.message); btn.disabled = false; }
+      };
+      out.replaceChildren(h("p", null, `${reg_nos.length} enrolled student${reg_nos.length === 1 ? "" : "s"}: ` + reg_nos.slice(0, 30).join(", ") + (reg_nos.length > 30 ? ", …" : "")), none,
+        h("div", { class: "row end" }, h("button", { class: "danger solid", onclick: go }, icon("trash"), `Remove ${reg_nos.length}`)));
+    } catch (err) { toast(err.message); }
+  };
+  for (const i of [file, paste]) i.addEventListener("input", () => out.replaceChildren());
+  return iconCard("users", "Remove students from a list",
+    h("p", { class: "muted" }, "For students who were struck off or transferred. Choose an Excel (.xlsx) or CSV file with their roll numbers in any column, or paste them, one per line. Up to 500 rows."),
+    h("label", null, "File", file), paste,
+    h("div", { class: "row end" }, h("button", { style: "flex:none", onclick: find }, icon("search"), "Find")),
+    h("p", { class: "muted" }, "You see the list before anything is removed."),
+    out);
 }
 
 // A leaver hands their card back: find whose it is, then deregister it so it can go to another student.
@@ -1693,12 +1734,26 @@ function postPreview() {
 
 // ---------- import from Excel / CSV ----------
 let importing = null; // { kind, file }
+// Per kind: dialog title, help, and the preview table's columns [heading, value of an item].
+const IMPORTS = {
+  calendar: ["Import the academic calendar",
+    "Upload an Excel (.xlsx) or CSV file. First row: Title, Start date, End date, Type (Exam, Holiday, Registration, Event or Other). Dates like 15/12/2026 (day first) or 2026-12-15.",
+    [["Title", (i) => i.title], ["Start", (i) => showDate(i.event_date)], ["End", (i) => (i.end_date ? showDate(i.end_date) : "")], ["Type", (i) => i.category]]],
+  event: ["Import events",
+    "Upload an Excel (.xlsx) or CSV file. First row: Title, Date, Time, Location. Dates like 15/12/2026 (day first); times like 14:30 or 2:30 PM.",
+    [["Title", (i) => i.title], ["Date", (i) => showDate(i.event_date)], ["Location", (i) => i.location]]],
+  counsel: ["Import counselling hours",
+    "Upload an Excel (.xlsx) or CSV file. First row: Teacher, Room, Day, From, To. One row for each day and time; a teacher's rows become one entry. " +
+    "Days like Monday or Mon; times like 11:00 or 2:30 PM. A teacher already in the list gets these times instead of the old ones (and this room, if one is given).",
+    [["Teacher", (i) => i.title], ["Where", (i) => i.location], ["Days and times", (i) => slotsText(i.slots)], ["", (i) => (importing.updates.includes(i.title) ? "Replaces the old times" : "New")]]],
+  achievement: ["Import achievements",
+    "Upload an Excel (.xlsx) or CSV file. First row: Name, Programme, Achievement. Each shows for two weeks. " +
+    "Add a photo afterwards in the editor, only with the student's permission.",
+    [["Name", (i) => i.title], ["Programme", (i) => i.location], ["Achievement", (i) => i.body]]],
+};
 function openImport(kind) {
-  importing = { kind, file: null };
-  $("import-title").textContent = kind === "calendar" ? "Import the academic calendar" : "Import events";
-  $("import-help").textContent = kind === "calendar"
-    ? "Upload an Excel (.xlsx) or CSV file. First row: Title, Start date, End date, Type (Exam, Holiday, Registration, Event or Other). Dates like 15/12/2026 (day first) or 2026-12-15."
-    : "Upload an Excel (.xlsx) or CSV file. First row: Title, Date, Time, Location. Dates like 15/12/2026 (day first); times like 14:30 or 2:30 PM.";
+  importing = { kind, file: null, updates: [] };
+  [$("import-title").textContent, $("import-help").textContent] = IMPORTS[kind];
   $("import-template").href = "/api/import-template?kind=" + kind;
   $("import-file").value = "";
   $("import-result").replaceChildren();
@@ -1722,14 +1777,13 @@ $("import-file").addEventListener("change", async () => {
   if (!importing.file) return;
   try {
     const r = await checkImport(false);
-    const cal = importing.kind === "calendar";
-    const rows = r.items.map((i) => h("tr", null, h("td", { dir: "auto" }, i.title), h("td", null, showDate(i.event_date)),
-      h("td", null, cal ? (i.end_date ? showDate(i.end_date) : "") : i.location), cal ? h("td", null, i.category) : null));
+    importing.updates = r.updates || [];
+    const cols = IMPORTS[importing.kind][2];
     $("import-result").replaceChildren(
       r.errors.length ? h("div", { class: "errors" }, h("strong", null, "Fix these rows in the file, then choose it again:"), h("ul", null, r.errors.map((e) => h("li", { dir: "auto" }, e)))) : null,
       r.items.length ? h("div", { class: "table-wrap" }, h("table", { class: "log" },
-        h("thead", null, h("tr", null, h("th", null, "Title"), h("th", null, cal ? "Start" : "Date"), h("th", null, cal ? "End" : "Location"), cal ? h("th", null, "Type") : null)),
-        h("tbody", null, rows))) : null);
+        h("thead", null, h("tr", null, cols.map(([th]) => h("th", null, th)))),
+        h("tbody", null, r.items.map((i) => h("tr", null, cols.map(([, v]) => h("td", { dir: "auto" }, v(i)))))))) : null);
     $("import-go").disabled = !!r.errors.length || !r.items.length;
     $("import-go").textContent = `Import ${r.items.length} ${r.items.length === 1 ? "entry" : "entries"}`;
   } catch (e) {

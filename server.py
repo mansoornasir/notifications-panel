@@ -1647,8 +1647,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == ("POST", "import"):
             kind = (self.query.get("kind") or [""])[0]
-            if kind not in ("calendar", "event"):
-                raise ApiError(400, "Import works for the calendar and events")
+            if kind not in importer.TEMPLATES:
+                raise ApiError(400, "Import works for the calendar, events, counselling hours and Proud of you")
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 < length <= 5 * 1024 * 1024:
                 raise ApiError(413, "File too large (max 5 MB)")
@@ -1663,13 +1663,31 @@ class Handler(BaseHTTPRequestHandler):
                     items.append(validate_item(row))
                 except ApiError as e:
                     errors.append(f"{row['title']}: {e.message}")
+            # Counselling hours come again each semester: a teacher already in the list gets the new times and
+            # room (a paused one stays paused), not a second entry. Matched by name, spaces and case ignored.
+            same = lambda t: " ".join(t.split()).casefold()  # noqa: E731
+            old = {}
+            if kind == "counsel":
+                for i in reversed(db.list_items(self.db)):
+                    if i["kind"] == "counsel":
+                        old[same(i["title"])] = i
+            updates = [(old[same(i["title"])], i) for i in items if same(i["title"]) in old]
+            for o, i in updates:
+                if o["status"] == "published" and self.needs_approval():
+                    errors.append(f"{i['title']} is already in the list. While approval is on, only an admin can change it.")
             if self.query.get("commit"):
                 if errors:
                     raise ApiError(400, "Fix the errors first")
                 status = "pending" if self.needs_approval() else "published"
-                db.create_items(self.db, items, status, me["username"])
-                self.log(f"imported {len(items)} {kind} entries", name)
-            return self.send_json({"items": items, "errors": errors})
+                # Only the times change, and the room when the file gives one: the name as typed in the panel,
+                # Show from/until and the screens stay.
+                keep = lambda o, i: {**{f: o[f] for f in db.FIELDS}, "slots": i["slots"], "location": i["location"] or o["location"]}  # noqa: E731
+                db.create_items(self.db, [i for i in items if same(i["title"]) not in old], status, me["username"],
+                                [(o["id"], keep(o, i), status if status == "pending" or o["status"] != "paused" else "paused")
+                                 for o, i in updates])
+                label = {"counsel": "counselling hours", "achievement": "achievement"}.get(kind, kind)
+                self.log(f"imported {len(items)} {label} entries" + (f" ({len(updates)} updated)" if updates else ""), name)
+            return self.send_json({"items": items, "errors": errors, "updates": [i["title"] for _, i in updates]})
 
         m = re.fullmatch(r"items/(\d+)(/move|/approve|/push|/pause|/emergency)?", api)
         if m:
@@ -1907,6 +1925,47 @@ class Handler(BaseHTTPRequestHandler):
             for reg_no in regs:
                 cms.remove(self.db, reg_no)
             self.log("removed students", f"{prefix}: {len(regs)}")
+            return self.send_json({"ok": True, "removed": len(regs)})
+
+        if route == ("POST", "cms/remove-list"):
+            # Students named in a list (struck off, transferred): an Excel or CSV file, or pasted roll numbers sent
+            # as a CSV. Any cell can hold one; dashes, spaces and case are ignored. Without count: only lists them.
+            # With count: removes them, if as many are still enrolled (else someone changed the list in between).
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= 5 * 1024 * 1024:
+                raise ApiError(413, "File too large (max 5 MB)")
+            name = (self.query.get("name") or [""])[0]
+            try:
+                rows = importer.read_table(self.rfile.read(length), name)
+            except ValueError as e:
+                raise ApiError(400, str(e))
+            if len(rows) > importer.MAX_ROWS:
+                raise ApiError(400, f"At most {importer.MAX_ROWS} rows at once: split the list into smaller files")
+            key = lambda r: re.sub(r"[^A-Z0-9]", "", r.upper())  # noqa: E731
+            enrolled = {key(r[0]): r[0] for r in self.db.execute("SELECT reg_no FROM cms_students")}
+            found, missing = {}, {}
+
+            def look(t):
+                if key(t) in enrolled:
+                    found[key(t)] = enrolled[key(t)]
+                    return True
+                c = t.replace(" ", "")
+                if cms.REG_NO.fullmatch(c) and re.search(r"[A-Za-z]", c) and re.search(r"\d", c):
+                    missing[key(c)] = t  # looks like a roll number (not a date or a phone number)
+                    return True
+                return False
+            for cell in (importer._text(c) for row in rows for c in row):
+                if cell and not look(cell):  # "BSSE 210001" as a whole; else each word: "BSSE-210001 (struck off)"
+                    for word in cell.split():
+                        look(word)
+            regs = sorted(found.values())
+            if self.query.get("count") is None:
+                return self.send_json({"reg_nos": regs, "not_enrolled": sorted(missing.values())})
+            if self.query["count"][0] != str(len(regs)):
+                raise ApiError(409, "The list changed. Choose the file again.")
+            for reg_no in regs:
+                cms.remove(self.db, reg_no)
+            self.log("removed students", f"list {name}: {len(regs)}")
             return self.send_json({"ok": True, "removed": len(regs)})
 
         if route == ("POST", "cms/students"):

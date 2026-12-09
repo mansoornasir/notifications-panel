@@ -44,7 +44,7 @@ One Pi does everything: server, database, files and the screen. Extra screens ar
 | `daily.py` | ~150 | Slides of the day: picks a Quran verse and a hadees from `daily-texts.json` (hand-picked, offline), and fetches the LeetCode daily problem when online. State in `DATA_DIR/daily.json`. |
 | `weather.py` | ~55 | Open-Meteo forecast + air quality for the prayer location, saved to `DATA_DIR/weather.json`; hidden when older than 3 hours. |
 | `examsheet.py` | ~240 | Reads a date sheet PDF (a Word/Excel table printed to PDF, not a scan) with `pdftotext -bbox-layout` (first 20 pages): finds columns, dates, times, classes, rooms, papers; flags rows it is unsure of. |
-| `importer.py` | ~250 | Reads `.xlsx` (zip + XML, no openpyxl) and `.csv` for events and calendar import; day-first dates. |
+| `importer.py` | ~330 | Reads `.xlsx` (zip + XML, no openpyxl) and `.csv` for the events, calendar, counselling hours and Proud of you imports, and for the student removal list; day-first dates. Counselling rows (one per day and time) are grouped into one item per teacher; each kind has its own column names. |
 | `qr.py` | ~230 | QR code encoder (byte mode, error correction M) that returns SVG. |
 
 ## Data
@@ -92,11 +92,11 @@ All under `/api/`, JSON in and out. The router is a list of `if route == (method
 | — | | *`require_auth()` from here on* |
 | `items`, `items/<id>[/move\|/approve\|/push\|/pause\|/emergency]` | staff | Item CRUD and actions. Editors' changes wait for approval when `require_approval` is on. |
 | `POST upload?name=&fp=&item=` | staff | Raw body upload (no multipart: `cgi` is gone in 3.13). Returns stored names and duplicate warnings. |
-| `POST import`, `GET import-template` | staff | Excel/CSV import (dry run, then commit). |
+| `POST import`, `GET import-template` | staff | Excel/CSV import of events, calendar, counselling hours and Proud of you (dry run, then commit). Counselling hours: a teacher already in the list (same name, spaces and case ignored) is updated in the same transaction, not added again. |
 | `datesheets`, `datesheets/parse`, `datesheets/<id>` | staff | Exam date sheets. |
 | `GET/PUT settings` | staff / admin | Settings; GET also returns warnings, backup status, screens seen. |
 | `GET backup`, `POST restore`, `POST/DELETE laptop-backup`, `DELETE recovery-note`, `POST clock` | admin | Backups and the clock button. |
-| `cms/...` | admin | Student cards: students (each with its programme), CSV, batch removal (by programme and joining year, or by roll number start), lost cards, handover, `cms/capture` (wait up to 60 s for the next card read on the board's reader; in memory, one at a time), and `cms/watch` (POST start, GET `?after=<seq>` every second from `/display?preview=1&watch=1`, DELETE stop: the board's newest tap, in memory, passed on only while a panel asked in the last 10 s; each one seen is logged as `saw a board tap`). |
+| `cms/...` | admin | Student cards: students (each with its programme), CSV, batch removal (by programme and joining year, or by roll number start), removal from a list (`cms/remove-list`: an Excel/CSV file or pasted roll numbers; dry run, then remove with the count), lost cards, handover, `cms/capture` (wait up to 60 s for the next card read on the board's reader; in memory, one at a time), and `cms/watch` (POST start, GET `?after=<seq>` every second from `/display?preview=1&watch=1`, DELETE stop: the board's newest tap, in memory, passed on only while a panel asked in the last 10 s; each one seen is logged as `saw a board tap`). |
 | `daily`, `daily/next` | admin | Quran and Hadees page. |
 | `users`, `users/<id>`, `activity`, `POST password` | admin / self | Accounts and the activity log. |
 | `GET system`, `POST system/<screen\|screen-test\|check\|update\|os-update\|app\|reboot>` | admin | Board control (`boardctl.py`): which buttons work now and why not, and the screen test's progress; a press is checked again, logged before it acts, and answered before a restart or reboot starts. |
@@ -157,7 +157,7 @@ python tests/powercut.py 200               # kills the server mid-write 200 time
 node tests/soak_display.mjs <url> 24 out.csv   # display memory over hours (Chrome, Node 22+)
 ```
 
-- `test_selfcheck.py` sets `DATA_DIR` to a temporary folder, runs the real server in-process on a free port and calls the API over HTTP. Tests are numbered `test_01` … `test_44` by when they were added; each feature added a test. `rclone`, the CMS login and the push services are replaced by local stubs, so no test needs the internet.
+- `test_selfcheck.py` sets `DATA_DIR` to a temporary folder, runs the real server in-process on a free port and calls the API over HTTP. Tests are numbered `test_01` … `test_45` by when they were added; each feature added a test. `rclone`, the CMS login and the push services are replaced by local stubs, so no test needs the internet.
 - PDF tests need `pdftoppm`/`pdftotext`. On the original Windows PC they come from TeX Live: set `PDFTOPPM` and `PDFTOTEXT` to their full paths.
 - CI: `.github/workflows/tests.yml` runs the suite with the system Python and the Debian packages `poppler-utils` and `python3-cryptography` (no pip) on every pull request and every push to `master`. The same job runs ShellCheck (`-S warning`) on `deploy/*.sh`. The `master` ruleset requires its check `tests` to pass before a merge. `.github/workflows/powercut.yml` runs `tests/powercut.py 200` every night (and on demand); `.github/dependabot.yml` keeps the Actions versions current; the workflows pin each Action to a commit (with the version in a comment). CodeQL default setup (configured in the repository settings, no workflow file) scans Python, JavaScript and the workflows. Run the suite on Linux (WSL or the Pi) to check restore.
 - Linux-only parts (systemd, setup scripts) were tested in WSL Ubuntu with user systemd, and on the real Pi.
