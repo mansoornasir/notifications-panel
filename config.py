@@ -47,6 +47,8 @@ CLOUD_CHECK_DAYS = 7     # how often the newest Drive copy is downloaded and che
 # encrypted with this password (gpg). The board makes it and shows it once; it is never put in a backup.
 PC_PASS = Path(os.environ.get("PC_PASS", CONF_DIR / "pc-backup.pass"))
 GPG = os.environ.get("GPG") or shutil.which("gpg") or "gpg"
+# The Pi's Wi-Fi profiles (eduroam with its password) for that copy: a root-owned helper (deploy/wifi-export.sh).
+WIFI_EXPORT = ["sudo", "-n", "/usr/local/sbin/notice-board-wifi-export"]
 # systemd-timesyncd puts a file "synchronized" here once network time has set the clock (each boot).
 TIMESYNC_DIR = Path(os.environ.get("TIMESYNC_DIR", "/run/systemd/timesync"))
 

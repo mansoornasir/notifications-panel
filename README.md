@@ -180,14 +180,15 @@ The window starts with a fresh browser profile that is deleted afterwards, so yo
 
 The buttons work only on the board itself (the `notice-board` service on a Pi), not on a PC. Nothing typed in the panel reaches a command: each button runs one fixed command (`boardctl.py`). There is no Shutdown button: a shut-down Pi stays off until someone presses its button or unplugs it, and the board is built to be unplugged. There is no "run a script" button either: it would give every admin login the whole Pi. For anything else, use Pi Connect's Remote shell.
 
-Reboot, the update check and the Pi OS update need sudo rules for exactly `systemctl reboot`, `systemctl --no-block start notice-board-update.service` and `systemctl --no-block start notice-board-os-update.service`. The Pi OS update also needs its service (`deploy/notice-board-os-update.service`) and a root-owned copy of `deploy/os-update.sh` in `/usr/local/sbin`: a root service must not run a file that updates can change. `setup-pi.sh` installs all of it. On a board set up before the button was added (2026-12-09), run this in a Remote shell after the update that brought the button (it asks for the password):
+Reboot, the update check and the Pi OS update need sudo rules for exactly `systemctl reboot`, `systemctl --no-block start notice-board-update.service` and `systemctl --no-block start notice-board-os-update.service` (and the office PC backup one for `notice-board-wifi-export`, see "Office PC"). The Pi OS update also needs its service (`deploy/notice-board-os-update.service`) and a root-owned copy of `deploy/os-update.sh` in `/usr/local/sbin`: a root service must not run a file that updates can change. `setup-pi.sh` installs all of it. On a board set up before the button was added (2026-12-09), run this in a Remote shell after the update that brought the button (it asks for the password):
 
 ```
 APP=/data/notice-board/app &&
 sudo install -m 755 -o root -g root $APP/deploy/os-update.sh /usr/local/sbin/notice-board-os-update &&
 sudo install -m 644 $APP/deploy/notice-board-os-update.service /etc/systemd/system/ &&
+sudo install -m 755 -o root -g root $APP/deploy/wifi-export.sh /usr/local/sbin/notice-board-wifi-export &&
 sudo systemctl daemon-reload &&
-echo "$(id -un) ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service, /usr/bin/systemctl --no-block start notice-board-os-update.service" | sudo tee /etc/sudoers.d/notice-board.new >/dev/null &&
+echo "$(id -un) ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service, /usr/bin/systemctl --no-block start notice-board-os-update.service, /usr/local/sbin/notice-board-wifi-export" | sudo tee /etc/sudoers.d/notice-board.new >/dev/null &&
 sudo chmod 440 /etc/sudoers.d/notice-board.new && sudo visudo -cf /etc/sudoers.d/notice-board.new && sudo mv /etc/sudoers.d/notice-board.new /etc/sudoers.d/notice-board
 ```
 
@@ -261,7 +262,7 @@ The password is not in the profile until someone types it on the Pi. In Pi Conne
 
 The space before `sudo` keeps the line out of the shell history (Pi OS sets `HISTCONTROL=ignoreboth`). NetworkManager stores the password in `/etc/NetworkManager/system-connections/eduroam.nmconnection`, readable only by root. To check: `nmcli -f GENERAL.STATE con show eduroam` once on campus, or `nmcli device wifi list` to see whether eduroam is in range.
 
-To make the profile on a new SD card (it is not in the backup zips, because it holds a password). This command matches the profile's settings above but has not been run as written:
+A board rebuilt from the office PC's copy gets the profile back by itself ("If the SD card dies"). To make the profile by hand on a new SD card (it is not in the plain backup zips, because it holds a password). This command matches the profile's settings above but has not been run as written:
 
 ```
 sudo nmcli connection add type wifi con-name eduroam ifname wlan0 ssid eduroam \
@@ -380,6 +381,7 @@ The daily copies in `backups/` protect against a damaged database, not against a
   2. Copy the downloaded `notice-board-pc-setup.sh` to the PC (USB stick), open a terminal there and run `bash notice-board-pc-setup.sh`. It asks for that PC's password once (sudo), stops the PC from sleeping, and makes the first copy. Copies go to `~/notice-board-backups` (newest 14 kept, with `recover.sh` beside them); `bash notice-board-pc-setup.sh --folder /path --keep 30` changes that.
   3. In the PC's BIOS, set "Power on after AC loss", so it starts again after a power cut. Nobody needs to log in: the copies run by themselves (cron, every hour; one copy a day).
   - The board encrypts each copy (gpg, AES-256) before it leaves the board. The PC can't open its copies, and its key downloads nothing else.
+  - **The copy also holds the Pi's Wi-Fi networks, eduroam with its password,** so a board rebuilt on campus joins eduroam before setup downloads its packages. NetworkManager keeps these readable only by root: `setup-pi.sh` installs a root-owned helper (`deploy/wifi-export.sh` as `/usr/local/sbin/notice-board-wifi-export`) and a sudo rule for exactly it. On a board set up before 2026-12-10, run the Board control command again ("Board control"); until then the copies have no Wi-Fi networks. A CA certificate file that a profile names (once IT gives one for eduroam) is not included: copy it back by hand.
   - **The PC finds the board by itself.** The board's address changes with the network (DHCP). When the board stops answering at its last address, the PC looks for it by its name on the network and then through the PC's own network (the 254 addresses next to its own). It takes only the device that shows the board's own HTTPS certificate, so another device can't pose as the board. The log says "The board moved: found it at …". This needs the board's `--https`. On a campus network that keeps Wi-Fi devices apart, the PC may not reach the board at all: test it there before relying on it.
   - **Office PC address** (optional, *Settings → Backup*): the board doesn't need it. Once you know the PC's address (each copy shows the address it came from), entering it makes the PC's key work only from there. Leave it empty if the PC gets its address by DHCP, or ask IT for a fixed one.
   - *Settings → Backup* shows the newest copy, and a warning appears when the PC has taken none for 3 days. `backup-log.txt` in the copies folder says why. To stop: `python3 ~/.local/share/notice-board-backup/pc-backup.py --uninstall` on the PC, and **Turn off office PC backup** in the panel (the copies stay). Setting up again keeps the same password. A lost password: delete `/data/notice-board/pc-backup.pass` on the board and set up again (a new password is shown; old copies still need the old one).
@@ -447,7 +449,7 @@ Docker is not used: the app needs nothing but Python, and most of what makes a P
 3. Open a terminal and run: `bash /media/$USER/*/notice-board-backups/recover.sh`. Type the office PC backup password when asked, and the Pi's password for setup.
 4. `sudo reboot`
 
-Content, accounts, students and their cards, the Google Drive backup, the HTTPS certificate (browsers, the laptop and the office PC keep trusting the board) and updates from GitHub all come back. Wi-Fi (eduroam) and Pi Connect need setting up again.
+Content, accounts, students and their cards, the Wi-Fi networks (eduroam too: put back first, so setup can download on campus), the Google Drive backup, the HTTPS certificate (browsers, the laptop and the office PC keep trusting the board) and updates from GitHub all come back. Pi Connect needs signing in again. On campus, the new card joins eduroam by itself while recover.sh runs.
 
 **Rebuild from the USB backup stick (about 15 minutes, no PC needed for the app):**
 

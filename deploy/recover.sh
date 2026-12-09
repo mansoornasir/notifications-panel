@@ -25,6 +25,7 @@ set -euo pipefail
 [ "$(id -u)" -ne 0 ] || { echo "Run as the normal desktop user, not root."; exit 1; }
 NB="${NB_DIR:-/data/notice-board}"   # NB_DIR and USB_ROOT: only for testing
 ROOT="${USB_ROOT:-/media}"
+NM_DIR="${NM_DIR:-/etc/NetworkManager/system-connections}"   # only for testing
 ME="$(id -un)"
 
 ZIP=""
@@ -165,6 +166,19 @@ if [ -z "$SCREEN_ONLY" ] && [ -d "$S" ]; then
     install -m 644 "$S/tls/cert.pem" "$NB/tls/cert.pem"
     [ ! -f "$S/tls/openssl.cnf" ] || install -m 644 "$S/tls/openssl.cnf" "$NB/tls/openssl.cnf"
     RESTORED+=("HTTPS certificate")
+  fi
+  if compgen -G "$S/wifi/*.nmconnection" >/dev/null; then
+    # Before setup: on campus a new card knows no network yet (Imager can't set eduroam), and setup downloads packages.
+    echo "== Wi-Fi networks from the copy (eduroam and others)"
+    for f in "$S"/wifi/*.nmconnection; do
+      sudo install -m 600 -o root -g root "$f" "$NM_DIR/"
+    done
+    sudo nmcli connection reload || true
+    for _ in $(seq 30); do  # up to a minute for the network to come up
+      if nmcli -t -f STATE general 2>/dev/null | grep -q '^connected'; then break; fi
+      sleep 2
+    done
+    RESTORED+=("Wi-Fi networks")
   fi
   if [ -f "$S/update-key" ]; then
     install -m 600 "$S/update-key" "$NB/update-key"

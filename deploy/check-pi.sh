@@ -182,6 +182,10 @@ if [ -n "$MAIN" ]; then
     && [ "$(stat -c %U /usr/local/sbin/notice-board-os-update 2>/dev/null)" = root ]; then
     ok "Board control can update Pi OS"
   else warn "Board control can't update Pi OS: its service or sudo rule is missing (README, Board control)"; fi
+  if [[ "$RULES" == *"/usr/local/sbin/notice-board-wifi-export"* ]] \
+    && [ "$(stat -c %U /usr/local/sbin/notice-board-wifi-export 2>/dev/null)" = root ]; then
+    ok "Office PC copies can carry the Wi-Fi networks (eduroam)"
+  else warn "Office PC copies have no Wi-Fi networks: the helper or its sudo rule is missing (README, Board control)"; fi
   has pdftoppm && ok "PDF uploads (pdftoppm)" || warn "PDF uploads won't work: sudo apt-get install poppler-utils"
   python3 -c "import cryptography" 2>/dev/null && ok "Student cards can store passwords (python3-cryptography)" \
     || warn "Student cards won't work: sudo apt-get install python3-cryptography"

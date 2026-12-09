@@ -107,9 +107,11 @@ if [ -z "$SERVER" ]; then
   # these command lines. The Pi OS update runs a root-owned copy too, as its own service.
   sudo install -m 755 -o root -g root "$APP/deploy/set-clock.sh" /usr/local/sbin/notice-board-set-clock
   sudo install -m 755 -o root -g root "$APP/deploy/os-update.sh" /usr/local/sbin/notice-board-os-update
+  # The Wi-Fi profiles (eduroam's password) for the office PC's encrypted copy: readable only by root.
+  sudo install -m 755 -o root -g root "$APP/deploy/wifi-export.sh" /usr/local/sbin/notice-board-wifi-export
   sudo install -m 644 "$APP/deploy/notice-board-os-update.service" /etc/systemd/system/
   sudo systemctl daemon-reload
-  echo "$ME ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service, /usr/bin/systemctl --no-block start notice-board-os-update.service" \
+  echo "$ME ALL=(root) NOPASSWD: /usr/local/sbin/notice-board-set-clock, /usr/bin/systemctl restart notice-board, /usr/bin/systemctl reboot, /usr/bin/systemctl --no-block start notice-board-update.service, /usr/bin/systemctl --no-block start notice-board-os-update.service, /usr/local/sbin/notice-board-wifi-export" \
     | sudo tee /etc/sudoers.d/notice-board.new >/dev/null
   sudo chmod 440 /etc/sudoers.d/notice-board.new
   if sudo visudo -cf /etc/sudoers.d/notice-board.new >/dev/null; then

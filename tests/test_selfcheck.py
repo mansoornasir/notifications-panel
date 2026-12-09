@@ -2678,8 +2678,14 @@ class SelfCheck(unittest.TestCase):
         (conf / "update-key").write_text("update key\n")
         (conf / "tls" / "key.pem").write_text("tls key\n")
         (conf / "tls" / "cert.pem").write_text("tls cert\n")
-        old = config.CONF_DIR, config.PC_PASS
-        config.CONF_DIR, config.PC_PASS = conf, conf / "pc-backup.pass"
+        # A stand-in for the root helper: Wi-Fi profiles as a tar, with two names that must not get in.
+        fake = conf / "wifi-export.py"
+        fake.write_text("import io, sys, tarfile\nt = tarfile.open(fileobj=sys.stdout.buffer, mode='w|')\n"
+                        "for n in ('eduroam.nmconnection', '../evil.nmconnection', '.hidden.nmconnection'):\n"
+                        "    d = b'type=wifi\\npassword=demo\\n'\n    i = tarfile.TarInfo(n)\n    i.size = len(d)\n"
+                        "    t.addfile(i, io.BytesIO(d))\nt.close()\n")
+        old = config.CONF_DIR, config.PC_PASS, config.WIFI_EXPORT
+        config.CONF_DIR, config.PC_PASS, config.WIFI_EXPORT = conf, conf / "pc-backup.pass", [sys.executable, str(fake)]
         self.req("POST", "/api/login", {"password": "s3cret-pass"})
         try:
             # The password is made once and shown once; each setup makes a new key and stops the old one.
@@ -2714,6 +2720,9 @@ class SelfCheck(unittest.TestCase):
                 self.assertEqual(z.read("secrets/cms.key"), cms.KEY_PATH.read_bytes())
                 self.assertEqual(z.read("secrets/update-key"), b"update key\n")
                 self.assertEqual(z.read("secrets/tls/key.pem"), b"tls key\n")
+                # The Wi-Fi profiles (eduroam's password), and only plain names: nothing outside secrets/wifi/.
+                self.assertEqual(z.read("secrets/wifi/eduroam.nmconnection"), b"type=wifi\npassword=demo\n")
+                self.assertEqual([n for n in names if "nmconnection" in n], ["secrets/wifi/eduroam.nmconnection"])
                 self.assertIn("app/deploy/recover.sh", names)
                 server.backup_entries(z)  # the panel's restore takes it too (secrets/ ignored there)
             bad = subprocess.run([config.GPG, "--homedir", str(home), "--batch", "--quiet", "--pinentry-mode", "loopback",
@@ -2782,7 +2791,7 @@ class SelfCheck(unittest.TestCase):
             self.assertEqual(get(key)[0], 401)
             self.assertFalse(json.loads(self.req("GET", "/api/settings")[1])["pc_backup"]["on"])
         finally:
-            config.CONF_DIR, config.PC_PASS = old
+            config.CONF_DIR, config.PC_PASS, config.WIFI_EXPORT = old
             users = {u["username"]: u for u in json.loads(self.req("GET", "/api/users")[1])["users"]}
             if "pctest" in users:
                 self.req("DELETE", f"/api/users/{users['pctest']['id']}")

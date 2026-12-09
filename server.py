@@ -16,6 +16,7 @@ import ssl
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -945,6 +946,24 @@ def secret_files():
     return [(p, "secrets/" + n) for p, n in files if p.is_file()]
 
 
+def wifi_profiles():
+    """(file name, bytes) of the Pi's Wi-Fi profiles, eduroam with its password, for the office PC copy, so a
+    board rebuilt on campus joins the network by itself. [] off a Pi, or before the helper is set up."""
+    if not os.path.exists(config.WIFI_EXPORT[-1]):
+        return []
+    try:
+        r = subprocess.run(config.WIFI_EXPORT, capture_output=True, timeout=30)
+        if r.returncode:
+            print("Wi-Fi profiles not in the office PC copy:", r.stderr.decode(errors="replace").strip()[:200])
+            return []
+        with tarfile.open(fileobj=io.BytesIO(r.stdout)) as t:
+            return [(m.name, t.extractfile(m).read()) for m in t.getmembers()
+                    if m.isfile() and re.fullmatch(r"[\w .-]{1,100}\.nmconnection", m.name) and m.name[0] != "."]
+    except (OSError, subprocess.TimeoutExpired, tarfile.TarError) as e:
+        print("Wi-Fi profiles not in the office PC copy:", e)
+        return []
+
+
 def write_backup_zip(fileobj, keys=False):
     """Write a zip of a consistent database copy and all media to fileobj, plus the app (app/) and the Pi's
     setup options (conf/) so deploy/recover.sh can rebuild the board from it. Restore steps are in the README.
@@ -964,6 +983,8 @@ def write_backup_zip(fileobj, keys=False):
                     z.write(config.CONF_DIR / name, "conf/" + name)
             for p, name in secret_files() if keys else ():
                 z.write(p, name)
+            for name, data in wifi_profiles() if keys else ():
+                z.writestr("secrets/wifi/" + name, data)
     finally:
         snap.unlink(missing_ok=True)
 
