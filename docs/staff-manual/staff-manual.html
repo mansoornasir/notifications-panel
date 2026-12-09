@@ -540,7 +540,8 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 <!-- ================= 11 STUDENT CARDS ================= -->
 <section class="chapter">
 <h2><span class="n">11</span> Student cards <span class="badge">Admins</span></h2>
-<p>A student taps their card on the reader at the board. For a few seconds the board shows their own summary from the college CMS: attendance in each course, CGPA and latest SGPA, credit hours done out of their degree’s total and this term’s credit hours, courses to repeat, fee status (the due date, never amounts), attendance fines (yes or no, never amounts), registration, their latest requests, and notices meant for their programme. Nothing from the CMS is saved on the board. Tapping again closes the summary.</p>
+<p>A student taps their card on the reader at the board. For a few seconds the board shows their own summary from the college CMS: attendance in each course, CGPA and latest SGPA, credit hours done out of their degree’s total and this term’s credit hours, courses to repeat, fee status (the due date, never amounts), attendance fines (yes or no, never amounts), registration, their latest requests, and notices meant for their programme. Tapping again closes the summary.</p>
+<p>The board keeps each student’s summary in its memory for 3 hours (change it under <span class="ui">Card settings</span>), so a second tap in that time shows it at once. The summary says when it was read from the CMS, for example “From the CMS at 10:15”. A change in the CMS, such as today’s attendance, shows after those hours. Nothing from the CMS is saved on disk, and a restart of the board forgets every summary.</p>
 <figure><img src="../card-demo/img/watch.png" alt="A tap summary on the board"><figcaption>A tap summary on the board (a made-up student).</figcaption></figure>
 
 <h3>Enrol a student</h3>
@@ -582,7 +583,8 @@ figcaption { font-size: 8pt; color: var(--muted); margin-top: 1.4mm; }
 <div class="side wide-fig">
   <ul class="dots">
     <li><b>At the board:</b> switch taps on or off, and the seconds a summary stays on screen (15).</li>
-    <li><b>Most taps per student:</b> in an hour (6) and in a day (20); 0 = no limit. A student over a limit is told when to try again. A second tap within 30 seconds does not count.</li>
+    <li><b>Most taps per student:</b> in an hour (6) and in a day (20); 0 = no limit. A student over a limit is told when to try again. A tap answered from the board’s memory does not count.</li>
+    <li><b>Hours the board keeps a student’s summary:</b> 3 by default, up to 24. Longer means fewer waits, but CMS changes show later. 0 = not kept: every tap asks the CMS.</li>
     <li><b>Probation warning below CGPA:</b> 2.00. A student below it sees a probation warning.</li>
     <li><b>Total credit hours of each degree:</b> one box each for BSCS, BSSE, BSAI, MS CS and PhD. Leave a box empty and that programme’s students see no credit hours line.</li>
     <li><b>Cards and reader:</b> the number of cards bought (for the free cards count). Leave the reader speed at 80.</li>

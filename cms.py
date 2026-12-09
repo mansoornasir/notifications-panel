@@ -488,8 +488,8 @@ def parse_credits(spec):
 # ---------- taps ----------
 
 TAP_LOCK = threading.Lock()  # one CMS visit at a time: the Pi is small and repeated logins could lock an account
-RECENT = {}  # card hash -> (time, result): a second tap within RECENT_S shows the same answer, no new login
-RECENT_S = 30
+RECENT = {}  # card hash -> (time, result): a repeat tap shows the same answer, without asking the CMS again
+RECENT_S = 30  # how long a refusal or error is repeated
 # shortcut: memory only, so a restart starts every student's count afresh; keep it in the database if students abuse that.
 CHECKS = {}  # reg_no -> times (today) this student's taps asked the CMS, for the limits in Card settings
 TYPED = {}  # card hash -> time a typed copy of it was last logged (once per RECENT_S)
@@ -610,9 +610,15 @@ def tap(con, code, gap_ms=None):
     return res
 
 
+def summary_s(settings):
+    """How long a student's summary is kept, in memory only (Card settings, whole hours): a later tap shows it
+    at once instead of after 3-5 s. At least RECENT_S. Staff changes to students and cards clear it (RECENT.clear())."""
+    return max(RECENT_S, int(settings.get("cms_keep_hours", "3") or 0) * 3600)
+
+
 def _cached_tap(con, h):
-    now = time.time()
-    for k in [k for k, (t, _) in RECENT.items() if now - t > RECENT_S]:
+    now, keep = time.time(), summary_s(db.get_settings(con))
+    for k in [k for k, (t, res) in RECENT.items() if now - t > (keep if res[0] == 200 else RECENT_S)]:
         RECENT.pop(k, None)
     if h in RECENT:
         return RECENT[h][1]
@@ -660,12 +666,13 @@ def _tap(con, h):
         return 503, {"error": "The CMS is not answering right now. Please try again later."}
     con.execute("UPDATE cms_students SET last_ok_at = datetime('now') WHERE reg_no = ?", (row["reg_no"],))
     out = summarise(pages, row["reg_no"], bool(row["show_grades"]), settings)
+    out["checked"] = int(time.time())  # the board says when the CMS was read: a kept summary can be hours old
     return 200, out
 
 
 def _over_limit(reg_no, settings, now=None):
     """The message for a student whose taps already asked the CMS too often (Card settings), else None.
-    Counts this tap when it may go ahead. Only taps that reach the CMS count: not a repeat within RECENT_S."""
+    Counts this tap when it may go ahead. Only taps that reach the CMS count: not one answered from RECENT."""
     now = time.time() if now is None else now
     today = date.fromtimestamp(now)
     times = CHECKS[reg_no] = [t for t in CHECKS.get(reg_no, ()) if date.fromtimestamp(t) == today]

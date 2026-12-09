@@ -1079,10 +1079,11 @@ function cardsSettings() {
     reader: h("input", { type: "number", min: 0, max: 1000, value: settings.cms_reader_ms ?? "80" }),
     perHour: h("input", { type: "number", min: 0, max: 1000, value: settings.cms_per_hour ?? "6" }),
     perDay: h("input", { type: "number", min: 0, max: 1000, value: settings.cms_per_day ?? "20" }),
+    keep: h("input", { type: "number", min: 0, max: 24, value: settings.cms_keep_hours ?? "3" }),
   };
   const save = () => saveSettings({ cms_enabled: f.on.checked ? "1" : "0", cms_seconds: f.secs.value, cms_probation: f.prob.value.trim(),
     cms_credits: f.credits.map(l => l.querySelector("input")).filter(i => i.value.trim()).map(i => `${i.dataset.key}=${i.value.trim()}`).join(", "), cms_forget_days: f.forget.value, cms_cards_bought: f.bought.value, cms_reader_ms: f.reader.value,
-    cms_per_hour: f.perHour.value, cms_per_day: f.perDay.value });
+    cms_per_hour: f.perHour.value, cms_per_day: f.perDay.value, cms_keep_hours: f.keep.value });
   return [
     h("p", { class: "muted" }, "A student taps their card at the board and sees their CMS summary (CGPA, credit hours, fee and registration status, requests) for a few seconds."),
     iconCard("monitor", "At the board",
@@ -1090,7 +1091,8 @@ function cardsSettings() {
       h("div", { class: "row" }, h("label", null, "Seconds the summary stays on screen", f.secs)),
       h("div", { class: "row" }, h("label", null, "Most taps per student in an hour ", h("span", { class: "hint" }, "(0 = no limit)"), f.perHour),
         h("label", null, "Most taps per student in a day ", h("span", { class: "hint" }, "(0 = no limit)"), f.perDay)),
-      h("p", { class: "muted" }, "Each tap asks the college CMS for the student's pages. A student over a limit is told when to try again. A second tap within 30 seconds shows the same summary again and does not count.")),
+      h("div", { class: "row" }, h("label", null, "Hours the board keeps a student's summary ", h("span", { class: "hint" }, "(0 = not kept)"), f.keep)),
+      h("p", { class: "muted" }, "A tap asks the college CMS for the student's pages, which takes 3 to 5 seconds. Within the hours set above, a tap shows the kept summary at once, says when it was read from the CMS, and does not count. A change in the CMS, such as today's attendance, shows after those hours. A student over a limit is told when to try again.")),
     iconCard("notice", "What the summary shows",
       h("div", { class: "row" }, h("label", null, "Probation warning below CGPA", f.prob)),
       h("p", { style: "margin:12px 0 4px" }, "Total credit hours of each degree ", h("span", { class: "hint" }, "(empty = no credit hours line for that programme)")),

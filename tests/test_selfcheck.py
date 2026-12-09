@@ -2229,6 +2229,61 @@ class SelfCheck(unittest.TestCase):
         self.assertEqual((st, h["Content-Disposition"], h.get("Set-Cookie")),
                          (200, 'attachment; filename="calendar-template.csv"', None))
 
+    def test_41_summary_kept(self):
+        # A student's summary is kept in memory for hours (Card settings, 3 by default), so a later tap shows it at
+        # once without asking the CMS; refusals and errors are kept only briefly.
+        if not cms.available():
+            return
+        real = (cms.Session.login, cms.Session.logout, cms.fetch)
+        calls = []
+        con = db.connect()
+        def age(code, s):  # as if the entry were s seconds older
+            h = cms.card_hash(code)
+            cms.RECENT[h] = (cms.RECENT[h][0] - s, cms.RECENT[h][1])
+        try:
+            cms.Session.login, cms.Session.logout = (lambda sess, reg_no, pw: None), (lambda sess: None)
+            cms.fetch = lambda reg_no, pw: calls.append(reg_no) or {"dashboard": "<html><body></body></html>"}
+            con.execute("DELETE FROM cms_students")
+            cms.RECENT.clear()
+            cms.CHECKS.clear()
+            cms.enrol(con, "BSSE-990008", "pw", True)
+            st, res = cms.tap(con, "BSSE-990008")
+            self.assertEqual((st, calls), (200, ["BSSE-990008"]))
+            self.assertLess(abs(res["checked"] - time.time()), 60)  # shown on the board as "From the CMS at ..."
+            age("BSSE-990008", 2 * 3600)
+            st, res2 = cms.tap(con, "BSSE-990008")
+            self.assertEqual((st, len(calls), res2["checked"]), (200, 1, res["checked"]))  # 2 hours later: kept
+            age("BSSE-990008", 3600 + 60)
+            self.assertEqual(cms.tap(con, "BSSE-990008")[0], 200)
+            self.assertEqual(len(calls), 2)  # over 3 hours: the CMS is asked again
+            self.assertEqual(cms.tap(con, "BSSE-990009")[0], 404)  # not enrolled: repeated for 30 s only
+            age("BSSE-990009", 31)
+            cms.tap(con, "BSSE-990008")  # any tap tidies RECENT
+            self.assertNotIn(cms.card_hash("BSSE-990009"), cms.RECENT)
+            self.assertIn(cms.card_hash("BSSE-990008"), cms.RECENT)
+            self.assertEqual(len(calls), 2)
+            # Card settings: 0 hours keeps a summary only for the 30 s repeat; 1 hour, an hour.
+            db.set_settings(con, {"cms_keep_hours": "0"})
+            age("BSSE-990008", 31)
+            cms.tap(con, "BSSE-990008")
+            self.assertEqual(len(calls), 3)
+            db.set_settings(con, {"cms_keep_hours": "1"})
+            age("BSSE-990008", 3000)
+            cms.tap(con, "BSSE-990008")
+            self.assertEqual(len(calls), 3)
+            self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+            self.req("POST", "/api/login", {"password": "s3cret-pass"})
+            for bad in ("25", "-1", "x", "1.5"):
+                self.assertEqual(self.req("PUT", "/api/settings", {"cms_keep_hours": bad})[0], 400, bad)
+            self.assertNotIn("cms_keep_hours", json.loads(self.req("GET", "/api/display")[1])["settings"])
+        finally:
+            db.set_settings(con, {"cms_keep_hours": "3"})
+            cms.Session.login, cms.Session.logout, cms.fetch = real
+            cms.RECENT.clear()
+            cms.CHECKS.clear()
+            con.execute("DELETE FROM cms_students")
+            con.close()
+
     def test_35_tap_limits(self):
         # Card settings limit how often each student's taps ask the CMS, per hour and per calendar day.
         s = {"cms_per_hour": "2", "cms_per_day": "3"}

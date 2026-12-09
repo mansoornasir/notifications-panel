@@ -1461,7 +1461,9 @@ function tapSummary(d) {
   right.append(...rows);
   if (att) cols.append(tapAttendance(d.attendance));
   cols.append(right);
-  const foot = el("p", "tap-foot", "Tap your card again to close." + (d.watched ? " Staff are viewing this on a computer for testing." : ""));
+  // A summary can be kept for hours (Card settings), so say how old it is. With a wrong clock the time would mislead.
+  const read = d.checked && clockOk() ? `From the CMS at ${fTime(new Date(d.checked * 1000))}. ` : "";
+  const foot = el("p", "tap-foot", read + "Tap your card again to close." + (d.watched ? " Staff are viewing this on a computer for testing." : ""));
   return [head, cols, foot];
 }
 async function tap(code, gap) {

@@ -163,7 +163,8 @@ PRIVATE_SETTINGS = {
     "cms_forget_days": "180",  # students whose card has not worked for this many days are removed (leavers); 0 = never
     "cms_cards_bought": "0",  # cards the college has bought, for the "free cards" count; 0 = not counted
     "cms_per_hour": "6",   # most taps per student that ask the CMS in any 60 minutes; 0 = no limit
-    "cms_per_day": "20",   # and per calendar day; repeat taps within cms.RECENT_S are free
+    "cms_per_day": "20",   # and per calendar day; taps answered from cms.RECENT are free
+    "cms_keep_hours": "3",  # a student's summary is kept in memory this long, so a later tap shows it at once; 0 = not kept
 }
 ROTATION = ("notice", "media", "gallery", "countdown")
 

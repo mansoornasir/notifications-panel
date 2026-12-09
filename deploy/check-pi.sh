@@ -74,6 +74,13 @@ if has vcgencmd; then
   elif (( T & 0x10001 )); then warn "Power supply too weak (get_throttled=$T): use the official Pi power supply"
   else warn "The Pi slowed down to cool off (get_throttled=$T): give it air or a heatsink"; fi
 fi
+# What the power supply told a Pi 5 at boot (USB-PD): the official 27 W supply gives 5000 mA. On 2026-12-09 a Pi
+# that read 900 mA switched itself off under full load.
+PSU_MA="$(od -An -tu4 --endian=big /proc/device-tree/chosen/power/max_current 2>/dev/null | tr -d ' ')"
+if [[ "$MODEL" == *"Pi 5"* ]] && [ -n "$PSU_MA" ]; then
+  if [ "$PSU_MA" -ge 5000 ]; then ok "Power supply offers 5 A"
+  else warn "The power supply offered only $PSU_MA mA at boot, not 5 A: under full load the Pi can switch off. Use the official 27 W supply, plugged straight into the Pi (no adapter, switch or extension cable)"; fi
+fi
 FREE=$(df -Pk /data 2>/dev/null | awk 'NR == 2 {print int($4 / 1024)}')
 if [ -z "$FREE" ]; then fail "No /data folder (run setup-pi.sh first)"
 elif [ "$FREE" -lt 500 ]; then fail "Only $FREE MB free on /data: uploads are refused below 500 MB"
@@ -248,10 +255,11 @@ for (const [n, c] of [["H.264", "avc1.640028"], ["HEVC", "hvc1.1.6.L120.90"], ["
   out.push(n + ":" + (v.canPlayType(`video/mp4; codecs="${c}"`) || "no"));
 const cfg = (fps) => ({ type: "file", video: { contentType: 'video/mp4; codecs="avc1.640028"', width: 1920, height: 1080, bitrate: 8e6, framerate: fps } });
 Promise.all([30, 60].map((f) => navigator.mediaCapabilities.decodingInfo(cfg(f)).then((r) => `1080p${f}:smooth=${r.smooth},hardware=${r.powerEfficient}`)))
-  .then((r) => { document.body.textContent = "RESULT " + out.concat(r).join(" "); });
+  .then((r) => { document.body.textContent = "RES" + "ULT " + out.concat(r).join(" "); });  // split: grep must not find the source
 </script></body>
 EOF
-  R="$(timeout 90 "$BROWSER" --headless=new --no-first-run --user-data-dir="$TMP/profile" --virtual-time-budget=5000 \
+  # --password-store=basic: otherwise the keyring's password prompt opens on the TV, over the board.
+  R="$(timeout 90 "$BROWSER" --headless=new --no-first-run --password-store=basic --user-data-dir="$TMP/profile" --virtual-time-budget=5000 \
     --dump-dom "file://$TMP/c.html" 2>/dev/null | grep -o 'RESULT.*' | sed 's/<.*//; s/^RESULT //')"
   rm -rf "$TMP"
   if [ -z "$R" ]; then warn "Could not ask Chromium which videos it plays"
