@@ -50,6 +50,10 @@ PC_PASS = Path(os.environ.get("PC_PASS", CONF_DIR / "pc-backup.pass"))
 GPG = os.environ.get("GPG") or shutil.which("gpg") or "gpg"
 # The Pi's Wi-Fi profiles (eduroam with its password) for that copy: a root-owned helper (deploy/wifi-export.sh).
 WIFI_EXPORT = ["sudo", "-n", "/usr/local/sbin/notice-board-wifi-export"]
+# Health alerts (docs/pi-setup.md, "Health alerts"): a Healthchecks.io ping address in this file. Every
+# HEALTH_EVERY_S the board reports OK or its problems there; the service emails when one fails or the reports stop.
+HEALTH_URL_FILE = Path(os.environ.get("HEALTH_URL_FILE", CONF_DIR / "health-url"))
+HEALTH_EVERY_S = 300
 # systemd-timesyncd puts a file "synchronized" here once network time has set the clock (each boot).
 TIMESYNC_DIR = Path(os.environ.get("TIMESYNC_DIR", "/run/systemd/timesync"))
 

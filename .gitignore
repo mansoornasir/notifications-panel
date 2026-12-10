@@ -18,3 +18,4 @@ update.conf
 setup-args
 screen.conf
 server.conf
+health-url

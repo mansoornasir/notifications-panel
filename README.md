@@ -78,7 +78,7 @@ Details: [Backups and recovery](docs/backups.md).
 3. Look in [Troubleshooting](docs/troubleshooting.md).
 4. Logs on the Pi: `journalctl -u notice-board -n 50`.
 
-The screen keeps showing its last content while the server is down.
+The screen keeps showing its last content while the server is down. To get an email when something fails, or when the board goes offline, turn on [Health alerts](docs/pi-setup.md#health-alerts).
 
 ## More to read
 

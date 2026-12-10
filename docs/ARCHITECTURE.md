@@ -114,6 +114,7 @@ Cross-site requests are refused: any non-GET with an `Origin` that does not matc
 
 - **`backup_loop` → `housekeeping()`, hourly:** daily DB snapshot (if due and the DB checks out), expired sessions and CMS sessions, old tap counts, leaver removal, USB backup (if a `notice-board-backups` folder is under `/media`), Google Drive backup (if `rclone.conf` exists; it also uploads `cms.key` as `cms-key-<sha256[:12]>.key` when Drive lacks that name, never deleted), then `cloud_check()`. Backups are skipped while the clock looks wrong. The Drive backup also waits, without a warning, while `network_time_wait()`: systemd-timesyncd runs (`TIMESYNC_DIR`) but has not written `synchronized`, for at most 15 minutes after the server started; `housekeeping()` then returns True and the loop runs again in 2 minutes instead of an hour. `cloud_check()`: every `CLOUD_CHECK_DAYS` (7) downloads the newest Drive copy and checks it with the restore's own checks (`backup_entries()`, `check_backup_db()`) plus `ZipFile.testzip()` and `app/server.py`; the result is the setting `cloud_check` (`day|file|fault`), shown as a panel warning while `fault` is set and re-checked after a day. Network and rclone errors raise and are retried the next hour.
 - **`daily_loop`, every 10 min:** slides of the day.
+- **`health_loop`, every `HEALTH_EVERY_S` (300 s), first one after that wait:** `health_ping()` reads `HEALTH_URL_FILE` (`/data/notice-board/health-url`; missing = off, not `http(s)://` = error) and POSTs "OK" to it, or `health_problems()` (the admin `panel_warnings` of level warn, `clock_ok`, and `vcgencmd get_throttled` bits 0-3 only) as text to `<url>/fail`. Failures are printed without the address. The file is in `secret_files()`.
 - **`weather_loop`, every 30 min** (1 min while the clock is wrong, 10 min after a failure).
 - **`watchdog_loop`:** under systemd, pings `WATCHDOG=1` only while `/api/health` answers, so a hung server is restarted.
 
@@ -155,7 +156,7 @@ Plain JS, no framework, no build. Each page is one `index.html` + CSS + JS, serv
 
 ## Configuration (environment, config.py)
 
-`DATA_DIR`, `HOST` (0.0.0.0), `PORT` (8080), `ADMIN_ALLOW`, `TLS_CERT` + `TLS_KEY`, `HTTPS_PORT` (8443), `PUSH_PORT` (0 = off; 8081 on the Pi when set up), `PUSH_URL`, `USB_ROOT` (/media), `CLOUD_CONF`, `RCLONE`, `TIMESYNC_DIR` (/run/systemd/timesync), `PDFTOPPM`, `PDFTOTEXT`, `SET_CLOCK`. On the Pi the service sets `DATA_DIR` and `PORT`, and `server.conf` adds the rest.
+`DATA_DIR`, `HOST` (0.0.0.0), `PORT` (8080), `ADMIN_ALLOW`, `TLS_CERT` + `TLS_KEY`, `HTTPS_PORT` (8443), `PUSH_PORT` (0 = off; 8081 on the Pi when set up), `PUSH_URL`, `USB_ROOT` (/media), `CLOUD_CONF`, `RCLONE`, `HEALTH_URL_FILE`, `TIMESYNC_DIR` (/run/systemd/timesync), `PDFTOPPM`, `PDFTOTEXT`, `SET_CLOCK`. On the Pi the service sets `DATA_DIR` and `PORT`, and `server.conf` adds the rest.
 
 ## Tests
 
@@ -165,7 +166,7 @@ python tests/powercut.py 200               # kills the server mid-write 200 time
 node tests/soak_display.mjs <url> 24 out.csv   # display memory over hours (Chrome, Node 22+)
 ```
 
-- `test_selfcheck.py` sets `DATA_DIR` to a temporary folder, runs the real server in-process on a free port and calls the API over HTTP. Tests are numbered `test_01` … `test_48` by when they were added; each feature added a test. `rclone`, the CMS login and the push services are replaced by local stubs, so no test needs the internet.
+- `test_selfcheck.py` sets `DATA_DIR` to a temporary folder, runs the real server in-process on a free port and calls the API over HTTP. Tests are numbered `test_01` … `test_49` by when they were added; each feature added a test. `rclone`, the CMS login and the push services are replaced by local stubs, so no test needs the internet.
 - PDF tests need `pdftoppm`/`pdftotext`. On the original Windows PC they come from TeX Live: set `PDFTOPPM` and `PDFTOTEXT` to their full paths.
 - CI: `.github/workflows/tests.yml` runs the suite with the system Python and the Debian packages `poppler-utils` and `python3-cryptography` (no pip) on every pull request and every push to `master`. The same job runs ShellCheck (`-S warning`) on `deploy/*.sh`. The `master` ruleset requires its check `tests` to pass before a merge. `.github/workflows/powercut.yml` runs `tests/powercut.py 200` every night (and on demand); `.github/dependabot.yml` keeps the Actions versions current; the workflows pin each Action to a commit (with the version in a comment). CodeQL default setup (configured in the repository settings, no workflow file) scans Python, JavaScript and the workflows. Run the suite on Linux (WSL or the Pi) to check restore.
 - Linux-only parts (systemd, setup scripts) were tested in WSL Ubuntu with user systemd, and on the real Pi.

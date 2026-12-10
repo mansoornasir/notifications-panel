@@ -993,11 +993,12 @@ def app_files():
 
 def secret_files():
     """(file, name in the zip) of the board's keys that exist: the student-card key, the Drive sign-in, the
-    HTTPS certificate and the GitHub update key. Only the office PC copy carries them, and only encrypted
+    HTTPS certificate, the GitHub update key and the health alert address. Only the office PC copy carries them, and only encrypted
     (pc_backup_file), so recover.sh can put them back (decided 2026-12-10)."""
     # pc-backup.pass too: whoever opens the copy knows it already, and a rebuilt board then keeps making copies
     files = [(cms.KEY_PATH, "cms.key"), (config.CLOUD_CONF, "rclone.conf"), (config.PC_PASS, "pc-backup.pass")]
     files += [(config.CONF_DIR / n, n) for n in ("update-key", "update-key.pub", "update-known-hosts", "update.conf")]
+    files += [(config.HEALTH_URL_FILE, "health-url")]
     files += [(config.CONF_DIR / "tls" / n, "tls/" + n) for n in ("key.pem", "cert.pem", "openssl.cnf")]
     return [(p, "secrets/" + n) for p, n in files if p.is_file()]
 
@@ -2728,6 +2729,54 @@ def weather_loop():
         time.sleep(60 if not ok else 600 if weather.STATUS["error"] else 1800)  # sooner after a failure: the network is often late after a power cut
 
 
+def health_problems(con):
+    """What a health report lists (health_ping): the panel's warnings for admins, plus what only the Pi knows."""
+    out = [text for level, text in panel_warnings(con, True) if level == "warn"]
+    if not clock_ok(con):
+        out.append("The Pi's clock looks wrong (no network time?).")
+    try:  # the flags for "now" only (bits 0-3): since-boot ones would keep the alert on until a reboot
+        r = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=10)
+        flags = int(r.stdout.strip().split("=")[1], 16)
+    except (OSError, IndexError, ValueError, subprocess.TimeoutExpired):
+        flags = 0  # not a Pi
+    if flags & 0x1:
+        out.append("The power supply is too weak right now (under-voltage): use the official 27 W supply.")
+    if flags & 0xE:
+        out.append("The Pi is too hot and has slowed down: give it air or a heatsink.")
+    return out
+
+
+def health_ping():
+    """One report to the health alert service: OK, or the problems as text to .../fail. Returns the problems,
+    or None when health alerts are off (no address in HEALTH_URL_FILE)."""
+    try:
+        url = config.HEALTH_URL_FILE.read_text().strip()
+    except OSError:
+        return None
+    if not url.startswith(("https://", "http://")):  # never file:// or other schemes urllib would open
+        raise ValueError(f"{config.HEALTH_URL_FILE.name} does not hold a web address")
+    con = db.connect()
+    try:
+        problems = health_problems(con)
+    finally:
+        con.close()
+    body = "\n".join(problems) or "OK"
+    req = urllib.request.Request(url.rstrip("/") + ("/fail" if problems else ""), data=body.encode())
+    urllib.request.urlopen(req, timeout=30).close()
+    return problems
+
+
+def health_loop():
+    while True:
+        # First report after one interval: right after a power cut the screen and network time are still starting.
+        time.sleep(config.HEALTH_EVERY_S)
+        try:
+            health_ping()
+        except Exception as e:  # never the address in the log: it is the key to this board's reports
+            print("Health report not sent:", type(e).__name__, getattr(e, "reason", "") or getattr(e, "code", ""),
+                  flush=True)
+
+
 def backup_loop():
     while True:
         time.sleep(120 if housekeeping() else 3600)
@@ -2749,7 +2798,8 @@ def main():
     threading.Thread(target=backup_loop, daemon=True).start()
     threading.Thread(target=daily_loop, daemon=True).start()
     threading.Thread(target=weather_loop, daemon=True).start()
-    httpd = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
+    threading.Thread(target=health_loop, daemon=True).start()
+    httpd =ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     httpd.daemon_threads = True
     start_https()
     start_push()

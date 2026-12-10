@@ -3129,6 +3129,63 @@ exit 0''',
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("client_id", calls[-1])
 
+    def test_49_health_alerts(self):
+        # Health alerts: each report goes to the address in health-url: "OK" when all is well, the problems to
+        # .../fail when not. No file, no report; never a non-web address. Power and heat come from vcgencmd's
+        # "now" flags only, so an old under-voltage does not keep the alert on.
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from unittest import mock
+        got = []
+
+        class Fake(BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append((self.path, self.rfile.read(int(self.headers["Content-Length"])).decode()))
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        real_file, real_usb = config.HEALTH_URL_FILE, server.USB_STATUS["error"]
+        config.HEALTH_URL_FILE = Path(TMP) / "health49" / "health-url"
+        throttled = lambda value: mock.patch.object(server.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(
+            a, 0, stdout=f"throttled={value}\n"))
+        try:
+            self.assertIsNone(server.health_ping())  # off: nothing sent
+            self.assertEqual(got, [])
+            config.HEALTH_URL_FILE.parent.mkdir()
+            config.HEALTH_URL_FILE.write_text(f"http://127.0.0.1:{fake.server_address[1]}/ping/abc\n")
+
+            with mock.patch.object(server, "health_problems", lambda con: []):
+                self.assertEqual(server.health_ping(), [])
+            self.assertEqual(got.pop(), ("/ping/abc", "OK"))
+
+            server.USB_STATUS["error"] = "No space left on device"
+            with throttled("0x50005"):  # under-voltage and slowed down now (bits 0, 2), and since boot (16, 18)
+                problems = server.health_ping()
+            path, body = got.pop()
+            self.assertEqual(path, "/ping/abc/fail")
+            self.assertIn("USB backup failed: No space left on device", body)
+            self.assertIn("too weak right now", body)
+            self.assertIn("too hot", body)
+            self.assertEqual(body, "\n".join(problems))
+            con = db.connect()
+            try:
+                with throttled("0x50000"):  # since boot only: not a problem now
+                    self.assertFalse([p for p in server.health_problems(con) if "power" in p or "hot" in p])
+            finally:
+                con.close()
+
+            config.HEALTH_URL_FILE.write_text("file:///etc/passwd")
+            with self.assertRaises(ValueError):
+                server.health_ping()
+            self.assertEqual(got, [])
+        finally:
+            config.HEALTH_URL_FILE, server.USB_STATUS["error"] = real_file, real_usb
+            fake.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -126,7 +126,7 @@ git push origin master:live
 
 The Pi only connects out, to `ssh.github.com` on port 443, so it needs no address of its own. Networks that block SSH usually allow that port; on eduroam this is not tested yet. Without internet nothing changes: the board keeps running the version it has. It reads the repository with a read-only **deploy key** that only it holds (`/data/notice-board/update-key`). Anyone who can push to `live` changes the board: keep two-factor sign-in on for every GitHub account with write access.
 
-Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request approved by the owner, who is the code owner of every file (`.github/CODEOWNERS`). A new commit after an approval cancels it, and someone other than the last person to push must approve. The tests must also pass: GitHub Actions runs them and ShellCheck on the deploy scripts for every pull request (the check `tests`, `.github/workflows/tests.yml`). Every night it also runs the power-cut test (`tests/powercut.py`, `.github/workflows/powercut.yml`); GitHub emails the owner when it fails. The workflows use each GitHub Action at a fixed commit, not a tag its owner could move; Dependabot opens a pull request when one needs an update. CodeQL (GitHub's code scanning, default setup) checks the Python, JavaScript and workflows on every pull request and weekly; its alerts are under the repository's **Security** tab. Secret scanning and push protection are on, so GitHub refuses a push that contains a known kind of key or token. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`. The guide for collaborators is `docs/collaborators/Collaborator Guide.pdf` (made from `collaborator-guide.html` in the same folder).
+Two GitHub rulesets (repository **Settings** > **Rules** > **Rulesets**) guard the branches. Only the repository owner can update `live`. Changes to `master` need a pull request approved by the owner, who is the code owner of every file (`.github/CODEOWNERS`). A new commit after an approval cancels it, and someone other than the last person to push must approve. The tests must also pass: GitHub Actions runs them and ShellCheck on the deploy scripts for every pull request (the check `tests`, `.github/workflows/tests.yml`). Every night it also runs the power-cut test (`tests/powercut.py`, `.github/workflows/powercut.yml`); when it fails, GitHub emails the account that last changed its `cron` line. The workflows use each GitHub Action at a fixed commit, not a tag its owner could move; Dependabot opens a pull request when one needs an update. CodeQL (GitHub's code scanning, default setup) checks the Python, JavaScript and workflows on every pull request and weekly; its alerts are under the repository's **Security** tab. Secret scanning and push protection are on, so GitHub refuses a push that contains a known kind of key or token. Nobody can force-push or delete either branch. The owner (the repository's admin role) may bypass both rules, so the owner can still push directly. Collaborators work on their own branch or fork and open a pull request to `master`; the owner reviews and merges it, then moves `live`. The guide for collaborators is `docs/collaborators/Collaborator Guide.pdf` (made from `collaborator-guide.html` in the same folder).
 
 To turn it on, run this on the Pi as `rpi5`, in Pi Connect's Remote shell or over SSH:
 
@@ -156,6 +156,27 @@ The board never updates Pi OS by itself. A power cut in the middle of an update 
 3. `sudo reboot`. Then run `check-pi.sh` again and look at the screen.
 
 If the update was stopped halfway (power cut, closed shell), run `sudo dpkg --configure -a`, then step 2 again.
+
+### Health alerts
+
+The board can tell you by email when something is wrong, without anyone looking at the panel. Every 5 minutes it sends a short report to [Healthchecks.io](https://healthchecks.io), a free monitoring service: "OK", or the list of problems. The service emails when a report lists problems, when the board is fine again, and when the reports stop: the Pi is off, has no power or no internet, or the server has stopped. The Pi only connects out (HTTPS), so this works on eduroam and needs no address of its own.
+
+A report lists:
+
+- every warning the control panel shows admins at its top: a screen that stopped checking in (the TV's browser closed, or a screen's Pi is off), no live notice in a rotation, storage almost full, a failed USB or Google Drive backup, a Drive copy that could not be restored, no copy off the board, the laptop or office PC backup not taking copies, a new version from GitHub that did not start, no contact with GitHub for a day;
+- a wrong clock;
+- a power supply that is too weak right now, and a Pi that is too hot.
+
+Reports carry only this text: no content, no names, no student data. The control panel's "Stop showing within 2 days" reminders are not sent.
+
+To turn it on:
+
+1. Sign in to Healthchecks.io and open **Add Check**. Name it (for example "notice board"). Under **Schedule** choose **Simple**: **Period** 5 minutes, **Grace Time** 1 hour, so a short power cut sends no email. Save.
+2. Under **Integrations**, check that email to the right address is on. Telegram, Slack and phone apps are there too.
+3. Copy the check's **Ping URL** (`https://hc-ping.com/...`). Anyone who has it can send reports in the board's name: keep it private.
+4. On the Pi, in Pi Connect's Remote shell or over SSH, run `nano /data/notice-board/health-url`, paste the address, then Ctrl+O, Enter, Ctrl+X.
+
+No restart is needed: the first report arrives within 5 minutes, and the check turns green. Each report and its text are in the check's log on Healthchecks.io. To test the email, use the **Test** button next to the email integration. To turn alerts off, delete the file. The office PC's copy carries the address, so a board rebuilt from it keeps reporting. After rebuilding from a plain zip, put the file back. A report that could not be sent is in `journalctl -u notice-board` ("Health report not sent").
 
 ## Networks and eduroam
 
