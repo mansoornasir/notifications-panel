@@ -4,7 +4,7 @@ name: power-cut test
 
 on:
   schedule:
-    - cron: "30 21 * * *"   # 02:30 in Pakistan
+    - cron: "30 21 * * 0-6"   # 02:30 in Pakistan, every day. GitHub emails a failure to the account that last changed this line.
   workflow_dispatch:
 
 permissions:
