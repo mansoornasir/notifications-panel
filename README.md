@@ -18,6 +18,7 @@ python server.py                        # open http://localhost:8080/admin
 PORT=8090 python server.py              # if port 8080 is taken
 python -m unittest discover -s tests    # the self-check, about a minute
 python tests/powercut.py 200            # kills the server 200 times mid-work, checks nothing is lost (~10 min)
+python tests/powercut.py --pi rpi5@<pi-address> --key ~/.ssh/<key>   # pulled-plug test: you pull the Pi's plug 10 times
 node tests/soak_display.mjs http://localhost:8080/display 24 soak.csv   # display memory over 24 h (Node 22+, Chrome)
 ```
 

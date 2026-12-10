@@ -29,6 +29,7 @@ Other docs: `docs/staff-manual/staff-manual.html` (the full staff manual), `stat
 python server.py                        # http://localhost:8080 (PORT=8090 if 8080 is taken; it is on the original dev PC)
 python -m unittest discover -s tests    # about a minute; PDF tests need PDFTOPPM / PDFTOTEXT
 python tests/powercut.py 200            # power-cut simulation, ~10 min
+python tests/powercut.py --pi rpi5@<pi-address> --key ~/.ssh/id_ed25519_pi   # pulled-plug test: the user pulls the plug
 bash deploy/push.sh <user>@<pi-address> # deploy to the Pi with automatic rollback
 ```
 

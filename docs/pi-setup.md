@@ -275,6 +275,12 @@ Already in the app:
 - If the Pi's clock is clearly wrong (no network after an outage), the display shows all content instead of hiding it, and hides the clock.
 - A clock that is only somewhat wrong (fake-hwclock restores the time of the last save, which can be hours old) is caught by the control panel: when the board's time differs from the staff computer's by more than 5 minutes, admins get *Set the board's clock to this computer's time*. It also saves the time for the next boot. Extra screens use the main board's time, so fixing that one fixes them all.
 - `tests/powercut.py` kills the server 200 times in the middle of saves, uploads, deletes and backups; nothing confirmed was lost, and no database damage or stray files were found. (Killing the process does not drop the OS's write cache as a real power cut does; the pulled-plug test on the Pi covers that.)
+- **The pulled-plug test** runs the same work on the Pi while you pull its plug. From a computer on the Pi's network, run `python tests/powercut.py --pi rpi5@<pi-address> --key ~/.ssh/<key>` (10 rounds; add a number for more).
+  - Each round it says *Pull the Pi's plug now*. Pull it, wait 5 seconds, put it back. The script waits for the Pi and checks it.
+  - It works on a scratch board in `/data/notice-board/plugtest`, on the same drive as the real data. The scratch board sends no Slack or health messages and makes no backups. It is deleted after a clean run.
+  - After each start it checks that every save the Pi confirmed is still there, that the database is undamaged and no files are missing or left over, that the real board answers ok and started with its database ok (not restored from a backup), and that the kernel logged no file system errors.
+  - It ends with *OK: 10 rounds, N of them real power cuts*. A round where the Pi did not restart (only the network dropped) is checked but not counted as a power cut.
+  - Before you start, make sure there is a recent backup off the board (Google Drive, laptop or office PC): the real database is on the same drive.
 
 Recommended on the Pi, in order of value:
 1. **A small DC mini-UPS** (the kind sold for Wi-Fi routers) between the adapter and the Pi. This is the cheapest and biggest reliability gain.

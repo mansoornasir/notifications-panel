@@ -3363,5 +3363,23 @@ exit 0''',
             server.PI_WEEK.clear()
             server.pi_week_file().unlink(missing_ok=True)
 
+    def test_53_powercut_inspect_over_stdin(self):
+        # The pulled-plug test (tests/powercut.py --pi) checks the Pi's scratch board by piping powercut.py to
+        # "python3 - inspect <folder>" over SSH: the same way here, against this suite's own data folder.
+        src = Path(__file__).with_name("powercut.py").read_text(encoding="utf-8")
+        r = subprocess.run([sys.executable, "-", "inspect", TMP], input=src, capture_output=True, text=True,
+                           encoding="utf-8", cwd=tempfile.gettempdir(), timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        seen = json.loads(r.stdout)
+        self.assertEqual(seen["integrity"], "ok")
+        con = sqlite3.connect(Path(TMP) / "app.db")
+        try:
+            notices = {str(i): t for i, t in con.execute("SELECT id, title FROM items WHERE kind = 'notice'")}
+        finally:
+            con.close()
+        self.assertEqual(seen["notices"], notices)
+        self.assertEqual(sorted(seen["files"]), sorted(p.name for p in (Path(TMP) / "media").iterdir()))
+        self.assertIn(seen["tmp"], (True, False))
+
 if __name__ == "__main__":
     unittest.main()
