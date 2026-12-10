@@ -106,7 +106,7 @@ git switch -c fix-ticker-speed            # one branch per change; a short name 
 git add -A
 git commit -m "Ticker: slower on long messages"
 git push -u origin fix-ticker-speed</pre>
-<p>GitHub then shows a link to <b>open a pull request</b>. Open it into <code>master</code>. In the description, say what changed, why, and how you tested it. Add a screenshot for anything staff or students see.</p>
+<p>GitHub then shows a link to <b>open a pull request</b>. Open it into <code>master</code>. GitHub fills the description with the project's template (<code>.github/pull_request_template.md</code>): say what changed, why, and how you tested it, and tick the checklist. Add a screenshot for anything staff or students see.</p>
 <p>When the lead asks for changes, commit them to the same branch and push again. The pull request updates by itself. If <code>master</code> moved on meanwhile, update your branch:</p>
 <pre>git switch master &amp;&amp; git pull
 git switch fix-ticker-speed &amp;&amp; git merge master     # fix any conflicts, run the tests, then git push</pre>
