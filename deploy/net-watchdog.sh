@@ -1,6 +1,6 @@
 #!/bin/bash
 # Brings the network back when it drops and stays down: on 2026-12-08 the Pi left the Wi-Fi and came back
-# only after a power cycle. README, "Network watchdog".
+# only after a power cycle. docs/pi-setup.md, "Network watchdog".
 # Run every minute as root by notice-board-net.timer. setup-pi.sh installs a root-owned copy as
 # /usr/local/sbin/notice-board-net-watchdog: the app folder belongs to the desktop user and to updates.
 #   Router not answering for 5 minutes: restart NetworkManager.

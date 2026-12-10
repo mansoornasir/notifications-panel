@@ -1,11 +1,11 @@
 #!/bin/bash
 # Moves /data (app, database, uploads) from the SD card to a USB SSD. Run once on the main board, before or
-# after setup-pi.sh, and before turning on the read-only root (README, Power-cut hardening):
+# after setup-pi.sh, and before turning on the read-only root (docs/pi-setup.md, Power-cut hardening):
 #   lsblk -o NAME,SIZE,MODEL,TRAN            find the SSD's name, like sda
 #   bash setup-ssd.sh /dev/sda               ERASES that disk (it asks first), then moves /data onto it
 # The SSD gets one ext4 partition labelled nb-data, mounted at /data by that label (/etc/fstab).
 # What was in /data is copied over; the old folder stays as /data-before-ssd until you delete it.
-# If the SD card dies later, the SSD keeps everything: recover.sh finds it (README, "If the SD card dies").
+# If the SD card dies later, the SSD keeps everything: recover.sh finds it (docs/backups.md, "If the SD card dies").
 set -euo pipefail
 FSTAB="${FSTAB:-/etc/fstab}"   # FSTAB and DATA_MNT: only for testing
 DATA="${DATA_MNT:-/data}"
@@ -107,4 +107,4 @@ ARGS=()
 echo "Next, (again) with the board's options, so the saved clock time moves to the SSD too:"
 echo "  bash $DATA/notice-board/app/deploy/setup-pi.sh ${ARGS[*]}"
 echo "Then: sudo reboot, and bash $DATA/notice-board/app/deploy/check-pi.sh"
-echo "Then the read-only root: README, Power-cut hardening, step 3."
+echo "Then the read-only root: docs/pi-setup.md, Power-cut hardening, step 3."

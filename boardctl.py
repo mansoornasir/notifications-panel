@@ -1,4 +1,4 @@
-"""Board control: control panel buttons that act on the Pi itself (README, "Board control"). Admins only.
+"""Board control: control panel buttons that act on the Pi itself (docs/pi-setup.md, "Board control"). Admins only.
 A fixed list of commands: nothing from the request ever reaches a command line. Shutdown and running any
 script were rejected (docs/HISTORY.md): a shut-down Pi stays off until someone presses its button, and
 "any script" would give every admin login the whole Pi."""
@@ -30,7 +30,7 @@ CHECK_LOCK = threading.Lock()
 SCREEN_TEST = {"until": 0.0, "off": 0.0, "on": 0.0}  # in memory: a restart ends a test (the screen comes back)
 
 NOT_PI = "Only on the board itself (a Raspberry Pi running the notice-board service)"
-NO_RULE = "Not set up on this board: it needs the sudo rule from setup-pi.sh (README, Board control)"
+NO_RULE = "Not set up on this board: it needs the sudo rule from setup-pi.sh (docs/pi-setup.md, Board control)"
 ACTIONS = {"screen": "restarted the screen", "app": "restarted the app", "reboot": "rebooted the board",
            "update": "checked for updates now", "check": "ran the board check", "screen-test": "tested the screen",
            "os-update": "started a Pi OS update"}
@@ -173,7 +173,7 @@ def status(con, awake_without_test, emergency, clock_wrong):
     updating = os_updating(os_p)
     out["os-update"] = NO_RULE if os_p.get("LoadState") != "loaded" or not allowed(OS_UPDATE) else \
         "Pi OS is updating now" if updating else \
-        "The read-only root is on: turn it off first (README, Power-cut hardening, step 3)" \
+        "The read-only root is on: turn it off first (docs/pi-setup.md, Power-cut hardening, step 3)" \
         if run(["findmnt", "-n", "-o", "FSTYPE", "/"], 10)[1].strip() == "overlay" else \
         "Less than 1 GB free on the SD card" if shutil.disk_usage("/").free < OS_MIN_FREE else ""
     # A reboot kills the update halfway: dpkg then needs repairing, and the Pi may not start.

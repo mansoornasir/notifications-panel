@@ -130,7 +130,7 @@ if bad:
     sys.exit(f"The backup zip is damaged ({bad}). Try an older one: bash recover.sh /path/to/older.zip")
 names = set(z.namelist())
 if "app.db" not in names or "app/server.py" not in names:
-    sys.exit("This zip has no copy of the app (made by an older version?). Use the README's manual setup instead.")
+    sys.exit("This zip has no copy of the app (made by an older version?). Set the board up by hand instead (README, \"Set up a board\").")
 need = sum(i.file_size for i in z.infolist()) + (200 << 20)
 if shutil.disk_usage(sys.argv[2]).free < need:
     sys.exit(f"Not enough free space on the SD card (needs {need >> 20} MB).")
@@ -232,5 +232,5 @@ if printf '%s\n' "${ARGS[@]}" | grep -qx -- --https && [ ! -f "$S/tls/cert.pem" 
   echo "The HTTPS certificate is new: each browser shows the certificate warning once more."
 fi
 if [ -z "$SCREEN_ONLY" ] && [ ! -f "$S/cms.key" ]; then
-  echo "If you use student cards: this copy has no student-card key. Put it back from Google Drive (README), or students enrol again."
+  echo "If you use student cards: this copy has no student-card key. Put it back from Google Drive (docs/backups.md), or students enrol again."
 fi

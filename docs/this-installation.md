@@ -1,0 +1,23 @@
+# This installation
+
+The college's board as it is set up now. Back to the [README](../README.md).
+
+The board as it was set up on 2026-12-07 (update this section when it changes):
+
+- **Hardware:** Raspberry Pi 5 with its built-in clock (fit the RTC battery), no fan. It runs at about 65-75 °C, and at 84 °C and throttled while a Pi Connect screen-sharing session is open or under full load: the official Active Cooler is recommended.
+- **Power supply:** since 2026-12-09 a stronger USB-C supply. On the official 27 W supply the Pi switched itself off twice under full load. The new supply held the same load (all four cores, lowest 5.02 V, no under-voltage). Both supplies read 900 mA at boot, not 5000 mA, with no USB-PD offers, so `check-pi.sh` warns about the power supply. Because of that reading the USB ports get 600 mA in total: enough for the flash stick and the card reader. Two supplies reading the same points to the Pi's USB-C socket or the cable.
+- **TV:** tested on 2026-12-09 on a 4K Sony TV at home, on HDMI 0 (next to the power socket). `kiosk.sh` picked 1080p at 60 Hz, as the campus 1080p TV will get, and the screen used about 4% CPU. Switching HDMI off and on, and HDMI-CEC standby and wake (`/dev/cec0`), worked when run by hand. Not yet tested: a whole night with *Screen off at* / *Screen on at*, and the campus TV.
+- **OS:** Raspberry Pi OS 64-bit (Trixie, Debian 13), Python 3.13, user `rpi5`, hostname `rpi5`.
+- **Storage:** `/data` is on a 14 GB SanDisk Ultra USB flash stick (ext4, label `nb-data`, made by `setup-ssd.sh`). A flash stick is a stopgap until an SSD is available. The old SD-card copy is still at `/data-before-ssd`.
+- **Read-only root:** off. It was turned on and then turned off on purpose ([Power-cut hardening](pi-setup.md#power-cut-hardening), step 3 describes how to turn it on again, with `recurse=0`).
+- **Setup options:** `--https` (control panel at `https://<pi-address>:8443/admin`). No `--admin-allow` yet: ask IT for the staff PCs' address range. No `--push-url` yet: phone notifications wait for a public address from IT.
+- **Backups:** daily database copies on the board, and the nightly encrypted Google Drive backup. No USB backup stick and no laptop backup. The Drive encryption password is written down and kept off the board (confirmed 2026-12-07).
+- **Remote access:** Raspberry Pi Connect is signed in (Remote shell and Screen sharing). `admin-window` is installed. Screen sharing types with the US keyboard layout (see [Troubleshooting](troubleshooting.md#troubleshooting)).
+- **Networks:** the home Wi-Fi it was set up on, and the `eduroam` profile for campus ([Networks and eduroam](pi-setup.md#networks-and-eduroam)). The profile uses a staff member's personal eduroam login, not an account made for the board: replace it with a board account from IT when possible.
+- **sudo:** the user `rpi5` needs a password for `sudo`, except for the clock helper, `systemctl restart notice-board`, and the Board control rules for reboot, the update check and Update Pi OS (all added 2026-12-09, with the Pi OS update's service and root-owned script). For other root work, type the password in Pi Connect's Remote shell.
+- **Content:** one admin account. Built-in sample items (made by `sample`) and demo content (made by `demo`, removable with `demo-data.py --remove`) are on the board until staff replace them.
+- **Student cards:** on since 2026-12-08, with the USB reader (`ffff:0035` "IC Reader") on the Pi and *Reader speed* 80 ms. A few test students are enrolled. As a precaution, plug the reader in or out only while the Pi is off: once, moving it while the Pi ran was followed by the Pi dropping off the network (cause unknown).
+- **Updates from GitHub:** on since 2026-12-08, following `live` of `wds-icp/digital-notice-board` (moved from `mansoornasir/notifications-panel` on 2026-12-10; the deploy key does not follow GitHub's redirect, so `update.conf` on the board was changed to the new address. A board recovered from a copy made before then checks the old address: run `setup-updates.sh wds-icp/digital-notice-board` on it) with a read-only deploy key ("notice board" in the repository's Deploy keys). Tested on the home network; not yet on eduroam.
+- **System log and network watchdog:** the system log is kept across restarts, and the network watchdog is installed (both since 2026-12-09).
+- **Wi-Fi power saving and port 111:** Wi-Fi power saving is off and `rpcbind` (port 111) is masked, both since 2026-12-09. Pi OS was last updated on 2026-12-09, with *Update Pi OS* in the panel (24 packages: glibc 2.41-12+rpt2+deb13u6, OpenSSL 3.5.10, ffmpeg, Wi-Fi firmware), then rebooted from the panel.
+- **Not switched on:** phone notifications, prayer times, night sleep hours.

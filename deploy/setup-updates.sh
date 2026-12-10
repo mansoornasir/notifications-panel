@@ -1,5 +1,5 @@
 #!/bin/bash
-# Turns on updates from GitHub (README, "Updates from GitHub"): every 5 minutes the board checks the
+# Turns on updates from GitHub (docs/pi-setup.md, "Updates from GitHub"): every 5 minutes the board checks the
 # repository's live branch and installs it when it moves. Run on the Pi as the desktop user, in Pi Connect's
 # Remote shell or over SSH. The last step asks for the sudo password.
 #   bash /data/notice-board/app/deploy/setup-updates.sh OWNER/REPO

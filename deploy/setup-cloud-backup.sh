@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sets up the nightly Google Drive backup (README, "Google Drive backup"). In Pi Connect's Remote shell:
+# Sets up the nightly Google Drive backup (docs/backups.md, "Google Drive backup"). In Pi Connect's Remote shell:
 #   bash /data/notice-board/app/deploy/setup-cloud-backup.sh
 # 1. A Google sign-in window opens on the board. Open Pi Connect's Screen sharing, sign in with the Google
 #    account for backups (its own account, not anyone's personal one) and allow access. Keep this shell open.
@@ -8,7 +8,7 @@
 # The Google token and the password stay in /data/notice-board/rclone.conf (only this user can read it); they
 # are never put in a backup. Run this again to sign in again: the encryption password stays the same.
 #   --off   turns the backup off (the copies already in Drive stay there)
-# With the college's own Google sign-in app (README, "Google Drive backup"), start the line with a space (so the
+# With the college's own Google sign-in app (docs/backups.md, "Google Drive backup"), start the line with a space (so the
 # shell history skips it) and put its ID and secret first:
 #    NB_DRIVE_CLIENT_ID=... NB_DRIVE_CLIENT_SECRET=... bash /data/notice-board/app/deploy/setup-cloud-backup.sh
 # Signing in again later keeps that app without them.
@@ -111,5 +111,5 @@ if [ -n "$pass" ]; then
   echo
   echo "    $pass"
   echo
-  echo "Without it the backups in Drive cannot be opened (README, \"Google Drive backup\")."
+  echo "Without it the backups in Drive cannot be opened (docs/backups.md, \"Google Drive backup\")."
 fi

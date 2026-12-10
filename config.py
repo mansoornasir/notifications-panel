@@ -17,7 +17,7 @@ CONF_DIR = DATA_DIR.parent
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8080"))
 
-# Optional, set in /data/notice-board/server.conf by setup-pi.sh (see README, "Security"):
+# Optional, set in /data/notice-board/server.conf by setup-pi.sh (see docs/pi-setup.md, "Security notes"):
 # ADMIN_ALLOW: comma-separated addresses or networks (e.g. 10.0.5.0/24, 10.0.6.12) allowed to use the control panel.
 ADMIN_ALLOW = os.environ.get("ADMIN_ALLOW", "")
 # TLS_CERT + TLS_KEY: serve the control panel over HTTPS on HTTPS_PORT; plain HTTP then serves only the display.
@@ -25,7 +25,7 @@ TLS_CERT = os.environ.get("TLS_CERT", "")
 TLS_KEY = os.environ.get("TLS_KEY", "")
 HTTPS_PORT = int(os.environ.get("HTTPS_PORT", "8443"))
 # Phone notifications (push.py): PUSH_PORT serves only the students' sign-up page /push/, for a tunnel or
-# reverse proxy that publishes it at PUSH_URL, a fixed public https:// address (see README, "Phone notifications").
+# reverse proxy that publishes it at PUSH_URL, a fixed public https:// address (see docs/control-panel.md, "Phone notifications").
 # 0 = off. Changing PUSH_URL later cuts off every phone that signed up at the old address.
 PUSH_PORT = int(os.environ.get("PUSH_PORT", "0"))
 PUSH_URL = os.environ.get("PUSH_URL", "").rstrip("/") or f"http://localhost:{PUSH_PORT}"

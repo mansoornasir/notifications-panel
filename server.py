@@ -1022,7 +1022,7 @@ def wifi_profiles():
 
 def write_backup_zip(fileobj, keys=False):
     """Write a zip of a consistent database copy and all media to fileobj, plus the app (app/) and the Pi's
-    setup options (conf/) so deploy/recover.sh can rebuild the board from it. Restore steps are in the README.
+    setup options (conf/) so deploy/recover.sh can rebuild the board from it. Restore steps are in docs/backups.md.
     keys: add the board's keys (secrets/); only for a zip that streams straight into encryption."""
     snap = config.TMP_DIR / f"backup-{secrets.token_hex(8)}.db"
     try:
@@ -1055,7 +1055,7 @@ def check_db():
     why = db.check_file(config.DB_PATH)
     if why != "ok":
         raise ApiError(500, f"No backup made: the database is damaged ({why}). Restore the newest good backup"
-                            " (README, Recovery).")
+                            " (docs/backups.md).")
 
 
 def pc_backup_file():
@@ -1118,7 +1118,7 @@ def usb_backup(folder, keep=None):
     keep = keep or config.USB_KEEP
     for p in folder.glob(".nb-tmp-*"):  # left by a power cut during an earlier copy
         p.unlink(missing_ok=True)
-    # The rebuild script sits next to the zips, so a dead SD card needs only this stick (README, "SD card died").
+    # The rebuild script sits next to the zips, so a dead SD card needs only this stick (docs/backups.md, "If the SD card dies").
     script = (config.APP_DIR / "deploy" / "recover.sh").read_bytes()
     if not (folder / "recover.sh").is_file() or (folder / "recover.sh").read_bytes() != script:
         db.write_atomic(folder / "recover.sh", script)  # its .nb-tmp-* name is swept above after a power cut
@@ -2459,7 +2459,7 @@ class Handler(BaseHTTPRequestHandler):
         return text.replace("__BOARD__", board).replace("__KEY__", key).replace("__PIN__", pin)
 
     def send_backup(self):
-        """Stream a zip of the database and all media. Restore steps are in the README."""
+        """Stream a zip of the database and all media. Restore steps are in docs/backups.md."""
         check_db()  # before the headers: after them an error can only cut the zip short
         self.send_response(200)
         self.send_header("Content-Type", "application/zip")

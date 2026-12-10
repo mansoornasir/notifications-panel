@@ -1,6 +1,6 @@
 # How the notice board works
 
-This is the developer's map of the code. [README.md](../README.md) is the operator's manual: features, Pi setup, backups and recovery. [HISTORY.md](HISTORY.md) explains why things are the way they are.
+This is the developer's map of the code. [README.md](../README.md) is the short operator's guide; the details are in [control-panel.md](control-panel.md), [pi-setup.md](pi-setup.md), [backups.md](backups.md), [troubleshooting.md](troubleshooting.md) and [this-installation.md](this-installation.md). [HISTORY.md](HISTORY.md) explains why things are the way they are.
 
 ## The whole system in one picture
 
@@ -174,7 +174,50 @@ node tests/soak_display.mjs <url> 24 out.csv   # display memory over hours (Chro
 ## Conventions
 
 - Comments say *why*, in one line, in plain English. Keep existing comments when editing.
-- User-facing text (panel, display, README, staff manual) is plain, short English: short sentences, active voice, one term per thing. Urdu labels are checked by a native speaker.
-- Every feature: code + a numbered test in `test_selfcheck.py` + README + (if staff see it) the staff guide/manual.
+- User-facing text (panel, display, README and `docs/` guides, staff manual) is plain, short English: short sentences, active voice, one term per thing. Urdu labels are checked by a native speaker.
+- Every feature: code + a numbered test in `test_selfcheck.py` + README or `docs/` guide + (if staff see it) the staff guide/manual.
 - `*.sh` must be LF (`.gitattributes`). Check `git ls-files --eol` before `push.sh`, because it copies the working copy.
 - Shortcuts with known limits are marked `# shortcut: <limit>, <when to upgrade>`.
+
+## Files (one line each)
+
+```
+server.py   HTTP server, API, uploads, auth
+cms.py      student cards: CMS login, reading the student portal, encrypted passwords
+boardctl.py Board control: the panel's buttons that restart the screen, the app or the Pi, and run the board check
+push.py     phone notifications: web push encryption (RFC 8291), VAPID signing, sending
+db.py       SQLite schema and queries, startup cleanup, upgrades older databases
+qr.py       QR code maker (SVG)
+importer.py reads Excel (.xlsx) and CSV files for import
+examsheet.py reads exam date sheet PDFs into papers (needs pdftotext from poppler-utils)
+daily.py    Quran verse, hadees and coding challenge of the day; the texts are in daily-texts.json
+weather.py  weather and air quality for the header, from Open-Meteo
+config.py   paths, port, limits (env: DATA_DIR, PORT, HOST, PDFTOPPM, PDFTOTEXT, ADMIN_ALLOW, TLS_CERT, TLS_KEY, HTTPS_PORT, PUSH_PORT, PUSH_URL)
+static/display/   TV page (prayer.js: prayer time calculation)
+static/push/      students' sign-up page for phone notifications, and its service worker
+static/admin/     control panel
+static/fonts/     Inter + Gulzar Nastaliq (SIL OFL) and IndoPak Nastaleeq for the Quran (King Fahd Complex free font), bundled for offline use
+deploy/     systemd unit, kiosk launcher, Pi setup, push script, recover.sh (rebuild from a backup),
+            laptop-backup.ps1 (template for Settings > Backup > Set up laptop backup),
+            setup-office-pc.sh + pc-backup.py (template for Settings > Backup > Set up office PC backup),
+            set-clock.sh (root helper for the control panel's clock button),
+            admin-window.sh (control panel over the board, for Pi Connect from home),
+            check-pi.sh (checks a set-up Pi, changes nothing), setup-ssd.sh (moves /data to a USB SSD), setup-cloud-backup.sh (Google Drive backup),
+            install-app.sh (folder swap, restart, rollback; used by push.sh and pull-update.sh),
+            setup-updates.sh + pull-update.sh + notice-board-update.service/.timer (updates from GitHub),
+            net-watchdog.sh + notice-board-net.service/.timer (network watchdog, installed as root by setup-pi.sh),
+            demo-data.py + demo/ (demo content of every kind, see "Demo content")
+static/admin/guide.html   printable staff guide (Staff guide in the panel's side menu)
+tests/      self-check (python -m unittest discover -s tests), powercut.py, soak_display.mjs
+daily-texts.json   the hand-picked Quran verses and hadees for the slides of the day
+docs/staff-manual/ the full staff manual (HTML with screenshots; print it to PDF from a browser)
+docs/proposal/     one-page proposal for the college (its screenshot board.png shows the crest and is not in git)
+docs/card-demo/    student card tap demo (HTML + PDF), made with made-up data
+docs/collaborators/ guide for collaborators: branches, pull requests, review, the rules (HTML + PDF)
+.github/CODEOWNERS the owner must approve every pull request to master
+docs/nuc-notes.md  notes on an Intel NUC as a spare or as the server (not built)
+docs/ARCHITECTURE.md  how the code works: modules, data, API, background jobs, tests
+docs/HISTORY.md       decisions, rejected options and open questions, with dates
+CLAUDE.md          instructions for Claude Code sessions working on this repo
+LICENSE            MIT licence for the code; the fonts and the texts in daily-texts.json keep their own terms
+```

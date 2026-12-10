@@ -700,7 +700,7 @@ async function renderDailyPage() {
 function pushCard() {
   const p = disk.push || {};
   if (!p.on) return card("Phone notifications",
-    h("p", { class: "muted" }, "Not set up. Students can get urgent notices on their phones for free, with no app. It needs a public web address for the sign-up page: see \"Phone notifications\" in the README."));
+    h("p", { class: "muted" }, "Not set up. Students can get urgent notices on their phones for free, with no app. It needs a public web address for the sign-up page: see \"Phone notifications\" in docs/control-panel.md."));
   return card("Phone notifications",
     h("p", { class: "muted" }, `${p.subscribers} phone${p.subscribers === 1 ? "" : "s"} signed up. Students open this address, or scan the code, and tap "Turn on notifications":`),
     h("p", null, h("a", { href: p.url, target: "_blank", rel: "noopener" }, p.url)),
@@ -785,7 +785,7 @@ function usbText(u) {
 
 function cloudText(c) {
   if (!c) return "";
-  if (!c.on) return "Google Drive backup: off. Set it up on the Pi with deploy/setup-cloud-backup.sh (README, \"Google Drive backup\").";
+  if (!c.on) return "Google Drive backup: off. Set it up on the Pi with deploy/setup-cloud-backup.sh (docs/backups.md, \"Google Drive backup\").";
   if (c.error) return "Google Drive backup failed: " + c.error;
   const [day, file, fault] = (c.check || "").split("|");
   const check = !day ? "" : fault ? ` The copy ${file.slice(20, 30)} failed the restore check on ${day}: ${fault}` : ` On ${day} the board downloaded the copy ${file.slice(20, 30)} and checked it: it can be restored.`;

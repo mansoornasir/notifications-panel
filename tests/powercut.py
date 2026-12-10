@@ -9,7 +9,7 @@ after the restart that:
   - every save the server confirmed is still there, and every confirmed delete is gone,
   - every file an item points to exists, and no half-written or orphaned files are left.
 Limit: killing the process does not lose what the OS has cached but not yet written to the SD card, as a real
-power cut can. The fsync calls cover that; only the pulled-plug test on the Pi proves it (README).
+power cut can. The fsync calls cover that; only the pulled-plug test on the Pi proves it (docs/pi-setup.md, "Power-cut hardening").
 """
 import json
 import os

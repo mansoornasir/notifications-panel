@@ -11,7 +11,7 @@ HTTPS certificate, so nothing else can pose as the board.
 Each copy is the whole board: content, accounts, the app, the setup options and the board's keys (student
 cards, Google Drive sign-in, HTTPS certificate, GitHub update key). The board encrypts it with the password it
 showed once at setup, before it leaves the board: this PC never holds a readable copy and cannot open one.
-To rebuild a board from a copy: README, "If the SD card dies".
+To rebuild a board from a copy: docs/backups.md, "If the SD card dies".
 
   python3 pc-backup.py --install [--folder DIR] [--keep N]                copy now, then every day by itself
   python3 ~/.local/share/notice-board-backup/pc-backup.py --run           one copy now (what the timer runs)

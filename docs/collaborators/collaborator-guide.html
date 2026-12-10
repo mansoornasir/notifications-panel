@@ -92,7 +92,7 @@ python -m unittest discover -s tests    # the self-check, about a minute</pre>
 
 <h3>Read these first</h3>
 <ul class="dots">
-  <li><b>README.md</b>: what the board does, how it is set up, and how the installed board is set up now.</li>
+  <li><b>README.md</b>: what the board does and how it is set up, with links to the detailed guides in <code>docs/</code> (<code>this-installation.md</code>: how the installed board is set up now).</li>
   <li><b>docs/ARCHITECTURE.md</b>: modules, database tables, API routes, tests and code conventions.</li>
   <li><b>docs/HISTORY.md</b>: decisions already made and options already rejected. Do not propose a rejected option again without a new reason.</li>
   <li><b>CLAUDE.md</b>: the hard rules, written for Claude Code but true for everyone (summary in part 2).</li>
@@ -115,7 +115,7 @@ git switch fix-ticker-speed &amp;&amp; git merge master     # fix any conflicts,
 <div class="points">
   <div class="pt"><b>Survive a pulled plug</b>Power cuts are frequent. Never write a file in place: write a temporary file, fsync, then rename. The database stays in WAL mode with <code>synchronous=FULL</code>.</div>
   <div class="pt"><b>Use the standard library only</b>Python 3.11+ standard library, plain HTML/CSS/JS. No packages, frameworks or CDN links. The board works offline.</div>
-  <div class="pt"><b>Come with a test</b>Every feature gets a numbered test in <code>tests/test_selfcheck.py</code>, a README update, and a staff manual update if staff see it.</div>
+  <div class="pt"><b>Come with a test</b>Every feature gets a numbered test in <code>tests/test_selfcheck.py</code>, a README or <code>docs/</code> guide update, and a staff manual update if staff see it.</div>
   <div class="pt"><b>Keep the public screen safe</b><code>/api/display</code> sends only published items and no staff names. Show user text with <code>textContent</code>, never <code>innerHTML</code>. Use <code>dir="auto"</code> for text that may be Urdu.</div>
   <div class="pt"><b>Never hide content on a wrong clock</b>A wrong clock must never hide content or delete data.</div>
   <div class="pt"><b>Upgrade old databases</b>New database columns go in <code>db.ADDED_COLUMNS</code>, so old databases and old backups still load.</div>

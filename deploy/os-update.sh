@@ -2,7 +2,7 @@
 # Pi OS update from the control panel (Board control, "Update Pi OS"): every package, then a check for a new
 # notice board version. Installed by setup-pi.sh as the root-owned /usr/local/sbin/notice-board-os-update and
 # run by notice-board-os-update.service, never by the server itself (a server restart would kill it halfway).
-# The output goes to the journal; the panel shows it. README, "Pi OS updates".
+# The output goes to the journal; the panel shows it. docs/pi-setup.md, "Pi OS updates".
 set -u -o pipefail
 export DEBIAN_FRONTEND=noninteractive
 # Wait for the desktop's own update checker instead of failing on its lock; keep changed config files.
@@ -14,7 +14,7 @@ systemctl stop notice-board-net.timer 2>/dev/null
 trap 'systemctl start notice-board-net.timer 2>/dev/null' EXIT
 
 if [ "$(findmnt -n -o FSTYPE /)" = overlay ]; then
-  echo "FAIL  The read-only root is on: the update would be lost at the next reboot (README, Power-cut hardening, step 3)"
+  echo "FAIL  The read-only root is on: the update would be lost at the next reboot (docs/pi-setup.md, Power-cut hardening, step 3)"
   exit 1
 fi
 echo "== Finishing an update that was stopped halfway, if any"

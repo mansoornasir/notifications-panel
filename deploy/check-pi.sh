@@ -54,12 +54,12 @@ else
   fail "Python 3.11 or newer is needed"
 fi
 MISSING=()
-# Pi OS is updated by hand (README, Pi OS updates). apt's log is rotated monthly, so read the old ones too.
+# Pi OS is updated by hand (docs/pi-setup.md, Pi OS updates). apt's log is rotated monthly, so read the old ones too.
 LAST_UP="$(zcat -f /var/log/apt/history.log* 2>/dev/null | grep -B1 -E '^Commandline: apt(-get)? .*upgrade' \
   | sed -n 's/^Start-Date: \([0-9-]*\).*/\1/p' | sort | tail -n 1)"
-if [ -z "$LAST_UP" ]; then warn "Pi OS has not been updated since it was installed (README, Pi OS updates)"
+if [ -z "$LAST_UP" ]; then warn "Pi OS has not been updated since it was installed (docs/pi-setup.md, Pi OS updates)"
 elif [ $(( ($(date +%s) - $(date -d "$LAST_UP" +%s)) / 86400 )) -gt 45 ]; then
-  warn "Pi OS was last updated on $LAST_UP: more than 45 days ago (README, Pi OS updates)"
+  warn "Pi OS was last updated on $LAST_UP: more than 45 days ago (docs/pi-setup.md, Pi OS updates)"
 else ok "Pi OS updated on $LAST_UP"; fi
 # A power cut or a reboot in the middle of an update leaves packages half-installed.
 if dpkg --audit 2>/dev/null | grep -q .; then
@@ -100,9 +100,9 @@ if mountpoint -q /data && [ "$DATA_FS" != ext4 ]; then
   [ "$DATA_FS" != overlay ] || echo "        In /boot/firmware/cmdline.txt change overlayroot=tmpfs to overlayroot=tmpfs:recurse=0, then reboot"
 elif mountpoint -q /data; then ok "/data is its own partition ($(findmnt -no SOURCE /data))"
 elif [ "$ROOT_FS" = overlay ]; then fail "Read-only root is on but /data is not a partition: every upload is lost on reboot"
-else warn "/data is on the system partition (README, Power-cut hardening, step 3)"; fi
+else warn "/data is on the system partition (docs/pi-setup.md, Power-cut hardening, step 3)"; fi
 [ "$ROOT_FS" = overlay ] && ok "Read-only root (overlay) is on" \
-  || warn "Read-only root is off: a power cut can still damage the system (README, Power-cut hardening, step 3)"
+  || warn "Read-only root is off: a power cut can still damage the system (docs/pi-setup.md, Power-cut hardening, step 3)"
 if grep -q fsck.repair=yes /proc/cmdline; then ok "Filesystems are repaired at boot"
 elif grep -qs fsck.repair=yes /boot/firmware/cmdline.txt; then warn "fsck.repair=yes is set but not active yet: reboot"
 else fail "fsck.repair=yes is missing from /boot/firmware/cmdline.txt (run setup-pi.sh)"; fi
@@ -113,16 +113,16 @@ case "$WD" in
 esac
 # Not just "is /var/log/journal there": Pi OS has that folder empty while it keeps the log in memory.
 if journalctl --header -n0 2>/dev/null | grep -q "File path: /var/log/journal"; then ok "System log is kept across restarts (journalctl -b -1: the run before the last restart)"
-else warn "System log is kept in memory only: a power cut erases what happened before it (run setup-pi.sh, or README, Troubleshooting)"; fi
+else warn "System log is kept in memory only: a power cut erases what happened before it (run setup-pi.sh, or docs/troubleshooting.md)"; fi
 # Updates never refresh the root-owned copy: compare it with the app's.
 if ! systemctl is-active -q notice-board-net.timer; then
-  warn "Network watchdog is off: a Pi that loses the Wi-Fi stays off the network until a power cycle (README, Network watchdog)"
+  warn "Network watchdog is off: a Pi that loses the Wi-Fi stays off the network until a power cycle (docs/pi-setup.md, Network watchdog)"
 elif ! cmp -s "$NB/app/deploy/net-watchdog.sh" /usr/local/sbin/notice-board-net-watchdog; then
-  warn "Network watchdog runs an older copy: install the new one (README, Network watchdog)"
+  warn "Network watchdog runs an older copy: install the new one (docs/pi-setup.md, Network watchdog)"
 else ok "Network watchdog: reconnects after 5 minutes without the router, restarts the Pi after 15"; fi
 # The server's unit, too: an old one can't put app/ back after a power cut during an update.
 if [ -n "$MAIN" ] && ! sed "s/__USER__/$ME/" "$NB/app/deploy/notice-board.service" | cmp -s - /etc/systemd/system/notice-board.service; then
-  warn "The server's systemd unit is older than the app's: install the new one (README, under 'To update the app later')"
+  warn "The server's systemd unit is older than the app's: install the new one (docs/pi-setup.md, under 'To update the app later')"
 fi
 
 echo "== Clock"
@@ -180,16 +180,16 @@ if [ -n "$MAIN" ]; then
   RULES="$(sudo -n -l 2>/dev/null | tr -s ' \n' ' ')"
   if [[ "$RULES" == *"/usr/bin/systemctl reboot"* && "$RULES" == *"/usr/bin/systemctl --no-block start notice-board-update.service"* ]]; then
     ok "Board control can reboot the Pi and check for updates"
-  else warn "Board control can't reboot the Pi or check for updates: the sudo rule is missing (README, Board control)"; fi
+  else warn "Board control can't reboot the Pi or check for updates: the sudo rule is missing (docs/pi-setup.md, Board control)"; fi
   if [[ "$RULES" == *"/usr/bin/systemctl --no-block start notice-board-os-update.service"* ]] \
     && [ -f /etc/systemd/system/notice-board-os-update.service ] \
     && [ "$(stat -c %U /usr/local/sbin/notice-board-os-update 2>/dev/null)" = root ]; then
     ok "Board control can update Pi OS"
-  else warn "Board control can't update Pi OS: its service or sudo rule is missing (README, Board control)"; fi
+  else warn "Board control can't update Pi OS: its service or sudo rule is missing (docs/pi-setup.md, Board control)"; fi
   if [[ "$RULES" == *"/usr/local/sbin/notice-board-wifi-export"* ]] \
     && [ "$(stat -c %U /usr/local/sbin/notice-board-wifi-export 2>/dev/null)" = root ]; then
     ok "Office PC copies can carry the Wi-Fi networks (eduroam)"
-  else warn "Office PC copies have no Wi-Fi networks: the helper or its sudo rule is missing (README, Board control)"; fi
+  else warn "Office PC copies have no Wi-Fi networks: the helper or its sudo rule is missing (docs/pi-setup.md, Board control)"; fi
   # Updates never refresh these root-owned copies either (missing ones are reported above).
   for P in set-clock os-update wifi-export; do
     R="/usr/local/sbin/notice-board-$P"
@@ -311,11 +311,11 @@ if has nmcli; then
   elif [ -n "$CON" ]; then ok "Fixed address ($CON)"; fi
   if nmcli -t -f TYPE device 2>/dev/null | grep -qx wifi; then
     if grep -rqsE '^\s*wifi\.powersave\s*=\s*2' /etc/NetworkManager/conf.d/; then ok "Wi-Fi power saving is off"
-    else warn "Wi-Fi power saving is on: the Wi-Fi can drop or answer late (run setup-pi.sh, or README, Networks and eduroam)"; fi
+    else warn "Wi-Fi power saving is on: the Wi-Fi can drop or answer late (run setup-pi.sh, or docs/pi-setup.md, Networks and eduroam)"; fi
   fi
 fi
 if ss -tuln 2>/dev/null | grep -qE '[:.]111\s'; then
-  warn "Port 111 (rpcbind) is open to the network, and the board does not use it (run setup-pi.sh, or README, Security notes)"
+  warn "Port 111 (rpcbind) is open to the network, and the board does not use it (run setup-pi.sh, or docs/pi-setup.md, Security notes)"
 else ok "Port 111 (rpcbind) is closed"; fi
 if [ -z "$MAIN" ]; then
   curl -sf --max-time 5 -o /dev/null "$NB_SERVER/api/health" && ok "Main board answers at $NB_SERVER" \

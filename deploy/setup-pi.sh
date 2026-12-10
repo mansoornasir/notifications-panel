@@ -9,7 +9,7 @@
 #   add  --admin-allow 10.0.5.0/24  to allow the control panel only from these addresses (comma-separated)
 #   add  --https                   to serve the control panel encrypted on port 8443 (self-signed certificate)
 #   add  --push-url https://notices.example.edu.pk   phone notifications: students sign up at this public address,
-#                                  which a tunnel or proxy forwards to port 8081 (README, "Phone notifications")
+#                                  which a tunnel or proxy forwards to port 8081 (docs/control-panel.md, "Phone notifications")
 set -euo pipefail
 [ "$(id -u)" -ne 0 ] || { echo "Run as the normal desktop user, not root."; exit 1; }
 
@@ -200,7 +200,7 @@ if [ -z "$SERVER" ]; then
   else
     echo "Control panel: http://$(hostname -I | awk '{print $1}'):8080/admin"
   fi
-  echo "Read-only root (overlayfs) is a separate step: see README, 'Power-cut hardening'."
+  echo "Read-only root (overlayfs) is a separate step: see docs/pi-setup.md, 'Power-cut hardening'."
   # Written by the server while no account exists (so a student can't create the first admin first).
   if [ -f /data/notice-board/data/setup-code ]; then
     echo "First visit to the control panel: it asks for this setup code: $(cat /data/notice-board/data/setup-code)"

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs a new version from GitHub when the board's branch (live) moves. README, "Updates from GitHub".
+# Installs a new version from GitHub when the board's branch (live) moves. docs/pi-setup.md, "Updates from GitHub".
 # Run every 5 minutes by notice-board-update.timer as the desktop user; set up with setup-updates.sh.
 # Only a move of the branch installs: a version copied with push.sh stays until the branch moves again.
 # A version that does not start is put back by install-app.sh and not tried again; the activity log says so.
