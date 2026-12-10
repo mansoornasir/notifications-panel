@@ -3065,6 +3065,70 @@ class SelfCheck(unittest.TestCase):
             server.find_usb_folder, server.usb_backup = old
             server.USB_STATUS.update(folder="", error="", retry_at=0)
 
+    def test_48_drive_sign_in_app(self):
+        # setup-cloud-backup.sh: the college's own Google sign-in app (rclone's shared one hits Google's limit) is
+        # passed to rclone, kept for the next sign-in, and its secret is never shown. Stubs stand in for rclone
+        # (it "signs in" through xdg-open and writes rclone.conf like the real one), Chromium and openssl.
+        bash = find_bash()
+        if not bash:
+            self.skipTest("needs bash")
+        root = Path(TMP) / "cloud48"
+        stubs = root / "bin"
+        stubs.mkdir(parents=True)
+        stub = {
+            "rclone": '''conf="$2"; shift 2
+case "$1 $2 $3" in
+  "config create nb-drive")
+    printf '%s\\n' "$*" >> "$NB_DIR/rclone-calls"
+    xdg-open "https://accounts.example/sign-in"
+    sleep 1
+    { echo "[nb-drive]"; echo "type = drive"; for a in "${@:5}"; do echo "${a%%=*} = ${a#*=}"; done; } >> "$conf" ;;
+  "config create nb-crypt")
+    { echo "[nb-crypt]"; echo "type = crypt"; for a in "${@:5}"; do case "$a" in password=*) echo "password = ${a#*=}";; esac; done; } >> "$conf" ;;
+  rcat*) cat >/dev/null ;;
+esac
+exit 0''',
+            "chromium": "exec sleep 30", "openssl": "echo Pass0123456789", "sync": "exit 0"}
+        for name, body in stub.items():
+            (stubs / name).write_text(f"#!/bin/bash\n{body}\n", newline="\n")
+            (stubs / name).chmod(0o755)
+        script = (Path(config.APP_DIR) / "deploy" / "setup-cloud-backup.sh").as_posix()
+
+        def run(nb, **extra):
+            nb.mkdir(parents=True, exist_ok=True)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("NB_DRIVE_")}
+            env.update(NB_DIR=nb.as_posix(), PATH=str(stubs) + os.pathsep + os.environ["PATH"], **extra)
+            r = subprocess.run([bash, script], capture_output=True, text=True, env=env, timeout=120)
+            calls = (nb / "rclone-calls").read_text().splitlines() if (nb / "rclone-calls").exists() else []
+            return r, calls
+
+        own = root / "own"
+        r, calls = run(own, NB_DRIVE_CLIENT_ID="own-id.apps", NB_DRIVE_CLIENT_SECRET="s3cret-value")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("client_id=own-id.apps client_secret=s3cret-value", calls[-1])
+        conf = (own / "rclone.conf").read_text()
+        self.assertIn("client_id = own-id.apps", conf)
+        self.assertIn("Pass0123456789", r.stdout)  # a new board: the encryption password is shown once
+        self.assertNotIn("s3cret-value", r.stdout + r.stderr)
+        # Signing in again without them keeps the app and the encryption password
+        r, calls = run(own)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("client_id=own-id.apps client_secret=s3cret-value", calls[-1])
+        self.assertNotIn("Pass0123456789", r.stdout)
+        self.assertIn("password = Pass0123456789", (own / "rclone.conf").read_text())
+        # A new ID without its secret changes nothing (it never takes the old app's secret)
+        before = (own / "rclone.conf").read_text()
+        r, calls = run(own, NB_DRIVE_CLIENT_ID="other-id.apps")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("NB_DRIVE_CLIENT_SECRET is missing", r.stdout)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((own / "rclone.conf").read_text(), before)
+        # Without an own app: rclone's built-in one, as before
+        r, calls = run(root / "builtin")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("client_id", calls[-1])
+
 
 if __name__ == "__main__":
     unittest.main()

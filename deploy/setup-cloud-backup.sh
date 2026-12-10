@@ -8,8 +8,12 @@
 # The Google token and the password stay in /data/notice-board/rclone.conf (only this user can read it); they
 # are never put in a backup. Run this again to sign in again: the encryption password stays the same.
 #   --off   turns the backup off (the copies already in Drive stay there)
+# With the college's own Google sign-in app (README, "Google Drive backup"), start the line with a space (so the
+# shell history skips it) and put its ID and secret first:
+#    NB_DRIVE_CLIENT_ID=... NB_DRIVE_CLIENT_SECRET=... bash /data/notice-board/app/deploy/setup-cloud-backup.sh
+# Signing in again later keeps that app without them.
 set -euo pipefail
-NB=/data/notice-board
+NB="${NB_DIR:-/data/notice-board}"   # NB_DIR: only for testing
 CONF="$NB/rclone.conf"
 FOLDER=notice-board-backups   # in the Google account's My Drive
 command -v rclone >/dev/null || { echo "rclone is not installed: sudo apt install rclone (read-only root off)"; exit 1; }
@@ -34,6 +38,18 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM   # closing the shell also closes the sign-in window
 new="$work/rclone.conf"
+# One value from the current rclone.conf: conf_val SECTION KEY
+conf_val() { [ ! -f "$CONF" ] || awk -v sec="[$1]" -v key="$2" '/^\[/ {s = ($0 == sec)} s && $1 == key && $2 == "=" {print $3}' "$CONF"; }
+# rclone's built-in sign-in app is shared by every rclone user, and Google often refuses it
+# ("Error 403: rate_limit_exceeded"). An own app, once given, stays in rclone.conf for the next sign-in.
+if [ -n "${NB_DRIVE_CLIENT_ID:-}" ]; then   # a new ID never takes the old app's secret
+  client_id="$NB_DRIVE_CLIENT_ID" client_secret="${NB_DRIVE_CLIENT_SECRET:-}"
+else
+  client_id="$(conf_val nb-drive client_id)" client_secret="$(conf_val nb-drive client_secret)"
+fi
+[ -z "$client_id" ] || [ -n "$client_secret" ] || { echo "NB_DRIVE_CLIENT_SECRET is missing. Nothing was changed."; exit 1; }
+app=()
+[ -z "$client_id" ] || app=(client_id="$client_id" client_secret="$client_secret")
 
 echo "== Google sign-in"
 # rclone opens the sign-in page with xdg-open, which would put it in the kiosk browser's own profile.
@@ -47,7 +63,7 @@ echo \$! > "$work/browser.pid"
 EOF
 chmod +x "$work/bin/xdg-open"
 # drive.file: rclone can only see the files it made, not the rest of the account's Drive.
-PATH="$work/bin:$PATH" rclone --config "$new" config create nb-drive drive scope=drive.file >"$work/log" 2>&1 &
+PATH="$work/bin:$PATH" rclone --config "$new" config create nb-drive drive scope=drive.file "${app[@]}" >"$work/log" 2>&1 &
 rpid=$!
 for _ in $(seq 30); do [ -s "$work/browser.pid" ] || ! kill -0 "$rpid" 2>/dev/null && break; sleep 1; done
 [ -s "$work/browser.pid" ] || { cat "$work/log"; echo "rclone did not start the sign-in. Nothing was changed."; exit 1; }
@@ -65,8 +81,7 @@ kill "$bpid" 2>/dev/null || true
 bpid=""
 
 echo "== Encryption"
-old_pass=""
-[ ! -f "$CONF" ] || old_pass="$(awk '/^\[/ {s = ($0 == "[nb-crypt]")} s && /^password = / {print $3}' "$CONF")"
+old_pass="$(conf_val nb-crypt password)"
 if [ -n "$old_pass" ]; then
   # Signing in again: keep the password, or the copies already in Drive could not be opened any more.
   rclone --config "$new" config create nb-crypt crypt remote="nb-drive:$FOLDER" filename_encryption=off \
