@@ -178,7 +178,8 @@ if [ -z "$SCREEN_ONLY" ] && [ -d "$S" ]; then
   [ ! -f "$S/rclone.conf" ] || { install -m 600 "$S/rclone.conf" "$NB/rclone.conf"; RESTORED+=("Google Drive sign-in"); }
   [ ! -f "$S/pc-backup.pass" ] || { install -m 600 "$S/pc-backup.pass" "$NB/pc-backup.pass"; RESTORED+=("office PC backup password"); }
   [ ! -f "$S/health-url" ] || { install -m 600 "$S/health-url" "$NB/health-url"; RESTORED+=("health alert address"); }
-  [ ! -f "$S/slack-url" ] || { install -m 600 "$S/slack-url" "$NB/slack-url"; RESTORED+=("Slack deploy messages address"); }
+  [ ! -f "$S/slack-url" ] || { install -m 600 "$S/slack-url" "$NB/slack-url"; RESTORED+=("Slack address"); }
+  [ ! -f "$S/slack-board-url" ] || { install -m 600 "$S/slack-board-url" "$NB/slack-board-url"; RESTORED+=("Slack board channel address"); }
   if [ -f "$S/tls/key.pem" ] && [ -f "$S/tls/cert.pem" ]; then
     mkdir -p "$NB/tls"
     install -m 600 "$S/tls/key.pem" "$NB/tls/key.pem"

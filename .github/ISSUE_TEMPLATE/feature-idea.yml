@@ -1,0 +1,33 @@
+name: Feature idea
+description: Something new the board or the control panel could do.
+title: "Idea: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is **public**: no personal data. Some ideas were already decided against:
+        please check `docs/HISTORY.md` first (search for "Not chosen" and "rejected").
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What is hard or missing today, and for whom (students, staff, admins, the technical team)?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What should the board do? A rough sketch is fine.
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Project rules
+      description: The board runs on one Raspberry Pi with frequent power cuts.
+      options:
+        - label: It works offline, with no new service, package or account.
+        - label: It shows no private data on the public screen.
+        - label: I checked docs/HISTORY.md and it was not rejected before.

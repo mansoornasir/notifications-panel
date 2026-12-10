@@ -78,7 +78,7 @@ Details: [Backups and recovery](docs/backups.md).
 3. Look in [Troubleshooting](docs/troubleshooting.md).
 4. Logs on the Pi: `journalctl -u notice-board -n 50`.
 
-The screen keeps showing its last content while the server is down. To get an email when something fails, or when the board goes offline, turn on [Health alerts](docs/pi-setup.md#health-alerts). To see in Slack each version the board installs from GitHub, turn on [Slack deploy messages](docs/pi-setup.md#slack-deploy-messages).
+The screen keeps showing its last content while the server is down. To get an email when something fails, or when the board goes offline, turn on [Health alerts](docs/pi-setup.md#health-alerts). To see in Slack each version the board installs from GitHub, emergencies and a weekly report, turn on [Slack messages](docs/pi-setup.md#slack-messages).
 
 ## More to read
 

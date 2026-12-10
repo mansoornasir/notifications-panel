@@ -1,0 +1,54 @@
+name: Board problem
+description: Something on the screen or in the control panel is wrong or broken.
+title: "Problem: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is **public**. Do not add student names, roll numbers, card numbers, staff passwords,
+        photos of letters, CMS pages, or screenshots with real people's data. Describe them in words instead.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - The screen (TV)
+        - The control panel
+        - Student cards
+        - Phone notifications
+        - Backups
+        - Updates or the Pi itself
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      description: The steps, one per line. Write "not sure" if you don't know.
+      placeholder: |
+        1. Open Notices
+        2. Press Add
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: When
+      description: Date and time it happened, so the logs can be checked.
+      placeholder: "2026-12-10 14:30"
+  - type: textarea
+    id: warning
+    attributes:
+      label: Warnings or error messages
+      description: The exact text of any warning at the top of the control panel or any error message. Remove personal data first.
+      render: text

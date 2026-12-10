@@ -20,3 +20,4 @@ screen.conf
 server.conf
 health-url
 slack-url
+slack-board-url

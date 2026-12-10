@@ -1616,6 +1616,7 @@ class SelfCheck(unittest.TestCase):
             con.close()
             fake.shutdown()
             fake.server_close()
+            fake.server_close()
             pushd.shutdown()
             pushd.server_close()
 
@@ -3185,6 +3186,7 @@ exit 0''',
         finally:
             config.HEALTH_URL_FILE, server.USB_STATUS["error"] = real_file, real_usb
             fake.shutdown()
+            fake.server_close()
 
     def test_50_slack_deploy_messages(self):
         # pull-update.sh tells Slack what it installed: the address in slack-url, JSON {"text": ...}, Slack's
@@ -3227,7 +3229,79 @@ exit 0''',
         finally:
             config.SLACK_URL_FILE, slack.HOOKS = real_file, real_hooks
             fake.shutdown()
+            fake.server_close()
 
+
+    def test_51_slack_board_messages(self):
+        # The board tells Slack when the emergency alert or an emergency event goes on or off (not the first look,
+        # not the alert's text), and sends a weekly report once a week from Monday 09:00. They go to slack-board-url
+        # when it exists, else to slack-url.
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        got = []
+
+        class Fake(BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))["text"]))
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        self.req("POST", "/api/setup", {"password": "s3cret-pass"})  # when run on its own
+        self.req("POST", "/api/login", {"password": "s3cret-pass"})
+        fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        conf = Path(TMP) / "slack51"
+        conf.mkdir()
+        real = config.SLACK_URL_FILE, config.SLACK_BOARD_URL_FILE, server.slack.HOOKS
+        config.SLACK_URL_FILE, config.SLACK_BOARD_URL_FILE = conf / "slack-url", conf / "slack-board-url"
+        server.slack.HOOKS = f"http://127.0.0.1:{fake.server_address[1]}/"
+        config.SLACK_URL_FILE.write_text(server.slack.HOOKS + "deploys")
+        sent = config.DATA_DIR / "slack-week"
+        con = db.connect()
+        nid = None
+        try:
+            last = []
+            server.slack_emergency(con, last)
+            self.assertEqual(got, [])  # the first look only notes the state
+            self.req("PUT", "/api/settings", {"emergency": "Fire drill: leave by the east stairs"})
+            server.slack_emergency(con, last)
+            self.assertEqual(got.pop(), ("/deploys", ":rotating_light: Notice board: the full-screen emergency alert is on."))
+            server.slack_emergency(con, last)
+            self.assertEqual(got, [])  # no change, no message
+            config.SLACK_BOARD_URL_FILE.write_text(server.slack.HOOKS + "board")
+            nid = json.loads(self.req("POST", "/api/items", {"kind": "notice", "title": "Exam moved", "pinned": True})[1])["id"]
+            self.req("PUT", "/api/settings", {"emergency": ""})
+            server.slack_emergency(con, last)
+            self.assertEqual(got, [("/board", "Notice board: the emergency alert is off again."),
+                                   ("/board", ":pushpin: Notice board: an emergency event is on the screen.")])
+            self.assertFalse(any("Fire drill" in text for _, text in got))
+            got.clear()
+
+            monday = lambda h: time.strptime(f"2026-12-07 {h:02d}:00", "%Y-%m-%d %H:%M")
+            sent.unlink(missing_ok=True)
+            server.slack_weekly(con, monday(8))
+            self.assertEqual(got, [])  # not before 09:00
+            server.slack_weekly(con, monday(9))
+            path, text = got.pop()
+            self.assertEqual(path, "/board")
+            self.assertTrue(text.startswith("*Notice board: weekly report*"))
+            self.assertIn("on screen: ", text)
+            self.assertIn("Problems now: ", text)
+            self.assertNotIn("Exam moved", text)
+            self.assertEqual(sent.read_text(), "2026-W50")
+            server.slack_weekly(con, time.strptime("2026-12-09 15:00", "%Y-%m-%d %H:%M"))
+            self.assertEqual(got, [])  # once a week
+        finally:
+            if nid:
+                self.req("DELETE", f"/api/items/{nid}")
+            self.req("PUT", "/api/settings", {"emergency": ""})
+            con.close()
+            sent.unlink(missing_ok=True)
+            config.SLACK_URL_FILE, config.SLACK_BOARD_URL_FILE, server.slack.HOOKS = real
+            fake.shutdown()
+            fake.server_close()
 
 if __name__ == "__main__":
     unittest.main()

@@ -50,7 +50,7 @@ One Pi does everything: server, database, files and the screen. Extra screens ar
 | `examsheet.py` | ~240 | Reads a date sheet PDF (a Word/Excel table printed to PDF, not a scan) with `pdftotext -bbox-layout` (first 20 pages): finds columns, dates, times, classes, rooms, papers; flags rows it is unsure of. |
 | `importer.py` | ~330 | Reads `.xlsx` (zip + XML, no openpyxl) and `.csv` for the events, calendar, counselling hours and Proud of you imports, and for the student removal list; day-first dates. Counselling rows (one per day and time) are grouped into one item per teacher; each kind has its own column names. |
 | `qr.py` | ~230 | QR code encoder (byte mode, error correction M) that returns SVG. |
-| `slack.py` | ~40 | Slack deploy messages: `deploy(result, about)` posts `{"text": ...}` to the incoming webhook in `SLACK_URL_FILE` (`/data/notice-board/slack-url`; missing = off, not `https://hooks.slack.com/` = error). `<`, `>` and `&` are escaped so a commit title cannot mention the channel. Called by `pull-update.sh`; errors are printed without the address and never raised. |
+| `slack.py` | ~55 | Slack messages: `post(text, board)` sends `{"text": ...}` to the incoming webhook in `SLACK_URL_FILE` (`/data/notice-board/slack-url`), or with `board` in `SLACK_BOARD_URL_FILE` (`slack-board-url`) when that exists; missing = off (False), not `https://hooks.slack.com/` = error. `<`, `>` and `&` are escaped so no text can mention the channel. `deploy(result, about)` is called by `pull-update.sh` and never raises; errors are printed without the address (`failed()`). |
 
 ## Data
 
@@ -63,6 +63,7 @@ tmp/                    half-finished uploads, deleted at start
 backups/                daily database snapshots, newest 7
 cms.key                 AES key for student CMS passwords (in no plain zip; Drive and the office PC get encrypted copies)
 daily.json, weather.json   cached slides of the day and weather
+slack-week                 the ISO week of the last Slack weekly report
 setup-code              the first-admin setup code, until an account exists
 ```
 
@@ -92,7 +93,7 @@ All under `/api/`, JSON in and out. The router is a list of `if route == (method
 | `GET screen` | public | `{on}`: `kiosk.sh` polls it to switch HDMI off for night sleep (and for the Board control screen test; polls from 127.0.0.1 are noted for it). |
 | `POST tap` | Pi (127.0.0.1), or an admin session from an allowed address | Student card tap from the kiosk browser, or an admin testing taps with `/display` open on their computer (each logged as `tested a card tap`). If a staff computer is waiting (`cms/capture`), a reader-typed card goes there instead, even with taps off. Never removes a student (staff do that in the panel); a `remove` field from an older page is ignored. |
 | — | | *`require_staff()` from here on* |
-| `GET backup`, `GET backup/recover.sh` with `Authorization: Bearer` | office PC key | The office PC's copy: `pc_backup_file()` streams `write_backup_zip(keys=True)` (adds `secrets/`: `cms.key`, `rclone.conf`, `pc-backup.pass`, `tls/`, `update-*`, `health-url`, `slack-url`, and `wifi/*.nmconnection` from the root helper `config.WIFI_EXPORT` via `wifi_profiles()`) into `gpg --symmetric` (AES-256, passphrase `config.PC_PASS`, made and shown once by `POST pc-backup`), then sends the ciphertext with `Content-Length` and `X-Backup-SHA256`. Only from `pc_allow` when set. |
+| `GET backup`, `GET backup/recover.sh` with `Authorization: Bearer` | office PC key | The office PC's copy: `pc_backup_file()` streams `write_backup_zip(keys=True)` (adds `secrets/`: `cms.key`, `rclone.conf`, `pc-backup.pass`, `tls/`, `update-*`, `health-url`, `slack-url`, `slack-board-url`, and `wifi/*.nmconnection` from the root helper `config.WIFI_EXPORT` via `wifi_profiles()`) into `gpg --symmetric` (AES-256, passphrase `config.PC_PASS`, made and shown once by `POST pc-backup`), then sends the ciphertext with `Content-Length` and `X-Backup-SHA256`. Only from `pc_allow` when set. |
 | `GET backup` with `Authorization: Bearer` | laptop key | Laptop backup download. |
 | `GET me`, `POST setup`, `POST login`, `POST logout` | anyone allowed | Login state, first admin (needs the setup code unless on the Pi), login with lockout. |
 | — | | *`require_auth()` from here on* |
@@ -116,6 +117,7 @@ Cross-site requests are refused: any non-GET with an `Origin` that does not matc
 - **`backup_loop` → `housekeeping()`, hourly:** daily DB snapshot (if due and the DB checks out), expired sessions and CMS sessions, old tap counts, leaver removal, USB backup (if a `notice-board-backups` folder is under `/media`), Google Drive backup (if `rclone.conf` exists; it also uploads `cms.key` as `cms-key-<sha256[:12]>.key` when Drive lacks that name, never deleted), then `cloud_check()`. Backups are skipped while the clock looks wrong. The Drive backup also waits, without a warning, while `network_time_wait()`: systemd-timesyncd runs (`TIMESYNC_DIR`) but has not written `synchronized`, for at most 15 minutes after the server started; `housekeeping()` then returns True and the loop runs again in 2 minutes instead of an hour. `cloud_check()`: every `CLOUD_CHECK_DAYS` (7) downloads the newest Drive copy and checks it with the restore's own checks (`backup_entries()`, `check_backup_db()`) plus `ZipFile.testzip()` and `app/server.py`; the result is the setting `cloud_check` (`day|file|fault`), shown as a panel warning while `fault` is set and re-checked after a day. Network and rclone errors raise and are retried the next hour.
 - **`daily_loop`, every 10 min:** slides of the day.
 - **`health_loop`, every `HEALTH_EVERY_S` (300 s), first one after that wait:** `health_ping()` reads `HEALTH_URL_FILE` (`/data/notice-board/health-url`; missing = off, not `http(s)://` = error) and POSTs "OK" to it, or `health_problems()` (the admin `panel_warnings` of level warn, `clock_ok`, and `vcgencmd get_throttled` bits 0-3 only) as text to `<url>/fail`. Failures are printed without the address. The file is in `secret_files()`.
+- **`slack_loop`, every 60 s, while a Slack address file exists and `clock_ok`:** `slack_emergency()` compares `emergency_state()` (the `emergency` setting is set; a pinned, published, non-programme item is live) with the last look (in memory; the first look after a start posts nothing) and posts each change from `EMERGENCY_TEXT` (no text, no names); a failed post leaves the state, so it is tried next minute. `slack_weekly()` posts `weekly_report()` once per ISO week from Monday 09:00 local time, recorded in `DATA_DIR/slack-week` (`write_atomic`) after a successful post.
 - **`weather_loop`, every 30 min** (1 min while the clock is wrong, 10 min after a failure).
 - **`watchdog_loop`:** under systemd, pings `WATCHDOG=1` only while `/api/health` answers, so a hung server is restarted.
 
@@ -157,7 +159,7 @@ Plain JS, no framework, no build. Each page is one `index.html` + CSS + JS, serv
 
 ## Configuration (environment, config.py)
 
-`DATA_DIR`, `HOST` (0.0.0.0), `PORT` (8080), `ADMIN_ALLOW`, `TLS_CERT` + `TLS_KEY`, `HTTPS_PORT` (8443), `PUSH_PORT` (0 = off; 8081 on the Pi when set up), `PUSH_URL`, `USB_ROOT` (/media), `CLOUD_CONF`, `RCLONE`, `HEALTH_URL_FILE`, `SLACK_URL_FILE`, `TIMESYNC_DIR` (/run/systemd/timesync), `PDFTOPPM`, `PDFTOTEXT`, `SET_CLOCK`. On the Pi the service sets `DATA_DIR` and `PORT`, and `server.conf` adds the rest.
+`DATA_DIR`, `HOST` (0.0.0.0), `PORT` (8080), `ADMIN_ALLOW`, `TLS_CERT` + `TLS_KEY`, `HTTPS_PORT` (8443), `PUSH_PORT` (0 = off; 8081 on the Pi when set up), `PUSH_URL`, `USB_ROOT` (/media), `CLOUD_CONF`, `RCLONE`, `HEALTH_URL_FILE`, `SLACK_URL_FILE`, `SLACK_BOARD_URL_FILE`, `TIMESYNC_DIR` (/run/systemd/timesync), `PDFTOPPM`, `PDFTOTEXT`, `SET_CLOCK`. On the Pi the service sets `DATA_DIR` and `PORT`, and `server.conf` adds the rest.
 
 ## Tests
 
@@ -167,7 +169,7 @@ python tests/powercut.py 200               # kills the server mid-write 200 time
 node tests/soak_display.mjs <url> 24 out.csv   # display memory over hours (Chrome, Node 22+)
 ```
 
-- `test_selfcheck.py` sets `DATA_DIR` to a temporary folder, runs the real server in-process on a free port and calls the API over HTTP. Tests are numbered `test_01` … `test_50` by when they were added; each feature added a test. `rclone`, the CMS login and the push services are replaced by local stubs, so no test needs the internet.
+- `test_selfcheck.py` sets `DATA_DIR` to a temporary folder, runs the real server in-process on a free port and calls the API over HTTP. Tests are numbered `test_01` … `test_51` by when they were added; each feature added a test. `rclone`, the CMS login and the push services are replaced by local stubs, so no test needs the internet.
 - PDF tests need `pdftoppm`/`pdftotext`. On the original Windows PC they come from TeX Live: set `PDFTOPPM` and `PDFTOTEXT` to their full paths.
 - CI: `.github/workflows/tests.yml` runs the suite with the system Python and the Debian packages `poppler-utils` and `python3-cryptography` (no pip) on every pull request and every push to `master`. The same job runs ShellCheck (`-S warning`) on `deploy/*.sh`. The `master` ruleset requires its check `tests` to pass before a merge. `.github/workflows/powercut.yml` runs `tests/powercut.py 200` every night (and on demand); `.github/dependabot.yml` keeps the Actions versions current; the workflows pin each Action to a commit (with the version in a comment). CodeQL default setup (configured in the repository settings, no workflow file) scans Python, JavaScript and the workflows. Run the suite on Linux (WSL or the Pi) to check restore.
 - Linux-only parts (systemd, setup scripts) were tested in WSL Ubuntu with user systemd, and on the real Pi.
@@ -190,7 +192,7 @@ boardctl.py Board control: the panel's buttons that restart the screen, the app 
 push.py     phone notifications: web push encryption (RFC 8291), VAPID signing, sending
 db.py       SQLite schema and queries, startup cleanup, upgrades older databases
 qr.py       QR code maker (SVG)
-slack.py    Slack deploy messages: what pull-update.sh installed
+slack.py    Slack messages: deploys (pull-update.sh), emergencies and the weekly report (server.py)
 importer.py reads Excel (.xlsx) and CSV files for import
 examsheet.py reads exam date sheet PDFs into papers (needs pdftotext from poppler-utils)
 daily.py    Quran verse, hadees and coding challenge of the day; the texts are in daily-texts.json

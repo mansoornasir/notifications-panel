@@ -38,6 +38,7 @@ import db
 import importer
 import push
 import qr
+import slack
 import weather
 
 TYPES = {
@@ -998,7 +999,8 @@ def secret_files():
     # pc-backup.pass too: whoever opens the copy knows it already, and a rebuilt board then keeps making copies
     files = [(cms.KEY_PATH, "cms.key"), (config.CLOUD_CONF, "rclone.conf"), (config.PC_PASS, "pc-backup.pass")]
     files += [(config.CONF_DIR / n, n) for n in ("update-key", "update-key.pub", "update-known-hosts", "update.conf")]
-    files += [(config.HEALTH_URL_FILE, "health-url"), (config.SLACK_URL_FILE, "slack-url")]
+    files += [(config.HEALTH_URL_FILE, "health-url"), (config.SLACK_URL_FILE, "slack-url"),
+              (config.SLACK_BOARD_URL_FILE, "slack-board-url")]
     files += [(config.CONF_DIR / "tls" / n, "tls/" + n) for n in ("key.pem", "cert.pem", "openssl.cnf")]
     return [(p, "secrets/" + n) for p, n in files if p.is_file()]
 
@@ -2777,6 +2779,87 @@ def health_loop():
                   flush=True)
 
 
+# Slack messages from the board (slack.py, docs/pi-setup.md "Slack messages"). Never the alert's text or a staff name.
+EMERGENCY_TEXT = {
+    (0, True): ":rotating_light: Notice board: the full-screen emergency alert is on.",
+    (0, False): "Notice board: the emergency alert is off again.",
+    (1, True): ":pushpin: Notice board: an emergency event is on the screen.",
+    (1, False): "Notice board: no emergency event is on the screen any more.",
+}
+
+
+def emergency_state(con):
+    """(the full-screen emergency alert is on, an emergency event is live), as the main screen shows them."""
+    now = time.strftime("%Y-%m-%dT%H:%M")
+    return (bool(db.get_settings(con).get("emergency", "").strip()),
+            any(i["pinned"] and i["status"] == "published" and not i["programmes"] and is_live(i, now)
+                for i in db.list_items(con)))
+
+
+def slack_emergency(con, last):
+    """Posts what changed since last (a list, updated in place; empty = the first look, which posts nothing)."""
+    state = emergency_state(con)
+    if not last:
+        last[:] = state
+    for i, on in enumerate(state):
+        if on != last[i]:
+            slack.post(EMERGENCY_TEXT[i, on], board=True)  # raises: tried again next minute
+            last[i] = on
+
+
+def weekly_report(con):
+    """The weekly message: counts and states only, no notice text, no names."""
+    now = time.strftime("%Y-%m-%dT%H:%M")
+    live = [i for i in db.list_items(con) if i["status"] == "published" and i["kind"] in db.ROTATION
+            and not i["programmes"] and is_live(i, now)]
+    installs = con.execute("SELECT detail FROM activity WHERE username = 'board' AND action = 'installed a new version'"
+                           " AND at >= datetime('now', '-7 days') ORDER BY id").fetchall()
+    try:  # the Pi's start: the last power cut or restart
+        up = float(Path("/proc/uptime").read_text().split()[0])
+        since = time.strftime("%a %d %b %H:%M", time.localtime(time.time() - up))
+    except (OSError, ValueError, IndexError):
+        since = "unknown"
+    drive = (CLOUD_STATUS["last"] or "none since the server started") if CLOUD_STATUS["on"] else "off"
+    problems = health_problems(con)
+    lines = ["*Notice board: weekly report*",
+             f"Notices, posters, galleries and countdowns on screen: {len(live)}",
+             f"Versions installed from GitHub this week: {len(installs)}"
+             + (f" (newest {installs[-1]['detail'][:7]})" if installs else ""),
+             f"Pi running since: {since}",
+             f"Free space for data: {shutil.disk_usage(config.DATA_DIR).free / 1e9:.1f} GB",
+             f"Newest Google Drive copy: {drive}",
+             f"Newest USB copy: {USB_STATUS['last'] or 'none'}",
+             "Problems now: " + ("none" if not problems else "")]
+    return "\n".join(lines + ["- " + p for p in problems])
+
+
+def slack_weekly(con, t=None):
+    """The weekly report, once each week from Monday 09:00 (or the first minute after, if the board was off)."""
+    t = t or time.localtime()
+    week, sent = time.strftime("%G-W%V", t), config.DATA_DIR / "slack-week"
+    if time.strftime("%u%H", t) < "109" or (sent.read_text() if sent.exists() else "") == week:
+        return
+    if slack.post(weekly_report(con), board=True):
+        db.write_atomic(sent, week.encode(), config.TMP_DIR)
+
+
+def slack_loop():
+    last = []
+    while True:
+        try:
+            if slack.url_file(board=True).is_file():
+                con = db.connect()
+                try:
+                    if clock_ok(con):  # a wrong clock makes dated items look expired, and the week unknown
+                        slack_emergency(con, last)
+                        slack_weekly(con)
+                finally:
+                    con.close()
+        except Exception as e:
+            slack.failed(e)
+        time.sleep(60)
+
+
 def backup_loop():
     while True:
         time.sleep(120 if housekeeping() else 3600)
@@ -2799,6 +2882,7 @@ def main():
     threading.Thread(target=daily_loop, daemon=True).start()
     threading.Thread(target=weather_loop, daemon=True).start()
     threading.Thread(target=health_loop, daemon=True).start()
+    threading.Thread(target=slack_loop, daemon=True).start()
     httpd =ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     httpd.daemon_threads = True
     start_https()
