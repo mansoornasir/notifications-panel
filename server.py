@@ -2731,16 +2731,22 @@ def weather_loop():
         time.sleep(60 if not ok else 600 if weather.STATUS["error"] else 1800)  # sooner after a failure: the network is often late after a power cut
 
 
+def throttled():
+    """vcgencmd get_throttled as a number: bits 0-3 now, 16-19 the same since boot. 0 when not a Pi."""
+    try:
+        r = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=10)
+        return int(r.stdout.strip().split("=")[1], 16)
+    except (OSError, IndexError, ValueError, subprocess.TimeoutExpired):
+        return 0
+
+
 def health_problems(con):
     """What a health report lists (health_ping): the panel's warnings for admins, plus what only the Pi knows."""
     out = [text for level, text in panel_warnings(con, True) if level == "warn"]
     if not clock_ok(con):
         out.append("The Pi's clock looks wrong (no network time?).")
-    try:  # the flags for "now" only (bits 0-3): since-boot ones would keep the alert on until a reboot
-        r = subprocess.run(["vcgencmd", "get_throttled"], capture_output=True, text=True, timeout=10)
-        flags = int(r.stdout.strip().split("=")[1], 16)
-    except (OSError, IndexError, ValueError, subprocess.TimeoutExpired):
-        flags = 0  # not a Pi
+    # The flags for "now" only (bits 0-3): since-boot ones would keep the alert on until a reboot
+    flags = throttled()
     if flags & 0x1:
         out.append("The power supply is too weak right now (under-voltage): use the official 27 W supply.")
     if flags & 0xE:
@@ -2807,6 +2813,87 @@ def slack_emergency(con, last):
             last[i] = on
 
 
+# The Pi between two weekly reports: highest temperature and heat or power trouble. Saved in DATA_DIR/pi-week.json
+# only when it changes (a few times a week, not every minute), so restarts for updates do not lose it.
+THERMAL = Path("/sys/class/thermal/thermal_zone0/temp")
+BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
+DPKG_STATUS = Path("/var/lib/dpkg/status")
+APT_LISTS = Path("/var/lib/apt/lists")
+APT_UPGRADABLE = ["apt", "list", "--upgradable"]
+TROUBLE = ((0x1, "under-voltage (power supply too weak)"), (0x2, "speed capped"), (0x4, "slowed down"),
+           (0x8, "near the heat limit"))
+PI_WEEK = {}
+
+
+def pi_week_file():
+    return config.DATA_DIR / "pi-week.json"
+
+
+def pi_sample():
+    """Once a minute (slack_loop): notes a new highest temperature and new trouble flags."""
+    w = PI_WEEK
+    if not w:
+        try:
+            w.update(json.loads(pi_week_file().read_text()))
+        except (OSError, ValueError):
+            pass
+        for k, v in (("temp", None), ("temp_at", ""), ("flags", 0), ("boot", ""), ("boot_seen", 0)):
+            w.setdefault(k, v)
+    try:
+        boot = BOOT_ID.read_text().strip()
+    except OSError:
+        boot = ""
+    changed = w["boot"] != boot
+    if changed:  # a new boot clears the since-boot flags
+        w["boot"], w["boot_seen"] = boot, 0
+    f = throttled()
+    # Since-boot flags (16-19) catch a short dip between two samples, but stay on until a reboot: count each once
+    # per boot. The "now" flags count every week they are seen.
+    since_boot = (f >> 16) & 0xF & ~w["boot_seen"]
+    new = since_boot | (f & 0xF)
+    if new & ~w["flags"] or since_boot:
+        w["flags"] |= new
+        w["boot_seen"] |= since_boot
+        changed = True
+    try:
+        t = int(THERMAL.read_text()) // 1000
+    except (OSError, ValueError):
+        t = None
+    if t is not None and (w["temp"] is None or t > w["temp"]):
+        w["temp"], w["temp_at"], changed = t, time.strftime("%a %d %b %H:%M"), True
+    if changed:
+        db.write_atomic(pi_week_file(), json.dumps(w).encode(), config.TMP_DIR)
+
+
+def pi_week_lines():
+    """The weekly report's lines about the Pi since the last report, and about Pi OS updates."""
+    w = PI_WEEK
+    out = []
+    if w.get("temp") is not None:
+        out.append(f"Highest temperature: {w['temp']} °C ({w['temp_at']})")
+    trouble = [text for bit, text in TROUBLE if w.get("flags", 0) & bit]
+    out.append("Heat or power trouble: " + (", ".join(trouble) if trouble else "none"))
+    try:
+        day = lambda t: time.strftime("%a %d %b", time.localtime(t))
+        changed = DPKG_STATUS.stat().st_mtime
+        lists = max((p.stat().st_mtime for p in APT_LISTS.glob("*Release")), default=0)
+        r = subprocess.run(APT_UPGRADABLE, capture_output=True, text=True, timeout=120,
+                           env={**os.environ, "LC_ALL": "C"})
+        waiting = sum("[upgradable from" in line for line in r.stdout.splitlines())
+        out.append(f"Pi OS updates waiting: {waiting} (package list from {day(lists) if lists else 'never'});"
+                   f" packages last changed {day(changed)}, {int((time.time() - changed) // 86400)} days ago")
+    except (OSError, subprocess.TimeoutExpired):
+        out.append("Pi OS updates waiting: unknown")
+    return out
+
+
+def pi_week_reset():
+    """After a sent report: the next one starts from here (the since-boot flags already counted stay counted)."""
+    PI_WEEK.update(temp=None, temp_at="", flags=0)
+    if "boot" in PI_WEEK:
+        db.write_atomic(pi_week_file(), json.dumps(PI_WEEK).encode(), config.TMP_DIR)
+
+
 def weekly_report(con):
     """The weekly message: counts and states only, no notice text, no names."""
     now = time.strftime("%Y-%m-%dT%H:%M")
@@ -2829,6 +2916,7 @@ def weekly_report(con):
              f"Free space for data: {shutil.disk_usage(config.DATA_DIR).free / 1e9:.1f} GB",
              f"Newest Google Drive copy: {drive}",
              f"Newest USB copy: {USB_STATUS['last'] or 'none'}",
+             *pi_week_lines(),
              "Problems now: " + ("none" if not problems else "")]
     return "\n".join(lines + ["- " + p for p in problems])
 
@@ -2841,6 +2929,7 @@ def slack_weekly(con, t=None):
         return
     if slack.post(weekly_report(con), board=True):
         db.write_atomic(sent, week.encode(), config.TMP_DIR)
+        pi_week_reset()
 
 
 def slack_loop():
@@ -2852,6 +2941,7 @@ def slack_loop():
                 try:
                     if clock_ok(con):  # a wrong clock makes dated items look expired, and the week unknown
                         slack_emergency(con, last)
+                        pi_sample()  # before the report, which reads (and then clears) what it noted
                         slack_weekly(con)
                 finally:
                     con.close()

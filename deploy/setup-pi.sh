@@ -169,6 +169,10 @@ echo "== Port 111 closed (rpcbind: for network drives, which the board does not 
 # It answers every device on the network. Masked, not removed: Pi OS's desktop packages need nfs-common, which brings it.
 sudo systemctl mask --now rpcbind.socket rpcbind.service
 
+echo "== Package lists downloaded daily (the weekly Slack report counts the Pi OS updates waiting)"
+# The lists only: nothing is installed. Updates stay with Update Pi OS in the panel. apt-daily.timer runs it.
+printf 'APT::Periodic::Update-Package-Lists "1";\n' | sudo tee /etc/apt/apt.conf.d/20notice-board-lists >/dev/null
+
 if mountpoint -q /data && dpkg -s fake-hwclock >/dev/null 2>&1; then
   echo "== Saved clock time on /data"
   # Without a battery clock (Pi 4) the time after a power cut is fake-hwclock's last save. With the

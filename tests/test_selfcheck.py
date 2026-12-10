@@ -3289,6 +3289,8 @@ exit 0''',
             self.assertTrue(text.startswith("*Notice board: weekly report*"))
             self.assertIn("on screen: ", text)
             self.assertIn("Problems now: ", text)
+            self.assertIn("Heat or power trouble: ", text)
+            self.assertIn("Pi OS updates waiting: ", text)
             self.assertNotIn("Exam moved", text)
             self.assertEqual(sent.read_text(), "2026-W50")
             server.slack_weekly(con, time.strptime("2026-12-09 15:00", "%Y-%m-%d %H:%M"))
@@ -3302,6 +3304,64 @@ exit 0''',
             config.SLACK_URL_FILE, config.SLACK_BOARD_URL_FILE, server.slack.HOOKS = real
             fake.shutdown()
             fake.server_close()
+
+    def test_52_weekly_report_pi_lines(self):
+        # Between two weekly reports the board notes the highest temperature and any heat or power trouble, and
+        # keeps them over a server restart. A since-boot flag counts once per boot; a "now" flag every week.
+        # The report also counts Pi OS updates waiting.
+        d = Path(TMP) / "piweek52"
+        d.mkdir()
+        (d / "temp").write_text("61500\n")
+        (d / "boot").write_text("boot-a\n")
+        (d / "status").write_text("")
+        (d / "lists").mkdir()
+        (d / "lists" / "deb_trixie_InRelease").write_text("")
+        names = "THERMAL", "BOOT_ID", "DPKG_STATUS", "APT_LISTS", "APT_UPGRADABLE", "throttled"
+        real = {n: getattr(server, n) for n in names}
+        flags = [0]
+        server.THERMAL, server.BOOT_ID, server.DPKG_STATUS, server.APT_LISTS = (
+            d / "temp", d / "boot", d / "status", d / "lists")
+        server.APT_UPGRADABLE = [sys.executable, "-c", "print('Listing...'); "
+                                 "print('a/trixie 2 arm64 [upgradable from: 1]'); print('b/trixie 2 all [upgradable from: 1]')"]
+        server.throttled = lambda: flags[0]
+        server.PI_WEEK.clear()
+        server.pi_week_file().unlink(missing_ok=True)
+        try:
+            server.pi_sample()
+            self.assertEqual(json.loads(server.pi_week_file().read_text())["temp"], 61)
+            (d / "temp").write_text("59000\n")
+            server.pi_sample()
+            self.assertEqual(server.PI_WEEK["temp"], 61)  # the highest stays
+            (d / "temp").write_text("75200\n")
+            flags[0] = 0x50000  # since boot: under-voltage and slowed down
+            server.pi_sample()
+            server.PI_WEEK.clear()  # a server restart: read back from pi-week.json
+            server.pi_sample()
+            lines = server.pi_week_lines()
+            self.assertIn("Highest temperature: 75 °C", lines[0])
+            self.assertEqual(lines[1], "Heat or power trouble: under-voltage (power supply too weak), slowed down")
+            self.assertTrue(lines[2].startswith("Pi OS updates waiting: 2 (package list from "), lines[2])
+            self.assertIn("0 days ago", lines[2])
+
+            server.pi_week_reset()  # the report was sent
+            server.pi_sample()
+            self.assertEqual(server.pi_week_lines()[1], "Heat or power trouble: none")  # counted already this boot
+            flags[0] = 0x50008  # near the heat limit now
+            server.pi_sample()
+            self.assertEqual(server.pi_week_lines()[1], "Heat or power trouble: near the heat limit")
+            server.pi_week_reset()
+            (d / "boot").write_text("boot-b\n")  # after a reboot the since-boot flags count again
+            flags[0] = 0x10000
+            server.pi_sample()
+            self.assertEqual(server.pi_week_lines()[1], "Heat or power trouble: under-voltage (power supply too weak)")
+
+            server.APT_UPGRADABLE = ["no-such-apt-program"]
+            self.assertEqual(server.pi_week_lines()[2], "Pi OS updates waiting: unknown")
+        finally:
+            for n, v in real.items():
+                setattr(server, n, v)
+            server.PI_WEEK.clear()
+            server.pi_week_file().unlink(missing_ok=True)
 
 if __name__ == "__main__":
     unittest.main()
