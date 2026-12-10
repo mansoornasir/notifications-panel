@@ -174,9 +174,22 @@ To turn it on:
 1. Sign in to Healthchecks.io and open **Add Check**. Name it (for example "notice board"). Under **Schedule** choose **Simple**: **Period** 5 minutes, **Grace Time** 1 hour, so a short power cut sends no email. Save.
 2. Under **Integrations**, check that email to the right address is on. Telegram, Slack and phone apps are there too.
 3. Copy the check's **Ping URL** (`https://hc-ping.com/...`). Anyone who has it can send reports in the board's name: keep it private.
-4. On the Pi, in Pi Connect's Remote shell or over SSH, run `nano /data/notice-board/health-url`, paste the address, then Ctrl+O, Enter, Ctrl+X.
+4. On the Pi, in Pi Connect's Remote shell or over SSH, run `nano /data/notice-board/health-url`, paste the address, then Ctrl+O, Enter, Ctrl+X. Then `chmod 600 /data/notice-board/health-url`, so only `rpi5` can read it.
 
 No restart is needed: the first report arrives within 5 minutes, and the check turns green. Each report and its text are in the check's log on Healthchecks.io. To test the email, use the **Test** button next to the email integration. To turn alerts off, delete the file. The office PC's copy carries the address, so a board rebuilt from it keeps reporting. After rebuilding from a plain zip, put the file back. A report that could not be sent is in `journalctl -u notice-board` ("Health report not sent").
+
+### Slack deploy messages
+
+The board can post to a Slack channel each time it installs a version from GitHub ([Updates from GitHub](#updates-from-github)): "Notice board installed a new version: `abc1234` and the commit's title", or "new version failed" when the version did not start and the previous one runs again. A push to `live` only says a deploy has started; this message says how it ended. It carries only the commit's short id and title, which are public in the repository anyway. A version copied with `push.sh` sends nothing.
+
+To turn it on:
+
+1. Open [api.slack.com/apps](https://api.slack.com/apps), signed in to the society's Slack, and choose **Create New App** > **From scratch**. Name it (for example "Notice board") and pick the workspace.
+2. Open **Incoming Webhooks**, turn it on, then **Add New Webhook**. Choose the channel (for example `#deploys`) and allow it.
+3. Copy the **Webhook URL** (`https://hooks.slack.com/services/...`). Anyone who has it can post to that channel: keep it private.
+4. On the Pi, in Pi Connect's Remote shell or over SSH, run `nano /data/notice-board/slack-url`, paste the address, then Ctrl+O, Enter, Ctrl+X. Then `chmod 600 /data/notice-board/slack-url`, so only `rpi5` can read it.
+
+The board only accepts an address that starts with `https://hooks.slack.com/`. The first message comes with the next version installed from GitHub. To turn messages off, delete the file. The office PC's copy carries the address, like the health alert address. A message that could not be sent is in `journalctl -u notice-board-update` ("Slack message not sent"); the update itself is not affected.
 
 ## Networks and eduroam
 

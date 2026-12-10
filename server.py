@@ -993,12 +993,12 @@ def app_files():
 
 def secret_files():
     """(file, name in the zip) of the board's keys that exist: the student-card key, the Drive sign-in, the
-    HTTPS certificate, the GitHub update key and the health alert address. Only the office PC copy carries them, and only encrypted
+    HTTPS certificate, the GitHub update key, the health alert and Slack addresses. Only the office PC copy carries them, and only encrypted
     (pc_backup_file), so recover.sh can put them back (decided 2026-12-10)."""
     # pc-backup.pass too: whoever opens the copy knows it already, and a rebuilt board then keeps making copies
     files = [(cms.KEY_PATH, "cms.key"), (config.CLOUD_CONF, "rclone.conf"), (config.PC_PASS, "pc-backup.pass")]
     files += [(config.CONF_DIR / n, n) for n in ("update-key", "update-key.pub", "update-known-hosts", "update.conf")]
-    files += [(config.HEALTH_URL_FILE, "health-url")]
+    files += [(config.HEALTH_URL_FILE, "health-url"), (config.SLACK_URL_FILE, "slack-url")]
     files += [(config.CONF_DIR / "tls" / n, "tls/" + n) for n in ("key.pem", "cert.pem", "openssl.cnf")]
     return [(p, "secrets/" + n) for p, n in files if p.is_file()]
 

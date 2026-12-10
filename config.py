@@ -54,6 +54,8 @@ WIFI_EXPORT = ["sudo", "-n", "/usr/local/sbin/notice-board-wifi-export"]
 # HEALTH_EVERY_S the board reports OK or its problems there; the service emails when one fails or the reports stop.
 HEALTH_URL_FILE = Path(os.environ.get("HEALTH_URL_FILE", CONF_DIR / "health-url"))
 HEALTH_EVERY_S = 300
+# Slack deploy messages (slack.py): the address of a Slack incoming webhook. No file, no message.
+SLACK_URL_FILE = Path(os.environ.get("SLACK_URL_FILE", CONF_DIR / "slack-url"))
 # systemd-timesyncd puts a file "synchronized" here once network time has set the clock (each boot).
 TIMESYNC_DIR = Path(os.environ.get("TIMESYNC_DIR", "/run/systemd/timesync"))
 

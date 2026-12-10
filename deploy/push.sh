@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 # sudo only on the first push: later ones work with just the restart rule setup-pi.sh adds
 ssh "$TARGET" "{ [ -w $NB ] || { sudo mkdir -p $NB && sudo chown \"\$(id -un)\": $NB; }; } && rm -rf $NB/app.new && mkdir -p $NB/app.new"
 # Not the keys a dev PC keeps in this folder (.gitignore): on the Pi, app/ goes into every plain backup zip
-KEYS=(pc-backup.pass rclone.conf gnupg tls update-key update-key.pub update-known-hosts update.conf setup-args screen.conf server.conf health-url)
+KEYS=(pc-backup.pass rclone.conf gnupg tls update-key update-key.pub update-known-hosts update.conf setup-args screen.conf server.conf health-url slack-url)
 tar -cf - --exclude=./data --exclude='./.*' --exclude=__pycache__ "${KEYS[@]/#/--exclude=./}" . | ssh "$TARGET" "tar -xf - -C $NB/app.new"
 # The swap, restart and rollback are in install-app.sh, shared with updates from GitHub (pull-update.sh).
 ssh "$TARGET" "bash $NB/app.new/deploy/install-app.sh $NB app.new"

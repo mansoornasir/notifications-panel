@@ -46,9 +46,11 @@ main() {
     *) return 1 ;;   # nothing changed: try again next time
   esac
   printf '%s\n' "$new" > "$NB/update-seen.new" && sync && mv "$NB/update-seen.new" "$NB/update-seen" && sync
-  # The control panel's Activity log, through the version now running.
+  # The control panel's Activity log, through the version now running, then the Slack message (slack.py).
+  # The log comes first: a version put back may be older than slack.py.
   (cd "$NB/app" && DATA_DIR="$NB/data" python3 -c \
-    'import sys, db; db.log(db.connect(), "board", sys.argv[1], sys.argv[2])' "$result" "$about") || true
+    'import sys, db; db.log(db.connect(), "board", sys.argv[1], sys.argv[2]); import slack; slack.deploy(*sys.argv[1:])' \
+    "$result" "$about") || true
   [ "$result" = "installed a new version" ]
 }
 main "$@"

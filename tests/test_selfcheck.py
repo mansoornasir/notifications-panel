@@ -3186,6 +3186,48 @@ exit 0''',
             config.HEALTH_URL_FILE, server.USB_STATUS["error"] = real_file, real_usb
             fake.shutdown()
 
+    def test_50_slack_deploy_messages(self):
+        # pull-update.sh tells Slack what it installed: the address in slack-url, JSON {"text": ...}, Slack's
+        # <...> escaped so a commit subject can't ping the channel. No file, no message; never another host;
+        # a failed message never stops the update.
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import slack
+        got = []
+
+        class Fake(BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append((self.path, self.headers["Content-Type"],
+                            json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        real_file, real_hooks = config.SLACK_URL_FILE, slack.HOOKS
+        config.SLACK_URL_FILE = Path(TMP) / "slack50" / "slack-url"
+        slack.HOOKS = f"http://127.0.0.1:{fake.server_address[1]}/"
+        try:
+            self.assertFalse(slack.post("x"))  # off: nothing sent
+            config.SLACK_URL_FILE.parent.mkdir()
+            config.SLACK_URL_FILE.write_text(slack.HOOKS + "services/T1/B2/abc\n")
+            slack.deploy("installed a new version", "abc1234 Fix <!channel> & co")
+            self.assertEqual(got.pop(), ("/services/T1/B2/abc", "application/json", {
+                "text": ":white_check_mark: Notice board installed a new version: abc1234 Fix &lt;!channel&gt; &amp; co"}))
+            slack.deploy("new version failed", "abc1234 x: it did not start, so the previous version runs")
+            self.assertTrue(got.pop()[2]["text"].startswith(":x: Notice board new version failed: abc1234 x"))
+
+            config.SLACK_URL_FILE.write_text("https://example.com/hook")
+            with self.assertRaises(ValueError):
+                slack.post("x")
+            slack.deploy("installed a new version", "abc1234 x")  # logged, not raised
+            self.assertEqual(got, [])
+        finally:
+            config.SLACK_URL_FILE, slack.HOOKS = real_file, real_hooks
+            fake.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()
